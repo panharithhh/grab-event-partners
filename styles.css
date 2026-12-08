@@ -116,7 +116,7 @@ legend{padding:0;margin-bottom:4px}
 /* request cards */
 .req-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:start;gap:8px 16px}
 .tl{list-style:none;margin:16px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
-.tl li{position:relative;padding-top:20px;font-size:13px;color:var(--mute)}
+.tl li{position:relative;padding:20px 8px 0 0;font-size:13px;color:var(--mute);overflow-wrap:break-word}
 .tl li::before{content:"";position:absolute;top:4px;left:0;width:12px;height:12px;border-radius:50%;background:var(--bg);border:2px solid var(--grey);z-index:1}
 .tl li::after{content:"";position:absolute;top:9px;left:12px;right:0;height:2px;background:var(--grey)}
 .tl li:last-child::after{display:none}
