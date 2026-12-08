@@ -1,0 +1,7 @@
+# Render Blueprint: a static site with no build step.
+services:
+  - type: web
+    name: grab-event-partners
+    runtime: static
+    buildCommand: echo "No build step"
+    staticPublishPath: .

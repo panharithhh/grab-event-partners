@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Event Partner</title>
+<meta name="description" content="Event organizers ask Grab for in-kind support. Grab ranks the requests and funds the events that bring new riders. Student prototype.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2300B14F'/%3E%3Cpath d='M8 22h6l3-12h7' fill='none' stroke='%23FFFFFF' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='24' cy='10' r='3' fill='%23363A45'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="./">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#FFFFFF"/><path d="M8 22h6l3-12h7" fill="none" stroke="#00B14F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24" cy="10" r="3" fill="#363A45"/></svg>
+    <span>Event Partner <small>prototype for Grab Cambodia</small></span>
+  </a>
+  <div id="who"></div>
+</header>
+<main id="app"><div class="band"><div class="wrap"><p class="loading">Loading the app.</p></div></div></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="dlg"><form method="dialog"><h2 id="dlgT">Are you sure?</h2><p id="dlgB"></p><div class="row-end"><button class="btn" value="cancel">Cancel</button><button class="btn main" value="ok" id="dlgOk">Confirm</button></div></form></dialog>
+<div id="print"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
