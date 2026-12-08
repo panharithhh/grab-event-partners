@@ -42,6 +42,10 @@ Built for the Grab Cambodia event partnership challenge (Dichi Academy Techprene
 4. Deploy the folder as a static site. On Render: New Static Site, build command `echo "No build step"`, publish directory `.` (or use `render.yaml`).
 5. Optional: in Supabase Authentication settings, turn on leaked password protection.
 
+## Working as a team
+
+See [CONTRIBUTING.md](CONTRIBUTING.md): how to run the site locally, how to ship a feature through a pull request, and the rules that keep the live site working. Run `npm test` before every pull request. GitHub runs the same tests on every push.
+
 ## Languages
 
 The EN / ខ្មែរ switch in the top bar changes every page, including the rider page, between English and Khmer. Each phone or browser remembers its choice. A phone set to Khmer starts in Khmer.

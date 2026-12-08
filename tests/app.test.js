@@ -1,0 +1,224 @@
+// Runs the whole app in a fake browser (jsdom) against a fake Supabase backend. English screens and every flow.
+const { JSDOM, VirtualConsole } = require('jsdom');
+const fs = require('fs');
+const crypto = require('crypto');
+const qrlib = require('qrcode-generator');
+const ROOT = require('path').join(__dirname, '..') + '/';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const pad = n => String(n).padStart(2, '0');
+const day = n => { const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+const now = new Date().toISOString();
+let fails = 0;
+const check = (name, ok, extra) => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra !== undefined ? '  -> ' + extra : '')); if (!ok) fails++; };
+
+function seed() {
+  const db = { users: [], staff: [], organizers: [], requests: [], rules: [{ id: 1, weights: [30,20,15,15,10,10], review_line: 70, budget: 2000, keep_pct: 50, take_pct: 15, rides_per_rider: 2, max_off: 1.5, min_people: 500, min_weeks: 4, updated_at: now }] };
+  const add = (email, org, verified) => { const id = crypto.randomUUID(); db.users.push({ id, email, password: 'EventDemo-7419' }); if (org) db.organizers.push({ id, email, org_name: org, contact_name: 'Contact ' + org, phone: '012 555 100', telegram: '@demo', verified, created_at: now }); return id; };
+  const staffId = add('reviewer@example.com'); db.staff.push({ user_id: staffId, display_name: 'Grab partnerships reviewer' });
+  const ids = {
+    tech: add('techclub@example.com', 'IT student club', true), river: add('riverside@example.com', 'Riverside Live', true),
+    eng: add('english@example.com', 'Youth English Club', false), market: add('market@example.com', 'Night market group', true),
+    cars: add('cars@example.com', 'Car owners club', false), founders: add('founders@example.com', 'Founders meetup', true),
+    sports: add('sports@example.com', 'University sports office', true), coast: add('coastline@example.com', 'Coastline Fest', false)
+  };
+  const R = (org, name, type, days, venue, area, rival, people, aud, u25, park, ends, proof, vis, pro, booth, app, status, note, amount, rides, newu, spent) => {
+    const id = crypto.randomUUID();
+    db.requests.push({ id, code: id.replace(/-/g, '').slice(0, 8).toUpperCase(), organizer_id: ids[org], created_at: now, name, event_type: type, event_date: day(days), venue, in_area: area, rival_sponsor: rival, people, audience: aud, under25: u25, parking: park, ends, proof, visibility: vis, promotion: pro, ask_rides: true, booth_fee: booth, ask_pickup: false, ask_app: app, proof_link: '', notes: '', status, decision_note: note, approved_amount: amount, reviewed_at: status === 'submitted' ? null : now, result_rides: rides, result_new_users: newu, result_spent: spent });
+  };
+  R('tech','Campus Tech Fair',0,42,'Campus Hall A',true,false,3000,5,4,3,1,5,[0,1,2],[0,1,2,3],300,false,'approved','Approved',975,null,null,null);
+  R('river','Riverside Concert Night',1,56,'Riverside Park stage',true,false,6000,4,4,3,2,5,[0,2],[0,1],0,true,'submitted','',null,null,null,null);
+  R('eng','English Speech Final',0,45,'Youth Center',true,false,1200,5,5,2,0,4,[1,2],[1,3],0,false,'info','Please share your registration list.',null,null,null,null);
+  R('market','City Food and Craft Market',4,49,'Old market square',true,false,5000,3,2,2,1,1,[0,2,3],[1,2],150,false,'submitted','',null,null,null,null);
+  R('cars','Family Car Show',5,35,'Exhibition ground',true,false,4000,0,1,0,1,3,[0,1,2,3],[1,2,3],500,true,'submitted','',null,null,null,null);
+  R('founders','Startup Pitch Night',2,18,'Innovation hub',true,false,1500,4,4,2,2,4,[1,2],[1,3],0,false,'submitted','',null,null,null,null);
+  R('sports','Campus Sports Day',3,40,'Sports field',true,true,2500,5,5,2,0,4,[0],[0,1],0,false,'submitted','',null,null,null,null);
+  R('coast','Seaside Music Festival',1,70,'Beach stage',false,false,8000,4,4,3,2,5,[0,1,2],[0,1,2],0,false,'submitted','',null,null,null,null);
+  R('tech','Khmer New Year Campus Fest',0,-230,'Campus Hall A',true,false,2800,5,5,3,2,5,[0,1,2],[0,1,2,3],0,false,'approved','Approved',900,640,210,860);
+  R('river','Riverside Rooftop Session',1,-60,'Rooftop',true,false,1500,4,4,3,2,5,[0,2],[0,1],0,false,'approved','Approved',500,310,62,465);
+  R('founders','Startup Demo Day',2,-90,'Innovation hub',true,false,2000,4,4,2,1,4,[1,2],[0,1],0,false,'approved','Approved',600,420,95,590);
+  R('market','Spring Food Market',4,-120,'Old market square',true,false,4000,3,2,2,1,1,[0,2],[1],0,false,'approved','Approved',400,150,18,225);
+  return db;
+}
+
+function makeFake(db) {
+  let session = null; const listeners = [];
+  const uid = () => session && session.user.id;
+  const isStaff = () => db.staff.some(s => s.user_id === uid());
+  const visible = t => t === 'rules' ? db.rules : t === 'staff' ? db.staff.filter(r => r.user_id === uid()) : t === 'organizers' ? (isStaff() ? db.organizers : db.organizers.filter(r => r.id === uid())) : (isStaff() ? db.requests : db.requests.filter(r => r.organizer_id === uid()));
+  class B {
+    constructor(t) { this.t = t; this.op = 'select'; this.f = []; this.ord = null; this.mode = null; }
+    select() { return this; } eq(c, v) { this.f.push([c, v]); return this; } order(c, o) { this.ord = [c, o && o.ascending === false ? -1 : 1]; return this; }
+    single() { this.mode = 'single'; return this; } maybeSingle() { this.mode = 'maybe'; return this; }
+    update(p) { this.op = 'update'; this.p = p; return this; } insert(p) { this.op = 'insert'; this.p = p; return this; } delete() { this.op = 'delete'; return this; }
+    then(res, rej) { try { res(this.exec()); } catch (e) { rej(e); } }
+    exec() {
+      if (!uid()) return { data: null, error: { message: 'permission denied' } };
+      let rows = visible(this.t).filter(r => this.f.every(([c, v]) => String(r[c]) === String(v)));
+      if (this.op === 'insert') {
+        if (this.t !== 'requests' || isStaff() === undefined) return { data: null, error: { message: 'not allowed' } };
+        const id = crypto.randomUUID();
+        const row = Object.assign({ id, created_at: new Date().toISOString(), status: 'submitted', decision_note: '', organizer_id: uid(), approved_amount: null, result_rides: null, result_new_users: null, result_spent: null, ask_pickup: false }, this.p);
+        row.code = id.replace(/-/g, '').slice(0, 8).toUpperCase();
+        db.requests.push(row); rows = [row];
+      } else if (this.op === 'update') {
+        if (this.t === 'requests' && !isStaff()) {
+          for (const r of rows) {
+            if (!['submitted', 'info'].includes(r.status)) return { data: null, error: { message: 'This request is already decided and cannot be changed' } };
+            if ('status' in this.p || 'approved_amount' in this.p || 'decision_note' in this.p) return { data: null, error: { message: 'Only Grab staff can change review fields' } };
+          }
+          rows.forEach(r => { Object.assign(r, this.p); r.status = 'submitted'; });
+        } else if (this.t === 'organizers' && !isStaff() && 'verified' in this.p) return { data: null, error: { message: 'Only Grab staff can change verification' } };
+        else if (this.t === 'rules' && !isStaff()) rows = [];
+        else rows.forEach(r => { Object.assign(r, this.p); if (this.t === 'requests' && 'status' in this.p) r.reviewed_at = new Date().toISOString(); if (this.t === 'rules') r.updated_at = new Date().toISOString(); });
+      } else if (this.op === 'delete') {
+        rows = rows.filter(r => isStaff() || ['submitted', 'info'].includes(r.status));
+        db.requests = db.requests.filter(r => !rows.includes(r)); rows = [];
+      }
+      if (this.ord) rows = rows.slice().sort((a, b) => (a[this.ord[0]] > b[this.ord[0]] ? 1 : -1) * this.ord[1]);
+      rows = JSON.parse(JSON.stringify(rows));
+      if (this.mode === 'single') return rows.length === 1 ? { data: rows[0], error: null } : { data: null, error: { message: 'single row expected' } };
+      if (this.mode === 'maybe') return { data: rows[0] || null, error: null };
+      return { data: this.op === 'delete' ? null : rows, error: null };
+    }
+  }
+  return {
+    from: t => new B(t),
+    rpc: async (name, args) => { const r = db.requests.find(x => x.code === String(args.p_code).toUpperCase() && x.status !== 'declined'); if (!r) return { data: null, error: null }; const o = db.organizers.find(x => x.id === r.organizer_id), R = db.rules[0]; return { data: { name: r.name, event_date: r.event_date, venue: r.venue, org_name: o.org_name, approved: r.status === 'approved', ask_rides: r.ask_rides, max_off: R.max_off, rides: R.rides_per_rider }, error: null }; },
+    functions: { invoke: async (name, { body }) => {
+      if (db.users.some(u => u.email === body.email)) return { data: null, error: { message: 'non-2xx', context: { json: async () => ({ error: 'An account with this email already exists. Sign in instead.' }) } } };
+      const id = crypto.randomUUID(); db.users.push({ id, email: body.email, password: body.password });
+      db.organizers.push({ id, email: body.email, org_name: body.org_name, contact_name: body.contact_name, phone: body.phone, telegram: body.telegram, verified: false, created_at: new Date().toISOString() });
+      return { data: { ok: true }, error: null };
+    } },
+    auth: {
+      getSession: async () => ({ data: { session } }),
+      signInWithPassword: async ({ email, password }) => { const u = db.users.find(x => x.email === email && x.password === password); if (!u) return { data: null, error: { message: 'Invalid login credentials' } }; session = { user: { id: u.id, email } }; listeners.forEach(l => l('SIGNED_IN', session)); return { data: { session }, error: null }; },
+      signOut: async () => { session = null; listeners.forEach(l => l('SIGNED_OUT', null)); return { error: null }; },
+      onAuthStateChange: cb => { listeners.push(cb); return { data: { subscription: { unsubscribe() {} } } }; }
+    }
+  };
+}
+
+function open(url, db) {
+  const html = fs.readFileSync(ROOT + 'index.html', 'utf8').replace(/<script[^>]*src=[^>]*><\/script>/g, '').replace(/<link[^>]+fonts[^>]*>/g, '');
+  const vc = new VirtualConsole();
+  const errors = [];
+  vc.on('jsdomError', e => errors.push(e.message));
+  vc.on('error', e => errors.push(String(e)));
+  const dom = new JSDOM(html, { url, runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc });
+  const w = dom.window;
+  w.scrollTo = () => {}; w.print = () => { w.__printed = true; }; w.prompt = () => null;
+  w.HTMLDialogElement.prototype.showModal = function () { this.open = true; setTimeout(() => { this.returnValue = 'ok'; this.open = false; this.dispatchEvent(new w.Event('close')); }, 5); };
+  Object.defineProperty(w.navigator, 'clipboard', { value: { writeText: async t => { w.__clip = t; } } });
+  w.supabase = { createClient: () => makeFake(db) };
+  w.qrcode = qrlib;
+  w.eval(fs.readFileSync(ROOT + 'config.js', 'utf8'));
+  w.eval(fs.readFileSync(ROOT + 'i18n.js', 'utf8'));
+  w.eval(fs.readFileSync(ROOT + 'app.js', 'utf8'));
+  return { w, d: w.document, errors };
+}
+const txt = (d, s) => { const e = d.querySelector(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : null; };
+const setv = (d, id, v) => { const e = d.getElementById(id); e.value = v; e.dispatchEvent(new e.ownerDocument.defaultView.Event('input', { bubbles: true })); };
+const submit = (w, form, btn) => { if (btn && form.requestSubmit) form.requestSubmit(btn); else form.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true })); };
+const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
+
+(async () => {
+  const db = seed();
+  let { w, d, errors } = open('https://event-partner.onrender.com/', db);
+  await sleep(80);
+  check('signed-out page shows sign in', txt(d, 'h1') === 'Ask Grab to support your event' && !!d.getElementById('fIn'));
+  setv(d, 'in-email', 'riverside@example.com'); setv(d, 'in-pw', 'wrong-password');
+  submit(w, d.getElementById('fIn')); await sleep(60);
+  check('wrong password shows an error', txt(d, '#err') === 'The email or password is not right.', txt(d, '#err'));
+  setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(120);
+  check('organizer lands on dashboard', txt(d, 'h1') === 'Riverside Live', txt(d, 'h1'));
+  check('top bar shows organizer role', txt(d, '#who').includes('Organizer'), txt(d, '#who'));
+  const cards = [...d.querySelectorAll('.card.req')];
+  check('organizer sees only own 2 requests', cards.length === 2, cards.length);
+  check('concert is in Grab review', cards[0].querySelector('.chip').textContent === 'In Grab review', cards[0].querySelector('.chip').textContent);
+  check('kit QR code is drawn', !!cards[0].querySelector('.kit .qr svg'));
+  check('past event shows results', txt(d, '.res') !== null && txt(d, '.res').includes('62'), txt(d, '.res'));
+  await go(w, '#new');
+  check('new request form opens', !!d.getElementById('fReq') && txt(d, '#live .lvl') !== null, txt(d, '#live .lvl'));
+  setv(d, 'r-name', 'Test Film Night'); setv(d, 'r-venue', 'Cinema hall, Phnom Penh'); setv(d, 'r-people', '2000'); setv(d, 'r-booth', '200');
+  check('live score updates', txt(d, '#live .num') === '76', txt(d, '#live .num') + ' / ' + txt(d, '#live .lvl') + ' / ' + txt(d, '#live .cost'));
+  submit(w, d.getElementById('fReq')); await sleep(150);
+  check('new request saved and listed', d.querySelectorAll('.card.req').length === 3 && txt(d, '#toast').startsWith('Sent'), d.querySelectorAll('.card.req').length + ' / ' + txt(d, '#toast'));
+  const mine = db.requests.find(r => r.name === 'Test Film Night');
+  check('stored with booth fee and owner', mine && mine.booth_fee === 200 && mine.organizer_id === db.organizers.find(o => o.email === 'riverside@example.com').id && mine.status === 'submitted');
+  await go(w, '#edit/' + mine.id);
+  setv(d, 'r-notes', 'Updated note'); submit(w, d.getElementById('fReq')); await sleep(150);
+  check('edit saves', db.requests.find(r => r.id === mine.id).notes === 'Updated note' && txt(d, '#toast').startsWith('Saved'), txt(d, '#toast'));
+  d.querySelector('[data-withdraw="' + mine.id + '"]').click(); await sleep(150);
+  check('withdraw removes the request', !db.requests.some(r => r.id === mine.id) && d.querySelectorAll('.card.req').length === 2);
+  await go(w, '#profile');
+  setv(d, 'p-tg', '@riverside_new'); submit(w, d.getElementById('fProf')); await sleep(150);
+  check('profile saves', db.organizers.find(o => o.email === 'riverside@example.com').telegram === '@riverside_new', txt(d, '#toast'));
+  d.getElementById('out').click(); await sleep(150);
+  check('sign out returns to sign in', !!d.getElementById('fIn'));
+  await go(w, '#signup');
+  check('sign up form opens', !!d.getElementById('fUp'));
+  setv(d, 'up-org', 'Film Club'); setv(d, 'up-name', 'Kanha'); setv(d, 'up-email', 'film@example.com'); setv(d, 'up-pw', 'short');
+  submit(w, d.getElementById('fUp')); await sleep(60);
+  check('short password is refused', txt(d, '#err').includes('8 characters'), txt(d, '#err'));
+  setv(d, 'up-pw', 'FilmClub-2026'); submit(w, d.getElementById('fUp')); await sleep(200);
+  check('new organizer is signed in with empty list', txt(d, 'h1') === 'Film Club' && !!d.querySelector('.empty'), txt(d, 'h1'));
+  d.getElementById('out').click(); await sleep(150);
+  setv(d, 'in-email', 'reviewer@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(150);
+  check('staff lands on review', txt(d, 'h1') === 'Partnership review', txt(d, 'h1'));
+  check('staff headline counts', txt(d, '.find') === '2 of 8 upcoming requests need a decision. The rules handled 5, and 1 is already decided.', txt(d, '.find'));
+  check('approved budget shown', txt(d, '.kpi:nth-child(4)').startsWith('$975'), txt(d, '.kpi:nth-child(4)'));
+  const q1 = [...d.querySelectorAll('.qcard')];
+  check('queue has 2 cards, concert first', q1.length === 2 && q1[0].querySelector('h3').textContent === 'Riverside Concert Night', q1.map(x => x.querySelector('h3').textContent).join(', '));
+  check('concert suggestion is the budget left', q1[0].querySelector('[name=amount]').value === '1025', q1[0].querySelector('[name=amount]').value);
+  check('speech waits for budget', q1[1].textContent.includes('The budget is used up'));
+  submit(w, q1[0].querySelector('.qact'), q1[0].querySelector('button[value=approve]')); await sleep(200);
+  const concert = db.requests.find(r => r.name === 'Riverside Concert Night');
+  check('approve saves status and amount', concert.status === 'approved' && concert.approved_amount === 1025 && concert.decision_note.startsWith('Approved: up to $1,025'), concert.status + ' ' + concert.approved_amount);
+  check('queue now has 1 card', d.querySelectorAll('.qcard').length === 1, d.querySelectorAll('.qcard').length);
+  const q2 = d.querySelector('.qcard');
+  check('unverified organizer button says verify', q2.querySelector('button[value=approve]').textContent === 'Verify and approve', q2.querySelector('button[value=approve]').textContent);
+  q2.querySelector('[name=note]').value = 'Please confirm the venue capacity.';
+  submit(w, q2.querySelector('.qact'), q2.querySelector('button[value=info]')); await sleep(200);
+  const speech = db.requests.find(r => r.name === 'English Speech Final');
+  check('ask for details works (needs submitter support)', speech.status === 'info' && speech.decision_note === 'Please confirm the venue capacity.', speech.decision_note);
+  await go(w, '#grab/all');
+  const rows = [...d.querySelectorAll('#tab .q > li')].map(li => li.classList.contains('div') ? '---' + li.textContent : (li.querySelector('.rk').textContent + ' ' + li.querySelector('.nm').textContent + ' ' + li.querySelector('.sc').textContent));
+  check('ranked list order', rows.join(' | ') === '1 Campus Tech Fair 91 | 2 Riverside Concert Night 83 | 3 English Speech Final 73 | ---Review line: score 70 | 4 City Food and Craft Market 51 | 5 Family Car Show 32 | ---Failed a must-pass check, so the free kit goes out |  Startup Pitch Night No score |  Campus Sports Day No score |  Seaside Music Festival No score', rows.join(' | '));
+  d.querySelector('#tab .rbtn').click(); await sleep(20);
+  check('row opens details', !d.querySelector('#tab .det').hidden);
+  d.getElementById('csvCopy').click(); await sleep(30);
+  check('CSV copied', (w.__clip || '').split('\n').length === 9 && w.__clip.startsWith('Rank,Code,Event'), (w.__clip || '').split('\n')[1]);
+  await go(w, '#grab/organizers');
+  const eng = db.organizers.find(o => o.email === 'english@example.com');
+  d.querySelector('[data-verify="' + eng.id + '"]').click(); await sleep(150);
+  check('verify organizer', db.organizers.find(o => o.id === eng.id).verified === true);
+  await go(w, '#grab/results');
+  const ins = [...d.querySelectorAll('.insight .card b')].map(b => b.textContent);
+  check('results insight', ins[0] === '$5.22' && ins[1] === '$12.50' && ins[2] === '4', ins.join(', '));
+  const firstRow = d.querySelector('#tab tbody tr');
+  firstRow.querySelector('[name=rides]').value = '700';
+  firstRow.querySelector('[data-save]').click(); await sleep(150);
+  check('results save', db.requests.some(r => r.result_rides === 700), txt(d, '#toast'));
+  await go(w, '#grab/rules');
+  const rf = d.getElementById('fRules');
+  rf.elements.review_line.value = '80'; rf.elements.budget.value = '15000';
+  submit(w, rf); await sleep(200);
+  check('rules save', db.rules[0].review_line === 80 && db.rules[0].budget === 15000, db.rules[0].review_line + ' ' + db.rules[0].budget);
+  await go(w, '#grab/queue');
+  check('headline after rules change', txt(d, '.find'), txt(d, '.find'));
+  check('no script errors in app', errors.length === 0, errors.join(' || '));
+  w.close();
+
+  const tech = db.requests.find(r => r.name === 'Campus Tech Fair');
+  ({ w, d, errors } = open('https://event-partner.onrender.com/?ride=' + tech.code, db));
+  await sleep(120);
+  check('ride page shows discount', txt(d, '.offer') !== null && txt(d, '.offer').startsWith('$1.50 off'), txt(d, '.offer'));
+  check('ride page has no account bar', txt(d, '#who') === '');
+  ({ w, d, errors } = open('https://event-partner.onrender.com/?ride=NOPE1234', db));
+  await sleep(120);
+  check('bad ride link handled', txt(d, 'h1') === 'Link not found', txt(d, 'h1'));
+  check('no script errors on ride pages', errors.length === 0, errors.join(' || '));
+  console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
+  process.exitCode = fails ? 1 : 0;
+})();

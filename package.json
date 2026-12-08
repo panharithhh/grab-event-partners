@@ -1,0 +1,13 @@
+{
+  "name": "grab-event-partners",
+  "private": true,
+  "description": "Event Partner: in-kind event sponsorship requests and a ranked review queue for Grab Cambodia",
+  "scripts": {
+    "start": "npx --yes http-server -p 8000 -c-1 .",
+    "test": "node tests/i18n.test.js && node tests/app.test.js && node tests/khmer.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.3",
+    "qrcode-generator": "1.4.4"
+  }
+}

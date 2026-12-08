@@ -1,0 +1,236 @@
+// Switches every screen to Khmer and fails if any English text is left, except names and data.
+const { JSDOM, VirtualConsole } = require('jsdom');
+const fs = require('fs');
+const crypto = require('crypto');
+const qrlib = require('qrcode-generator');
+const ROOT = require('path').join(__dirname, '..') + '/';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const pad = n => String(n).padStart(2, '0');
+const day = n => { const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+const now = new Date().toISOString();
+let fails = 0;
+const check = (name, ok, extra) => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra !== undefined ? '  -> ' + extra : '')); if (!ok) fails++; };
+
+function seed() {
+  const db = { users: [], staff: [], organizers: [], requests: [], rules: [{ id: 1, weights: [30,20,15,15,10,10], review_line: 70, budget: 2000, keep_pct: 50, take_pct: 15, rides_per_rider: 2, max_off: 1.5, min_people: 500, min_weeks: 4, updated_at: now }] };
+  const add = (email, org, verified) => { const id = crypto.randomUUID(); db.users.push({ id, email, password: 'EventDemo-7419' }); if (org) db.organizers.push({ id, email, org_name: org, contact_name: 'Contact ' + org, phone: '012 555 100', telegram: '@demo', verified, created_at: now }); return id; };
+  const staffId = add('reviewer@example.com'); db.staff.push({ user_id: staffId, display_name: 'Grab partnerships reviewer' });
+  const ids = {
+    tech: add('techclub@example.com', 'IT student club', true), river: add('riverside@example.com', 'Riverside Live', true),
+    eng: add('english@example.com', 'Youth English Club', false), market: add('market@example.com', 'Night market group', true),
+    cars: add('cars@example.com', 'Car owners club', false), founders: add('founders@example.com', 'Founders meetup', true),
+    sports: add('sports@example.com', 'University sports office', true), coast: add('coastline@example.com', 'Coastline Fest', false)
+  };
+  const R = (org, name, type, days, venue, area, rival, people, aud, u25, park, ends, proof, vis, pro, booth, app, status, note, amount, rides, newu, spent) => {
+    const id = crypto.randomUUID();
+    db.requests.push({ id, code: id.replace(/-/g, '').slice(0, 8).toUpperCase(), organizer_id: ids[org], created_at: now, name, event_type: type, event_date: day(days), venue, in_area: area, rival_sponsor: rival, people, audience: aud, under25: u25, parking: park, ends, proof, visibility: vis, promotion: pro, ask_rides: true, booth_fee: booth, ask_pickup: false, ask_app: app, proof_link: '', notes: '', status, decision_note: note, approved_amount: amount, reviewed_at: status === 'submitted' ? null : now, result_rides: rides, result_new_users: newu, result_spent: spent });
+  };
+  R('tech','Campus Tech Fair',0,42,'Campus Hall A',true,false,3000,5,4,3,1,5,[0,1,2],[0,1,2,3],300,false,'approved','Approved',975,null,null,null);
+  R('river','Riverside Concert Night',1,56,'Riverside Park stage',true,false,6000,4,4,3,2,5,[0,2],[0,1],0,true,'submitted','',null,null,null,null);
+  R('eng','English Speech Final',0,45,'Youth Center',true,false,1200,5,5,2,0,4,[1,2],[1,3],0,false,'info','Please share your registration list.',null,null,null,null);
+  R('market','City Food and Craft Market',4,49,'Old market square',true,false,5000,3,2,2,1,1,[0,2,3],[1,2],150,false,'submitted','',null,null,null,null);
+  R('cars','Family Car Show',5,35,'Exhibition ground',true,false,4000,0,1,0,1,3,[0,1,2,3],[1,2,3],500,true,'submitted','',null,null,null,null);
+  R('founders','Startup Pitch Night',2,18,'Innovation hub',true,false,1500,4,4,2,2,4,[1,2],[1,3],0,false,'submitted','',null,null,null,null);
+  R('sports','Campus Sports Day',3,40,'Sports field',true,true,2500,5,5,2,0,4,[0],[0,1],0,false,'submitted','',null,null,null,null);
+  R('coast','Seaside Music Festival',1,70,'Beach stage',false,false,8000,4,4,3,2,5,[0,1,2],[0,1,2],0,false,'submitted','',null,null,null,null);
+  R('tech','Khmer New Year Campus Fest',0,-230,'Campus Hall A',true,false,2800,5,5,3,2,5,[0,1,2],[0,1,2,3],0,false,'approved','Approved',900,640,210,860);
+  R('river','Riverside Rooftop Session',1,-60,'Rooftop',true,false,1500,4,4,3,2,5,[0,2],[0,1],0,false,'approved','Approved',500,310,62,465);
+  R('founders','Startup Demo Day',2,-90,'Innovation hub',true,false,2000,4,4,2,1,4,[1,2],[0,1],0,false,'approved','Approved',600,420,95,590);
+  R('market','Spring Food Market',4,-120,'Old market square',true,false,4000,3,2,2,1,1,[0,2],[1],0,false,'approved','Approved',400,150,18,225);
+  return db;
+}
+
+function makeFake(db) {
+  let session = null; const listeners = [];
+  const uid = () => session && session.user.id;
+  const isStaff = () => db.staff.some(s => s.user_id === uid());
+  const visible = t => t === 'rules' ? db.rules : t === 'staff' ? db.staff.filter(r => r.user_id === uid()) : t === 'organizers' ? (isStaff() ? db.organizers : db.organizers.filter(r => r.id === uid())) : (isStaff() ? db.requests : db.requests.filter(r => r.organizer_id === uid()));
+  class B {
+    constructor(t) { this.t = t; this.op = 'select'; this.f = []; this.ord = null; this.mode = null; }
+    select() { return this; } eq(c, v) { this.f.push([c, v]); return this; } order(c, o) { this.ord = [c, o && o.ascending === false ? -1 : 1]; return this; }
+    single() { this.mode = 'single'; return this; } maybeSingle() { this.mode = 'maybe'; return this; }
+    update(p) { this.op = 'update'; this.p = p; return this; } insert(p) { this.op = 'insert'; this.p = p; return this; } delete() { this.op = 'delete'; return this; }
+    then(res, rej) { try { res(this.exec()); } catch (e) { rej(e); } }
+    exec() {
+      if (!uid()) return { data: null, error: { message: 'permission denied' } };
+      let rows = visible(this.t).filter(r => this.f.every(([c, v]) => String(r[c]) === String(v)));
+      if (this.op === 'insert') {
+        if (this.t !== 'requests' || isStaff() === undefined) return { data: null, error: { message: 'not allowed' } };
+        const id = crypto.randomUUID();
+        const row = Object.assign({ id, created_at: new Date().toISOString(), status: 'submitted', decision_note: '', organizer_id: uid(), approved_amount: null, result_rides: null, result_new_users: null, result_spent: null, ask_pickup: false }, this.p);
+        row.code = id.replace(/-/g, '').slice(0, 8).toUpperCase();
+        db.requests.push(row); rows = [row];
+      } else if (this.op === 'update') {
+        if (this.t === 'requests' && !isStaff()) {
+          for (const r of rows) {
+            if (!['submitted', 'info'].includes(r.status)) return { data: null, error: { message: 'This request is already decided and cannot be changed' } };
+            if ('status' in this.p || 'approved_amount' in this.p || 'decision_note' in this.p) return { data: null, error: { message: 'Only Grab staff can change review fields' } };
+          }
+          rows.forEach(r => { Object.assign(r, this.p); r.status = 'submitted'; });
+        } else if (this.t === 'organizers' && !isStaff() && 'verified' in this.p) return { data: null, error: { message: 'Only Grab staff can change verification' } };
+        else if (this.t === 'rules' && !isStaff()) rows = [];
+        else rows.forEach(r => { Object.assign(r, this.p); if (this.t === 'requests' && 'status' in this.p) r.reviewed_at = new Date().toISOString(); if (this.t === 'rules') r.updated_at = new Date().toISOString(); });
+      } else if (this.op === 'delete') {
+        rows = rows.filter(r => isStaff() || ['submitted', 'info'].includes(r.status));
+        db.requests = db.requests.filter(r => !rows.includes(r)); rows = [];
+      }
+      if (this.ord) rows = rows.slice().sort((a, b) => (a[this.ord[0]] > b[this.ord[0]] ? 1 : -1) * this.ord[1]);
+      rows = JSON.parse(JSON.stringify(rows));
+      if (this.mode === 'single') return rows.length === 1 ? { data: rows[0], error: null } : { data: null, error: { message: 'single row expected' } };
+      if (this.mode === 'maybe') return { data: rows[0] || null, error: null };
+      return { data: this.op === 'delete' ? null : rows, error: null };
+    }
+  }
+  return {
+    from: t => new B(t),
+    rpc: async (name, args) => { const r = db.requests.find(x => x.code === String(args.p_code).toUpperCase() && x.status !== 'declined'); if (!r) return { data: null, error: null }; const o = db.organizers.find(x => x.id === r.organizer_id), R = db.rules[0]; return { data: { name: r.name, event_date: r.event_date, venue: r.venue, org_name: o.org_name, approved: r.status === 'approved', ask_rides: r.ask_rides, max_off: R.max_off, rides: R.rides_per_rider }, error: null }; },
+    functions: { invoke: async (name, { body }) => {
+      if (db.users.some(u => u.email === body.email)) return { data: null, error: { message: 'non-2xx', context: { json: async () => ({ error: 'An account with this email already exists. Sign in instead.' }) } } };
+      const id = crypto.randomUUID(); db.users.push({ id, email: body.email, password: body.password });
+      db.organizers.push({ id, email: body.email, org_name: body.org_name, contact_name: body.contact_name, phone: body.phone, telegram: body.telegram, verified: false, created_at: new Date().toISOString() });
+      return { data: { ok: true }, error: null };
+    } },
+    auth: {
+      getSession: async () => ({ data: { session } }),
+      signInWithPassword: async ({ email, password }) => { const u = db.users.find(x => x.email === email && x.password === password); if (!u) return { data: null, error: { message: 'Invalid login credentials' } }; session = { user: { id: u.id, email } }; listeners.forEach(l => l('SIGNED_IN', session)); return { data: { session }, error: null }; },
+      signOut: async () => { session = null; listeners.forEach(l => l('SIGNED_OUT', null)); return { error: null }; },
+      onAuthStateChange: cb => { listeners.push(cb); return { data: { subscription: { unsubscribe() {} } } }; }
+    }
+  };
+}
+
+function open(url, db) {
+  const html = fs.readFileSync(ROOT + 'index.html', 'utf8').replace(/<script[^>]*src=[^>]*><\/script>/g, '').replace(/<link[^>]+fonts[^>]*>/g, '');
+  const vc = new VirtualConsole();
+  const errors = [];
+  vc.on('jsdomError', e => errors.push(e.message));
+  vc.on('error', e => errors.push(String(e)));
+  const dom = new JSDOM(html, { url, runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc });
+  const w = dom.window;
+  w.scrollTo = () => {}; w.print = () => { w.__printed = true; }; w.prompt = () => null;
+  w.HTMLDialogElement.prototype.showModal = function () { this.open = true; setTimeout(() => { this.returnValue = 'ok'; this.open = false; this.dispatchEvent(new w.Event('close')); }, 5); };
+  Object.defineProperty(w.navigator, 'clipboard', { value: { writeText: async t => { w.__clip = t; } } });
+  w.supabase = { createClient: () => makeFake(db) };
+  w.qrcode = qrlib;
+  w.eval(fs.readFileSync(ROOT + 'config.js', 'utf8'));
+  w.eval(fs.readFileSync(ROOT + 'i18n.js', 'utf8'));
+  w.eval(fs.readFileSync(ROOT + 'app.js', 'utf8'));
+  return { w, d: w.document, errors };
+}
+const txt = (d, s) => { const e = d.querySelector(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : null; };
+const setv = (d, id, v) => { const e = d.getElementById(id); e.value = v; e.dispatchEvent(new e.ownerDocument.defaultView.Event('input', { bubbles: true })); };
+const submit = (w, form, btn) => { if (btn && form.requestSubmit) form.requestSubmit(btn); else form.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true })); };
+const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
+
+
+const vm = require('vm');
+const ictx = { window: {} }; vm.runInNewContext(fs.readFileSync(ROOT + 'i18n.js', 'utf8'), ictx);
+const KM = ictx.window.EP_KM;
+function openWith(url, db, { lang, navLang } = {}) {
+  const html = fs.readFileSync(ROOT + 'index.html', 'utf8').replace(/<script[^>]*src=[^>]*><\/script>/g, '').replace(/<link[^>]+fonts[^>]*>/g, '');
+  const vc = new VirtualConsole(); const errors = [];
+  vc.on('jsdomError', e => errors.push(e.message)); vc.on('error', e => errors.push(String(e)));
+  const dom = new JSDOM(html, { url, runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc });
+  const w = dom.window;
+  w.scrollTo = () => {}; w.print = () => { w.__printed = true; }; w.prompt = () => null;
+  w.HTMLDialogElement.prototype.showModal = function () { this.open = true; w.__dlg = { t: w.document.getElementById('dlgT').textContent, ok: w.document.getElementById('dlgOk').textContent, no: this.querySelector('button[value=cancel]').textContent }; setTimeout(() => { this.returnValue = 'ok'; this.open = false; this.dispatchEvent(new w.Event('close')); }, 5); };
+  Object.defineProperty(w.navigator, 'clipboard', { value: { writeText: async t => { w.__clip = t; } } });
+  if (navLang) Object.defineProperty(w.navigator, 'language', { value: navLang });
+  if (lang) w.localStorage.setItem('ep-lang', lang);
+  w.supabase = { createClient: () => makeFake(db) }; w.qrcode = qrlib;
+  w.eval(fs.readFileSync(ROOT + 'config.js', 'utf8'));
+  w.eval(fs.readFileSync(ROOT + 'i18n.js', 'utf8'));
+  w.eval(fs.readFileSync(ROOT + 'app.js', 'utf8'));
+  return { w, d: w.document, errors };
+}
+const OK = /^(Grab|QR|CSV|BookMe|Google|Maps|Telegram|Event|Partner|EN|English|http|https|yourname)$/;
+function allowList(db, extra) {
+  const a = [];
+  db.organizers.forEach(o => a.push(o.org_name, o.contact_name, o.email, o.phone, o.telegram));
+  db.requests.forEach(r => a.push(r.name, r.venue, r.code, r.decision_note, r.notes, r.proof_link));
+  db.staff.forEach(s => a.push(s.display_name));
+  return a.concat(extra || []).filter(Boolean).map(String).sort((x, y) => y.length - x.length);
+}
+function leftovers(d, allow) {
+  const texts = [], tw = d.createTreeWalker(d.body, 4); let n;
+  while ((n = tw.nextNode())) { const p = n.parentElement; if (p && p.closest('script,style,code,dialog:not([open])')) continue; texts.push(n.nodeValue); }
+  d.querySelectorAll('[placeholder],[aria-label],[title],[data-l]').forEach(e => { if (e.closest('dialog:not([open])')) return; ['placeholder', 'aria-label', 'title', 'data-l'].forEach(a => { if (e.hasAttribute(a)) texts.push(e.getAttribute(a)); }); });
+  const out = new Set();
+  for (let t of texts) { for (const a of allow) t = t.split(a).join(' '); (t.match(/[A-Za-z]{2,}/g) || []).forEach(x => { if (!OK.test(x)) out.add(x); }); }
+  return [...out];
+}
+const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="' + l + '"]').click(); await sleep(40); };
+
+(async () => {
+  const db = seed();
+  db.requests.forEach(r => { if (r.decision_note === 'Approved') r.decision_note = 'អនុម័ត'; });
+  const allow = () => allowList(db, ['Test KM Night', 'Please check the parking map.']);
+  let { w, d, errors } = openWith('https://event-partner.onrender.com/', db);
+  await sleep(80);
+  check('starts in English', d.documentElement.lang === 'en' && txt(d, 'h1') === 'Ask Grab to support your event');
+  check('switch has EN and Khmer buttons', d.querySelectorAll('#lang button').length === 2 && d.querySelector('#lang [data-lang=en]').getAttribute('aria-pressed') === 'true');
+  check('signed-out bar stays empty', txt(d, '#who') === '');
+  setv(d, 'in-email', 'riverside@example.com');
+  await clickLang(w, 'km');
+  check('Khmer: page language is km', d.documentElement.lang === 'km');
+  check('Khmer: title translated', txt(d, 'h1') === KM['Ask Grab to support your event'], txt(d, 'h1'));
+  check('Khmer: typed email kept after switch', d.getElementById('in-email').value === 'riverside@example.com');
+  check('Khmer: choice saved', w.localStorage.getItem('ep-lang') === 'km');
+  check('Khmer: button state', d.querySelector('#lang [data-lang=km]').getAttribute('aria-pressed') === 'true');
+  let left = leftovers(d, allow()); check('Khmer sign-in page has no English left', !left.length, left.join(' '));
+  await go(w, '#signup'); left = leftovers(d, allow()); check('Khmer sign-up page has no English left', !left.length, left.join(' '));
+  await go(w, '#signin');
+  setv(d, 'in-email', 'riverside@example.com'); setv(d, 'in-pw', 'wrong-password'); submit(w, d.getElementById('fIn')); await sleep(60);
+  check('Khmer: wrong password message', txt(d, '#err') === KM['The email or password is not right.'], txt(d, '#err'));
+  setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(120);
+  check('Khmer: organizer dashboard', txt(d, 'h1') === 'Riverside Live' && txt(d, 'h2') === KM['How it works']);
+  check('Khmer: role chip', txt(d, '#who .chip') === KM['Organizer'], txt(d, '#who .chip'));
+  check('Khmer: dates use Khmer month names', /[ក-៿]/.test(txt(d, '.card.req .meta')), txt(d, '.card.req .meta'));
+  left = leftovers(d, allow()); check('Khmer organizer dashboard has no English left', !left.length, left.join(' '));
+  await go(w, '#new');
+  setv(d, 'r-name', 'Test KM Night');
+  await clickLang(w, 'en'); check('switch to English on the form keeps the name', d.getElementById('r-name').value === 'Test KM Night' && txt(d, 'h1') === 'Ask Grab to support your event');
+  await clickLang(w, 'km'); check('switch back to Khmer keeps the name', d.getElementById('r-name').value === 'Test KM Night' && txt(d, '#live h2') === KM['Your result'], txt(d, '#live h2'));
+  left = leftovers(d, allow()); check('Khmer request form has no English left', !left.length, left.join(' '));
+  await go(w, '#profile'); left = leftovers(d, allow()); check('Khmer profile page has no English left', !left.length, left.join(' '));
+  const own = db.requests.find(r => r.organizer_id === db.organizers.find(o => o.email === 'riverside@example.com').id && r.status === 'submitted');
+  await go(w, '#edit/' + own.id); left = leftovers(d, allow()); check('Khmer edit page has no English left', !left.length, left.join(' '));
+  await go(w, '');
+  d.querySelector('[data-withdraw]').click(); await sleep(60);
+  check('Khmer: confirm dialog', w.__dlg && w.__dlg.t === KM['Withdraw this request?'] && w.__dlg.no === KM['Cancel'], JSON.stringify(w.__dlg));
+  check('Khmer: toast after withdraw', txt(d, '#toast') === KM['Request withdrawn.'], txt(d, '#toast'));
+  d.getElementById('out').click(); await sleep(120);
+  check('Khmer stays after sign out', d.documentElement.lang === 'km' && txt(d, 'h1') === KM['Ask Grab to support your event']);
+  setv(d, 'in-email', 'reviewer@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(150);
+  check('Khmer: staff page', txt(d, 'h1') === KM['Partnership review'], txt(d, 'h1'));
+  check('Khmer: staff sentence', /^\d+ ក្នុងចំណោមសំណើ \d+ /.test(txt(d, '.find')), txt(d, '.find'));
+  for (const tab of ['queue', 'all', 'organizers', 'results', 'rules']) {
+    await go(w, '#grab/' + tab);
+    if (tab === 'all') { d.querySelector('.q .rbtn').click(); await sleep(20); }
+    left = leftovers(d, allow()); check('Khmer staff tab "' + tab + '" has no English left', !left.length, left.join(' '));
+  }
+  await go(w, '#grab/queue');
+  const f = d.querySelector('.qact'); f.elements.note.value = 'Please check the parking map.';
+  await clickLang(w, 'en'); await clickLang(w, 'km');
+  check('switching keeps a typed staff note', d.querySelector('.qact').elements.note.value === 'Please check the parking map.');
+  const qf = d.querySelector('.qact'); qf.elements.note.value = '';
+  submit(w, qf, qf.querySelector('button[value=decline]')); await sleep(120);
+  check('Khmer: decline dialog', w.__dlg && w.__dlg.t === KM['Decline this request?'] && w.__dlg.ok === KM['Decline'], JSON.stringify(w.__dlg));
+  check('Khmer: decline toast', txt(d, '#toast') === KM['Declined. The organizer keeps the free kit.'], txt(d, '#toast'));
+  left = leftovers(d, allow()); check('Khmer staff page after a decision has no English left', !left.length, left.join(' '));
+  check('no script errors (Khmer run)', errors.length === 0, errors.join(' | '));
+
+  const ap = db.requests.find(r => r.status === 'approved' && r.event_date >= day(0));
+  ({ w, d, errors } = openWith('https://event-partner.onrender.com/?ride=' + ap.code, db, { lang: 'km' }));
+  await sleep(100);
+  check('Khmer ride page', txt(d, 'h1') === ap.name && txt(d, '.offer .num').startsWith('បញ្ចុះ $'), txt(d, '.offer .num'));
+  check('Khmer ride page has the switch and no account bar', d.querySelectorAll('#lang button').length === 2 && txt(d, '#who') === '');
+  left = leftovers(d, allow()); check('Khmer ride page has no English left', !left.length, left.join(' '));
+  await clickLang(w, 'en'); check('ride page switches to English', txt(d, '.offer .num') === '$1.50 off', txt(d, '.offer .num'));
+  ({ w, d, errors } = openWith('https://event-partner.onrender.com/?ride=NOPE1234', db, { lang: 'km' })); await sleep(80);
+  check('Khmer bad ride link', txt(d, 'h1') === KM['Link not found'], txt(d, 'h1'));
+  ({ w, d, errors } = openWith('https://event-partner.onrender.com/', db, { navLang: 'km-KH' })); await sleep(80);
+  check('phone set to Khmer starts in Khmer', d.documentElement.lang === 'km' && txt(d, 'h1') === KM['Ask Grab to support your event']);
+  console.log(fails ? fails + ' FAILED' : 'ALL KHMER CHECKS PASSED');
+  process.exitCode = fails ? 1 : 0;
+})();
