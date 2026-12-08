@@ -42,6 +42,12 @@ Built for the Grab Cambodia event partnership challenge (Dichi Academy Techprene
 4. Deploy the folder as a static site. On Render: New Static Site, build command `echo "No build step"`, publish directory `.` (or use `render.yaml`).
 5. Optional: in Supabase Authentication settings, turn on leaked password protection.
 
+## Languages
+
+The EN / ខ្មែរ switch in the top bar changes every page, including the rider page, between English and Khmer. Each phone or browser remembers its choice. A phone set to Khmer starts in Khmer.
+
+All Khmer text is in `i18n.js`, one line per sentence: `"English": "Khmer"`. To fix a word, change only the Khmer side. Keep `{braces}` and tags like `<b>` as they are. A line that is missing shows the English text.
+
 ## Current limits
 
 - The ride link opens a public event page. It does not connect to the real Grab app or apply real discounts.
