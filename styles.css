@@ -1,10 +1,10 @@
 /* VOICE work tool for organizers and a small partnerships team: calm, exact, quick to scan
    IDEA a funding queue with a review line and a budget that runs out, plus an organizer's request tracker
    PICTURE the ranked queue and each request's status line
-   COLOUR Grab palette: white #FFFFFF ground, charcoal #363A45 text and header bands, Grab green #00B14F for actions and marks, mint #7BDCB5 highlights
+   COLOUR white and Grab green: white ground and top bar, Grab green #00B14F bands and buttons, charcoal #363A45 text, mint #7BDCB5 highlights
    TYPE Archivo 800 at width 112 for titles and numbers, Archivo 400 to 700 for text
-   LAYOUT green bar, charcoal band, content in a 1240px column; phones stack everything in one column */
-:root{color-scheme:light dark;--grab:#00B14F;--mint:#7BDCB5;--char:#363A45;--bg:light-dark(#FFFFFF,#1C1E24);--ink:light-dark(#363A45,#EEF1F3);--mute:light-dark(#646A76,#A9B0BB);--line:light-dark(#E2E5E9,#3A3F4B);--panel:light-dark(#F2FBF7,#252A31);--band:light-dark(#363A45,#2A2E37);--g:#00B14F;--gt:light-dark(#00843D,#7BDCB5);--grey:light-dark(#C9CED5,#4A505C);--red:light-dark(#C93535,#FF8A82);--amber:light-dark(#8A5A00,#F2C26B);--amberbg:light-dark(#FDF1D8,#3A2E15);--btnink:#FFFFFF}
+   LAYOUT white bar, green band, content in a 1240px column; phones stack everything in one column */
+:root{color-scheme:light dark;--grab:#00B14F;--mint:#7BDCB5;--char:#363A45;--bg:light-dark(#FFFFFF,#1C1E24);--ink:light-dark(#363A45,#EEF1F3);--mute:light-dark(#646A76,#A9B0BB);--line:light-dark(#E2E5E9,#3A3F4B);--panel:light-dark(#F2FBF7,#252A31);--band:light-dark(#00B14F,#0E6B3B);--bar:light-dark(#FFFFFF,#1C1E24);--barink:light-dark(#363A45,#EEF1F3);--g:#00B14F;--gt:light-dark(#00843D,#7BDCB5);--grey:light-dark(#C9CED5,#4A505C);--red:light-dark(#C93535,#FF8A82);--amber:light-dark(#8A5A00,#F2C26B);--amberbg:light-dark(#FDF1D8,#3A2E15);--btnink:#FFFFFF}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:16px}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
@@ -28,14 +28,14 @@ button,input,select,textarea{font:inherit;color:inherit}
 .loading{color:var(--mute);padding:40px 0}
 
 /* top bar */
-.bar{background:var(--grab);color:#fff;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:10px max(5vw,16px)}
-.brand{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-family:Archivo,system-ui,sans-serif;font-stretch:112%;font-weight:800;font-size:20px;letter-spacing:-.01em}
+.bar{background:var(--bar);color:var(--barink);border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:10px max(5vw,16px)}
+.brand{display:flex;align-items:center;gap:10px;color:var(--barink);text-decoration:none;font-family:Archivo,system-ui,sans-serif;font-stretch:112%;font-weight:800;font-size:20px;letter-spacing:-.01em}
 .brand svg{width:30px;height:30px;flex:none}
-.brand small{font-family:Archivo,system-ui,sans-serif;font-stretch:100%;font-weight:500;font-size:13px;color:rgba(255,255,255,.88);letter-spacing:0}
+.brand small{font-family:Archivo,system-ui,sans-serif;font-stretch:100%;font-weight:500;font-size:13px;color:var(--mute);letter-spacing:0}
 #who{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .whoname{font-weight:600}
-.bar .chip.role{background:rgba(255,255,255,.22);color:#fff}
-.bar .btn.ghost{color:#fff;border-color:rgba(255,255,255,.7);background:transparent}
+.bar .chip.role{background:light-dark(#DDF5E8,#1E3A2C);color:light-dark(#00682F,#7BDCB5)}
+.bar .btn.ghost{color:var(--ink);border-color:var(--line);background:var(--bg)}
 
 /* buttons and chips */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;font-weight:600;text-decoration:none;white-space:nowrap}
@@ -80,12 +80,12 @@ legend{padding:0;margin-bottom:4px}
 /* auth page */
 .hero{background:var(--band);color:#fff}
 .hero-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:32px 56px;align-items:center;min-height:min(72svh,640px)}
-.lede{font-size:18px;margin-top:14px;max-width:34em;color:rgba(255,255,255,.9)}
+.lede{font-size:18px;font-weight:500;margin-top:14px;max-width:34em;color:#fff}
 .mini-steps{margin:22px 0 0;padding:0;list-style:none;display:grid;gap:10px;counter-reset:s}
-.mini-steps li{display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;align-items:start;color:rgba(255,255,255,.9);counter-increment:s}
-.mini-steps li::before{content:counter(s);display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--grab);color:#fff;font-weight:800}
+.mini-steps li{display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;align-items:start;color:#fff;font-weight:500;counter-increment:s}
+.mini-steps li::before{content:counter(s);display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#fff;color:#00843D;font-weight:800}
 .mini-steps b{color:#fff}
-.note{font-size:13px;color:rgba(255,255,255,.78);margin-top:22px}
+.note{font-size:14px;font-weight:500;color:#fff;margin-top:22px}
 .auth{color:var(--ink)}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--panel);border-radius:10px;padding:4px;margin-bottom:18px}
 .seg a{display:grid;place-items:center;min-height:44px;border-radius:8px;text-decoration:none;color:var(--mute);font-weight:600;text-align:center;padding:4px 8px;line-height:1.2}
@@ -95,9 +95,10 @@ legend{padding:0;margin-bottom:4px}
 /* page heads */
 .head{background:var(--band);color:#fff}
 .head-grid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 32px;align-items:end}
-.head .sub{margin-top:10px;color:rgba(255,255,255,.9)}
-.head .btn:not(.main){background:transparent;color:#fff;border-color:rgba(255,255,255,.6)}
-.head .btn.main{background:var(--grab);border-color:var(--grab);color:#fff}
+.head .sub{margin-top:10px;color:#fff;font-weight:500}
+.head .btn:not(.main){background:transparent;color:#fff;border-color:#fff}
+.head .btn.main{background:#fff;border-color:#fff;color:#00843D}
+.head .btn.main:hover{background:#F2FBF7;border-color:#F2FBF7}
 .head-actions{display:flex;flex-wrap:wrap;gap:8px}
 @media(max-width:700px){.head-grid{grid-template-columns:minmax(0,1fr)}}
 
@@ -164,18 +165,18 @@ details.more summary{cursor:pointer;font-weight:600;min-height:32px;display:flex
 
 /* staff band */
 .top{background:var(--band);color:#fff}
-.top .kpi .num{color:var(--mint)}
+.top .kpi .num{color:#fff}
 .top-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:24px 56px;align-items:end}
-.find{font-size:22px;font-weight:700;line-height:1.25;margin-top:12px;max-width:30ch}
+.find{font-size:22px;font-weight:700;line-height:1.25;margin-top:12px;max-width:30ch;color:#fff}
 .kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 28px}
 .kpi .num{display:block;font-size:clamp(28px,3.2vw,40px);font-variant-numeric:tabular-nums}
-.kpi span{display:block;font-size:13px;color:rgba(255,255,255,.78);margin-top:4px}
+.kpi span{display:block;font-size:14px;font-weight:500;color:#fff;margin-top:4px}
 .meter{grid-column:1/-1}
-.mbar{display:flex;height:18px;background:rgba(255,255,255,.16);border-radius:4px;overflow:hidden}
-.seg2{background:var(--grab);border-right:2px solid var(--band)}
-.seg2.sug,.legend i.sug{background:repeating-linear-gradient(135deg,var(--mint) 0 6px,rgba(123,220,181,.4) 6px 12px)}
-.legend{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px;color:rgba(255,255,255,.88);margin:8px 0 0;padding:0;list-style:none}
-.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--grab);margin-right:6px}
+.mbar{display:flex;height:18px;background:rgba(255,255,255,.3);border-radius:4px;overflow:hidden}
+.seg2{background:#fff;border-right:2px solid var(--band)}
+.seg2.sug,.legend i.sug{background:repeating-linear-gradient(135deg,#fff 0 6px,rgba(255,255,255,.45) 6px 12px)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;font-weight:500;color:#fff;margin:8px 0 0;padding:0;list-style:none}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;background:#fff;margin-right:6px}
 @media(max-width:820px){.top-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:820px) and (min-width:560px){.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
 

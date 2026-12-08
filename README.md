@@ -1,7 +1,6 @@
 # Event Partner
 
-A working prototype for the Grab Cambodia event partnership challenge (Dichi Academy Techpreneur).
-Student project. Not an official Grab product.
+Built for the Grab Cambodia event partnership challenge (Dichi Academy Techpreneur). Not an official Grab product.
 
 **The problem:** Grab's small partnerships team can't review every event request, and many organizers don't know Grab supports events. Grab also wants to fund only the events that bring new riders.
 
@@ -43,7 +42,7 @@ Student project. Not an official Grab product.
 4. Deploy the folder as a static site. On Render: New Static Site, build command `echo "No build step"`, publish directory `.` (or use `render.yaml`).
 5. Optional: in Supabase Authentication settings, turn on leaked password protection.
 
-## Limits of the prototype
+## Current limits
 
 - The ride link opens a public event page. It does not connect to the real Grab app or apply real discounts.
 - Ride costs are estimates from the rules: people expected × share Grab plans for × share who use the link × rides per guest × max discount per ride, plus the booth fee.

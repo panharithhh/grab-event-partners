@@ -264,7 +264,7 @@
       <li><span><b>See your result at once:</b> the free kit, ride vouchers, or Grab review.</span></li>
       <li><span><b>Share your QR code</b> so your guests ride with a discount.</span></li>
     </ol>
-    <p class="note">Student prototype for the Grab Cambodia event partnership challenge. Not an official Grab product. Grab supports events in kind, never with cash.</p>
+    <p class="note">Grab supports events in kind, never with cash. Event Partner is not an official Grab service.</p>
   </div>
   <div class="card auth">
     <nav class="seg" aria-label="Account">
@@ -779,7 +779,7 @@ ${past.length ? '<div class="scroll"><table class="stack"><thead><tr><th>Event</
   ${disc ? '<div class="offer"><b class="num">$' + num(d.max_off).toFixed(2) + ' off</b><span>each ride, up to ' + num(d.rides) + ' rides, to and from the venue on the event day</span></div>'
       : '<div class="offer muted"><b class="num">Ride with Grab</b><span>No discount is set for this event yet. You can still book your ride.</span></div>'}
   <a class="btn main big" href="https://www.grab.com/kh/" rel="noopener">Open Grab</a>
-  <p class="small">Prototype: in the real version this button opens the Grab app with the discount added to your account.</p>
+  <p class="small">In the live version, this button opens the Grab app with the discount added to your account. Event Partner is not an official Grab service.</p>
 </div></section>`;
   }
 
