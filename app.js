@@ -96,16 +96,17 @@
   const PRF = [[N('Ticket sales data'), 5], [N('Registration list'), 4], [N('Numbers from a past edition'), 3], [N('Social media interest only'), 1], [N('No proof yet'), 0]];
   const VIS = [[N('Booth on the main walking path'), 2], [N('Stage slot or mention'), 1], [N('Grab logo on posters and tickets'), 1], [N('Grab pickup point at the venue'), 1]];
   const PRO = [[N('QR code on tickets'), 2], [N('QR code in social posts'), 1], [N('QR code on venue signs'), 1], [N('Announcement on stage'), 1]];
+  // The four scored questions, in the same order as the weights. Each one earns 0 to 5 points.
+  // The last item is the organizer's optional free-text field for that question. It does not change the score.
   const QS = [
-    [N('Who attends'), N('Mostly students or people without cars'), N('Form: event type and ticket price. Check photos from past events.')],
-    [N('Transport need'), N('Parking is very hard and it ends after 9 pm'), N('Form: parking and end time. Check Google Maps or visit.')],
-    [N('Proof of attendance'), N('Ticket sales data, for example from BookMe+'), N('The proof link: a sales or registration screenshot.')],
-    [N('New Grab users'), N('75% or more of attendees are under 25'), N('Form: age mix. Grab ride data shows the real number after.')],
-    [N('Visibility for Grab'), N('Booth on the main path, stage slot, logo and a pickup point'), N('The sponsor package and the site map.')],
-    [N('Organizer promotion'), N('QR code on tickets, posts, signs and stage'), N('The promise in the form. QR scans check it after.')]
+    [N('Audience fit'), N('Mostly students or young adults, and 75% or more are under 25'), N('Form: who attends and the age mix. Check photos from past events.'), 'audience_note'],
+    [N('Likely mobility demand'), N('Parking is very hard and it ends after 9 pm'), N('Form: parking and end time. Check Google Maps or visit.'), 'travel_note'],
+    [N('Measurable value'), N('Ticket sales data, and the QR code on tickets, posts, signs and stage'), N('The proof link before the event. QR scans after it.'), 'measure_note'],
+    [N('Brand visibility'), N('Booth on the main path, stage slot, logo and a pickup point'), N('The sponsor package and the site map.'), 'brand_note']
   ];
+  const NOTE_MAX = 500;
   const SHORT = [N('short notice'), N('outside the service area'), N('rival ride app sponsor'), N('too few people')];
-  const DEF = { weights: [30, 20, 15, 15, 10, 10], review_line: 70, budget: 2000, keep_pct: 50, take_pct: 15, rides_per_rider: 2, max_off: 1.5, min_people: 500, min_weeks: 4 };
+  const DEF = { weights: [30, 25, 20, 25], review_line: 70, budget: 2000, keep_pct: 50, take_pct: 15, rides_per_rider: 2, max_off: 1.5, min_people: 500, min_weeks: 4 };
   const FLOW = [
     [N('Send your event'), N('One short form. Add ticket data if you have it.')],
     [N('Instant check'), N('Notice, area, rival sponsors and crowd size are checked at once.')],
@@ -127,7 +128,10 @@
   const pts = (list, idx) => Math.min(5, (idx || []).reduce((t, i) => t + (list[i] ? list[i][1] : 0), 0));
   function calc(r) {
     const R = S.rules;
-    const s = [num(r.audience), Math.min(5, num(r.parking) + num(r.ends)), num(r.proof), num(r.under25), pts(VIS, r.visibility), pts(PRO, r.promotion)];
+    const proof = num(r.proof), qr = pts(PRO, r.promotion), vis = pts(VIS, r.visibility);
+    // Audience fit: who attends and the age mix. Mobility: parking and end time.
+    // Measurable value: proof of the crowd and how the QR code is shared. Brand visibility: what Grab gets.
+    const s = [(num(r.audience) + num(r.under25)) / 2, Math.min(5, num(r.parking) + num(r.ends)), (proof + qr) / 2, vis];
     const wt = wsum();
     const p = s.map((v, i) => v / 5 * num(R.weights[i]) / wt * 100);
     const score = Math.round(p.reduce((a, b) => a + b, 0));
@@ -147,7 +151,7 @@
       [T('At least {n} people after the cut', { n: fmt(R.min_people) }), plan >= num(R.min_people), T('Grab plans for {a} of {b} expected.', { a: fmt(plan), b: fmt(r.people) })]
     ];
     const fi = checks.findIndex(c => !c[1]);
-    return { s, p, score, plan, riders, rides, rideCost, booth, cost, dt, checks, fi };
+    return { s, p, score, plan, riders, rides, rideCost, booth, cost, dt, checks, fi, proof, qr, vis };
   }
   function ranked(list) {
     const R = S.rules, line = num(R.review_line);
@@ -218,6 +222,8 @@
     const ch = c.checks.map(k => '<li class="' + (k[1] ? 'ok' : 'no') + '"><b>' + (k[1] ? T('Pass') : T('Fail')) + '</b> ' + T('{a}. {b}', { a: esc(k[0]), b: esc(k[2]) }) + '</li>').join('');
     return '<div class="dgrid"><div><h4>' + T('Score: {n} of 100', { n: c.score }) + '</h4>' + bars + '</div><div><h4>' + T('Checks') + '</h4><ul class="checks">' + ch + '</ul></div></div>';
   }
+  // The organizer's own words for each question. Staff read them in the review. They do not change the score.
+  const notesHtml = r => QS.filter(x => r[x[3]]).map(x => '<p class="onote"><b>' + T('{q}:', { q: T(x[0]) }) + '</b> ' + esc(r[x[3]]) + '</p>').join('');
   const asks = r => joinList([r.ask_rides ? T('ride discounts') : '', num(r.booth_fee) > 0 ? T('booth fee {m}', { m: money(r.booth_fee) }) : '', r.ask_app ? T('promotion in the Grab app') : ''].filter(Boolean)) || T('nothing specific');
 
   /* ---------- data ---------- */
@@ -227,7 +233,9 @@
       q(sb.from('requests').select('*').order('event_date', { ascending: true }))
     ]);
     S.rules = rules;
-    S.rules.weights = (rules.weights || []).map(Number);
+    const wts = (rules.weights || []).map(Number);
+    // An old rules row has 6 weights. Use the defaults until the row has one weight per question.
+    S.rules.weights = wts.length === QS.length ? wts : DEF.weights.slice();
     S.reqs = reqs || [];
     if (S.role === 'staff') S.orgs = await q(sb.from('organizers').select('*').order('org_name'));
     if (S.role === 'organizer') S.me = await q(sb.from('organizers').select('*').eq('id', S.user.id).single());
@@ -408,10 +416,12 @@
   }
   function tipsHtml(c) {
     const wt = wsum(), out = [];
-    const gain = i => Math.round((5 - c.s[i]) / 5 * num(S.rules.weights[i]) / wt * 100);
-    if (gain(2) > 0) out.push(T('Add ticket sales data or a registration list: up to +{n} points.', { n: gain(2) }));
-    if (gain(4) > 0) out.push(T('Give Grab more visibility, such as a booth on the main walking path or a stage mention: up to +{n} points.', { n: gain(4) }));
-    if (gain(5) > 0) out.push(T('Share the Grab QR code on tickets, posts and signs: up to +{n} points.', { n: gain(5) }));
+    // Points gained if one answer goes up to 5. Proof and QR sharing are each half of measurable value.
+    const gain = (have, i, part) => Math.round((5 - have) * part / 5 * num(S.rules.weights[i]) / wt * 100);
+    const gp = gain(c.proof, 2, 0.5), gv = gain(c.vis, 3, 1), gq = gain(c.qr, 2, 0.5);
+    if (gp > 0) out.push(T('Add ticket sales data or a registration list: up to +{n} points.', { n: gp }));
+    if (gv > 0) out.push(T('Give Grab more visibility, such as a booth on the main walking path or a stage mention: up to +{n} points.', { n: gv }));
+    if (gq > 0) out.push(T('Share the Grab QR code on tickets, posts and signs: up to +{n} points.', { n: gq }));
     return out.length ? '<h4 style="margin:14px 0 0">' + T('How to raise your score') + '</h4><ul class="tips">' + out.map(t => '<li>' + t + '</li>').join('') + '</ul>' : '';
   }
   function kitHtml(r) {
@@ -505,6 +515,10 @@
     if (id && (!ex || !['submitted', 'info'].includes(ex.status))) { toast(T('This request can no longer be edited.'), true); location.hash = ''; return; }
     const d = ex || { name: '', event_type: 0, event_date: inDays(42), venue: '', in_area: true, rival_sponsor: false, people: 1000, audience: 5, under25: 4, parking: 2, ends: 1, proof: 4, visibility: [0], promotion: [0, 1], ask_rides: true, booth_fee: 0, ask_app: false, proof_link: '', notes: '' };
     const sub = ex && ex.status === 'info' && ex.decision_note ? T('Grab asked: {q}', { q: esc(ex.decision_note) }) : T('About five minutes. Grab supports events with ride discounts, the booth fee or app promotion, never cash.');
+    // One form section per scored question: its title, its points and an optional free-text box.
+    const wt = wsum();
+    const secHead = i => '<div class="sechead"><h2>' + T(QS[i][0]) + '</h2><span class="pts">' + T('Up to {n} points', { n: Math.round(num(S.rules.weights[i]) / wt * 100) }) + '</span></div>';
+    const noteBox = (i, label, ph) => '<div class="f"><label for="r-n' + i + '">' + label + '</label><textarea id="r-n' + i + '" class="short" maxlength="' + NOTE_MAX + '" placeholder="' + esc(ph) + '">' + esc(d[QS[i][3]] || '') + '</textarea></div>';
     app.innerHTML = `
 <section class="band head"><div class="wrap head-grid"><div><h1>${ex ? T('Edit your request') : T('Ask Grab to support your event')}</h1><p class="sub">${sub}</p></div><div class="head-actions"><a class="btn" href="#">${T('Cancel')}</a></div></div></section>
 <section class="band"><div class="wrap formgrid">
@@ -522,23 +536,27 @@
       </div>
       <div class="f"><label for="r-rival">${T('Does another ride app sponsor this event?')}</label><select id="r-rival">${opt(0, T('No'), d.rival_sponsor ? 1 : 0)}${opt(1, T('Yes'), d.rival_sponsor ? 1 : 0)}</select></div>
     </div>
-    <div class="formsec"><h2>${T('Who comes and how they travel')}</h2>
+    <div class="formsec">${secHead(0)}
       <div class="f"><label for="r-aud">${T('Who attends')}</label><select id="r-aud">${AUD.map(o => opt(o[1], T(o[0]), d.audience)).join('')}</select></div>
       <div class="f"><label for="r-u25">${T('Attendees under 25')}</label><select id="r-u25">${YNG.map(o => opt(o[1], T(o[0]), d.under25)).join('')}</select></div>
+      ${noteBox(0, T('More about your audience (optional)'), T('For example, a university club with 3,000 members.'))}
+    </div>
+    <div class="formsec">${secHead(1)}
       <div class="two">
         <div class="f"><label for="r-park">${T('Parking')}</label><select id="r-park">${PARK.map(o => opt(o[1], T(o[0]), d.parking)).join('')}</select></div>
         <div class="f"><label for="r-ends">${T('Event ends')}</label><select id="r-ends">${END.map(o => opt(o[1], T(o[0]), d.ends)).join('')}</select></div>
       </div>
+      ${noteBox(1, T('More about how guests travel (optional)'), T('For example, no bus stop nearby, or guests leave after midnight.'))}
     </div>
-    <div class="formsec"><h2>${T('Proof of attendance')}</h2>
+    <div class="formsec">${secHead(2)}
       <div class="f"><label for="r-proof">${T('What can you show?')}</label><select id="r-proof">${PRF.map(o => opt(o[1], T(o[0]), d.proof)).join('')}</select></div>
       <div class="f"><label for="r-plink">${T('Link to the proof')}</label><input id="r-plink" type="url" maxlength="300" placeholder="https://" value="${esc(d.proof_link)}"><span class="hint">${T('A shared folder or screenshot link, for example ticket sales from BookMe+.')}</span></div>
+      <fieldset id="r-pro"><legend>${T('How you will share the Grab QR code')}</legend>${PRO.map((o, i) => box('pro', i, o, d.promotion)).join('')}</fieldset>
+      ${noteBox(2, T('Other ways Grab can measure results (optional)'), T('For example, we can share the guest list or a survey after the event.'))}
     </div>
-    <div class="formsec"><h2>${T('What Grab gets')}</h2>
-      <fieldset id="r-vis"><legend class="sr">${T('Visibility for Grab')}</legend>${VIS.map((o, i) => box('vis', i, o, d.visibility)).join('')}</fieldset>
-    </div>
-    <div class="formsec"><h2>${T('How you will share the Grab QR code')}</h2>
-      <fieldset id="r-pro"><legend class="sr">${T('How you will share the QR code')}</legend>${PRO.map((o, i) => box('pro', i, o, d.promotion)).join('')}</fieldset>
+    <div class="formsec">${secHead(3)}
+      <fieldset id="r-vis"><legend>${T('What Grab gets')}</legend>${VIS.map((o, i) => box('vis', i, o, d.visibility)).join('')}</fieldset>
+      ${noteBox(3, T("Other ideas for Grab's brand (optional)"), T('For example, a Grab photo booth or Grab colors on the stage.'))}
     </div>
     <div class="formsec"><h2>${T('What you ask from Grab')}</h2>
       <p class="meta" style="margin:0 0 10px">${T('Grab supports events in kind. It does not give cash.')}</p>
@@ -547,7 +565,7 @@
       <div class="f" style="margin-top:8px"><label for="r-booth">${T('Booth fee for Grab to pay ($)')}</label><input id="r-booth" type="number" min="0" step="10" value="${esc(num(d.booth_fee))}"><span class="hint">${T("Leave 0 if you don't need it. Grab pays for the space directly.")}</span></div>
     </div>
     <div class="formsec"><h2>${T('Anything else')}</h2>
-      <div class="f"><label for="r-notes">${T('Notes for Grab')}</label><textarea id="r-notes" maxlength="1000">${esc(d.notes)}</textarea></div>
+      <div class="f"><label for="r-notes">${T('Notes for Grab')}</label><textarea id="r-notes" maxlength="1000" placeholder="${esc(T('For example, other support you want from Grab.'))}">${esc(d.notes)}</textarea></div>
     </div>
     <p class="err" id="err" role="alert"></p>
     <div class="row-end"><a class="btn" href="#">${T('Cancel')}</a><button class="btn main" type="submit">${ex ? T('Save and send') : T('Send request')}</button></div>
@@ -555,14 +573,18 @@
   <aside class="live" id="live" aria-live="polite"></aside>
 </div></section>`;
     const val = k => $('#' + k).value;
-    const read = () => ({
-      created_at: ex ? ex.created_at : null,
-      name: val('r-name').trim(), event_type: +val('r-type'), event_date: val('r-date'), venue: val('r-venue').trim(),
-      people: Math.max(0, Math.round(+val('r-people') || 0)), in_area: val('r-area') === '1', rival_sponsor: val('r-rival') === '1',
-      audience: +val('r-aud'), under25: +val('r-u25'), parking: +val('r-park'), ends: +val('r-ends'), proof: +val('r-proof'),
-      proof_link: val('r-plink').trim(), visibility: $$('#r-vis input:checked').map(i => +i.value), promotion: $$('#r-pro input:checked').map(i => +i.value),
-      ask_rides: $('#r-rides').checked, ask_app: $('#r-app').checked, booth_fee: Math.max(0, Math.round(+val('r-booth') || 0)), notes: val('r-notes').trim()
-    });
+    const read = () => {
+      const v = {
+        created_at: ex ? ex.created_at : null,
+        name: val('r-name').trim(), event_type: +val('r-type'), event_date: val('r-date'), venue: val('r-venue').trim(),
+        people: Math.max(0, Math.round(+val('r-people') || 0)), in_area: val('r-area') === '1', rival_sponsor: val('r-rival') === '1',
+        audience: +val('r-aud'), under25: +val('r-u25'), parking: +val('r-park'), ends: +val('r-ends'), proof: +val('r-proof'),
+        proof_link: val('r-plink').trim(), visibility: $$('#r-vis input:checked').map(i => +i.value), promotion: $$('#r-pro input:checked').map(i => +i.value),
+        ask_rides: $('#r-rides').checked, ask_app: $('#r-app').checked, booth_fee: Math.max(0, Math.round(+val('r-booth') || 0)), notes: val('r-notes').trim()
+      };
+      QS.forEach((x, i) => { v[x[3]] = val('r-n' + i).trim().slice(0, NOTE_MAX); });
+      return v;
+    };
     const f = $('#fReq');
     const draw = () => { const v = read(); $('#live').innerHTML = liveHtml(v, calc(v)); };
     f.addEventListener('input', draw);
@@ -661,6 +683,7 @@
     <p>${cost} ${suggest}</p>
     ${r.status === 'info' ? '<p class="msg"><b>' + T('Waiting for the organizer:') + '</b> ' + esc(r.decision_note) + '</p>' : ''}
     ${r.proof_link ? '<p>' + T('Proof:') + ' ' + (isUrl(r.proof_link) ? '<a href="' + esc(r.proof_link) + '" target="_blank" rel="noopener noreferrer">' + esc(r.proof_link) + '</a>' : esc(r.proof_link)) + '</p>' : '<p class="meta">' + T('No proof link.') + '</p>'}
+    ${notesHtml(r)}
     ${r.notes ? '<p>' + T('Notes:') + ' ' + esc(r.notes) + '</p>' : ''}
     <p class="meta">${T('Contact:')} ${esc(org.contact_name || '')}, ${esc(org.phone || T('no phone'))}, ${esc(org.telegram || T('no Telegram'))}, ${esc(org.email || '')}</p>
     <details class="more"><summary>${T('Score breakdown and checks')}</summary>${scoreHtml(c)}</details>
@@ -720,7 +743,7 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll" s
       '<span class="chip ' + pill[0] + '">' + esc(pill[1]) + '</span>' +
       (f ? '' : '<span class="track" aria-hidden="true"><span class="fill' + (c.score < line ? ' low' : '') + '" style="width:' + c.score + '%"></span><span class="thr" style="left:' + line + '%"></span></span>') +
       '</span><span class="sc">' + (f ? '<span class="small">' + T('No score') + '</span>' : c.score) + '</span></button>' +
-      '<div class="det" id="d-' + id + '"' + (o ? '' : ' hidden') + '>' + scoreHtml(c) + '<p class="meta" style="margin-top:10px">' + T('Cost estimate {m}. Asks for {a}.', { m: money(c.cost), a: esc(asks(r)) }) + (r.decision_note ? ' ' + T('Message:') + ' ' + esc(r.decision_note) : '') + '</p></div></li>';
+      '<div class="det" id="d-' + id + '"' + (o ? '' : ' hidden') + '>' + scoreHtml(c) + notesHtml(r) + '<p class="meta" style="margin-top:10px">' + T('Cost estimate {m}. Asks for {a}.', { m: money(c.cost), a: esc(asks(r)) }) + (r.decision_note ? ' ' + T('Message:') + ' ' + esc(r.decision_note) : '') + '</p></div></li>';
   }
   function tabAll(el, rk) {
     const line = num(S.rules.review_line), mark = '<li class="div" aria-hidden="true">' + T('Review line: score {l}', { l: line }) + '</li>';
@@ -788,7 +811,7 @@ ${past.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e
       <label>${T(FIELD.min_people)}<input name="min_people" type="number" min="0" step="50" value="${num(R.min_people)}"></label>
       <label class="wide">${T(FIELD.keep_pct)}<input name="keep_pct" type="number" min="1" max="100" value="${num(R.keep_pct)}"></label>
     </div></div>
-  <div class="qt"><h3>${T('2. Score six questions')}</h3>
+  <div class="qt"><h3>${T('2. Score four questions')}</h3>
     <div class="scroll"><table class="stack"><thead><tr><th>${H.q}</th><th>${H.p}</th><th>${H.d}</th><th class="n">${H.w}</th></tr></thead><tbody>
     ${QS.map((x, i) => '<tr><td data-l="' + esc(H.q) + '"><b>' + T(x[0]) + '</b></td><td data-l="' + esc(H.p) + '">' + T(x[1]) + '</td><td data-l="' + esc(H.d) + '">' + T(x[2]) + '</td><td class="n" data-l="' + esc(H.w) + '"><input class="wt" name="w' + i + '" type="number" min="0" max="100" value="' + num(R.weights[i]) + '" aria-label="' + esc(T('Weight for {q}', { q: T(x[0]) })) + '"></td></tr>').join('')}
     </tbody><tfoot><tr><td data-l="">${T('Total weight')}</td><td></td><td></td><td class="n" id="wsum" data-l="${esc(T('Total'))}">${wsum()}</td></tr></tfoot></table></div>
@@ -806,7 +829,7 @@ ${past.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e
 <p class="err" id="err" role="alert"></p>
 <div class="row-end"><button class="btn" type="button" id="rDefaults">${T('Fill in the defaults')}</button><button class="btn main" type="submit">${T('Save rules')}</button></div></form>`;
     const f = $('#fRules');
-    const sumNow = () => { $('#wsum').textContent = [0, 1, 2, 3, 4, 5].reduce((t, i) => t + num(f.elements['w' + i].value), 0); };
+    const sumNow = () => { $('#wsum').textContent = QS.reduce((t, x, i) => t + num(f.elements['w' + i].value), 0); };
     f.addEventListener('input', sumNow);
     $('#rDefaults').addEventListener('click', () => {
       DEF.weights.forEach((w, i) => { f.elements['w' + i].value = w; });
@@ -819,7 +842,7 @@ ${past.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e
       const btn = $('button[type=submit]', f), err = $('#err');
       const g = k => Number(f.elements[k].value);
       const patch = {
-        weights: [0, 1, 2, 3, 4, 5].map(i => Math.max(0, Math.round(g('w' + i)) || 0)),
+        weights: QS.map((x, i) => Math.max(0, Math.round(g('w' + i)) || 0)),
         review_line: Math.round(g('review_line')), budget: g('budget'), keep_pct: Math.round(g('keep_pct')), take_pct: Math.round(g('take_pct')),
         rides_per_rider: g('rides_per_rider'), max_off: g('max_off'), min_people: Math.round(g('min_people')), min_weeks: Math.round(g('min_weeks'))
       };

@@ -12,7 +12,8 @@ let fails = 0;
 const check = (name, ok, extra) => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra !== undefined ? '  -> ' + extra : '')); if (!ok) fails++; };
 
 function seed() {
-  const db = { users: [], staff: [], organizers: [], requests: [], rules: [{ id: 1, weights: [30,20,15,15,10,10], review_line: 70, budget: 2000, keep_pct: 50, take_pct: 15, rides_per_rider: 2, max_off: 1.5, min_people: 500, min_weeks: 4, updated_at: now }] };
+  // Review line 60 keeps two requests in the queue, so the tests can use every review button.
+  const db = { users: [], staff: [], organizers: [], requests: [], rules: [{ id: 1, weights: [30,25,20,25], review_line: 60, budget: 2000, keep_pct: 50, take_pct: 15, rides_per_rider: 2, max_off: 1.5, min_people: 500, min_weeks: 4, updated_at: now }] };
   const add = (email, org, verified) => { const id = crypto.randomUUID(); db.users.push({ id, email, password: 'EventDemo-7419' }); if (org) db.organizers.push({ id, email, org_name: org, contact_name: 'Contact ' + org, phone: '012 555 100', telegram: '@demo', verified, created_at: now }); return id; };
   const staffId = add('reviewer@example.com'); db.staff.push({ user_id: staffId, display_name: 'Grab partnerships reviewer' });
   const ids = {
@@ -27,6 +28,7 @@ function seed() {
   };
   R('tech','Campus Tech Fair',0,42,'Campus Hall A',true,false,3000,5,4,3,1,5,[0,1,2],[0,1,2,3],300,false,'approved','Approved',975,null,null,null);
   R('river','Riverside Concert Night',1,56,'Riverside Park stage',true,false,6000,4,4,3,2,5,[0,2],[0,1],0,true,'submitted','',null,null,null,null);
+  db.requests[db.requests.length - 1].travel_note = 'The last bus leaves before the show ends.';
   R('eng','English Speech Final',0,45,'Youth Center',true,false,1200,5,5,2,0,4,[1,2],[1,3],0,false,'info','Please share your registration list.',null,null,null,null);
   R('market','City Food and Craft Market',4,49,'Old market square',true,false,5000,3,2,2,1,1,[0,2,3],[1,2],150,false,'submitted','',null,null,null,null);
   R('cars','Family Car Show',5,35,'Exhibition ground',true,false,4000,0,1,0,1,3,[0,1,2,3],[1,2,3],500,true,'submitted','',null,null,null,null);
@@ -141,11 +143,14 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   await go(w, '#new');
   check('new request form opens', !!d.getElementById('fReq') && txt(d, '#live .lvl') !== null, txt(d, '#live .lvl'));
   setv(d, 'r-name', 'Test Film Night'); setv(d, 'r-venue', 'Cinema hall, Phnom Penh'); setv(d, 'r-people', '2000'); setv(d, 'r-booth', '200');
-  check('live score updates', txt(d, '#live .num') === '76', txt(d, '#live .num') + ' / ' + txt(d, '#live .lvl') + ' / ' + txt(d, '#live .cost'));
+  check('form has one section per question with its points', [...d.querySelectorAll('#fReq .sechead')].map(x => x.textContent).join(' | ') === 'Audience fitUp to 30 points | Likely mobility demandUp to 25 points | Measurable valueUp to 20 points | Brand visibilityUp to 25 points', [...d.querySelectorAll('#fReq .sechead')].map(x => x.textContent).join(' | '));
+  setv(d, 'r-n3', 'A Grab photo booth at the entrance.');
+  check('live score updates', txt(d, '#live .num') === '66', txt(d, '#live .num') + ' / ' + txt(d, '#live .lvl') + ' / ' + txt(d, '#live .cost'));
   submit(w, d.getElementById('fReq')); await sleep(150);
   check('new request saved and listed', d.querySelectorAll('.card.req').length === 3 && txt(d, '#toast').startsWith('Sent'), d.querySelectorAll('.card.req').length + ' / ' + txt(d, '#toast'));
   const mine = db.requests.find(r => r.name === 'Test Film Night');
   check('stored with booth fee and owner', mine && mine.booth_fee === 200 && mine.organizer_id === db.organizers.find(o => o.email === 'riverside@example.com').id && mine.status === 'submitted');
+  check('free-text note is stored', mine && mine.brand_note === 'A Grab photo booth at the entrance.' && mine.audience_note === '', mine && mine.brand_note);
   await go(w, '#edit/' + mine.id);
   setv(d, 'r-notes', 'Updated note'); submit(w, d.getElementById('fReq')); await sleep(150);
   check('edit saves', db.requests.find(r => r.id === mine.id).notes === 'Updated note' && txt(d, '#toast').startsWith('Saved'), txt(d, '#toast'));
@@ -170,6 +175,7 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   check('approved budget shown', txt(d, '.kpi:nth-child(4)').startsWith('$975'), txt(d, '.kpi:nth-child(4)'));
   const q1 = [...d.querySelectorAll('.qcard')];
   check('queue has 2 cards, concert first', q1.length === 2 && q1[0].querySelector('h3').textContent === 'Riverside Concert Night', q1.map(x => x.querySelector('h3').textContent).join(', '));
+  check('staff see the organizer note', q1[0].textContent.includes('Likely mobility demand: The last bus leaves before the show ends.'), (q1[0].querySelector('.onote') || {}).textContent);
   check('concert suggestion is the budget left', q1[0].querySelector('[name=amount]').value === '1025', q1[0].querySelector('[name=amount]').value);
   check('speech waits for budget', q1[1].textContent.includes('The budget is used up'));
   submit(w, q1[0].querySelector('.qact'), q1[0].querySelector('button[value=approve]')); await sleep(200);
@@ -184,7 +190,7 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   check('ask for details works (needs submitter support)', speech.status === 'info' && speech.decision_note === 'Please confirm the venue capacity.', speech.decision_note);
   await go(w, '#grab/all');
   const rows = [...d.querySelectorAll('#tab .q > li')].map(li => li.classList.contains('div') ? '---' + li.textContent : (li.querySelector('.rk').textContent + ' ' + li.querySelector('.nm').textContent + ' ' + li.querySelector('.sc').textContent));
-  check('ranked list order', rows.join(' | ') === '1 Campus Tech Fair 91 | 2 Riverside Concert Night 83 | 3 English Speech Final 73 | ---Review line: score 70 | 4 City Food and Craft Market 51 | 5 Family Car Show 32 | ---Failed a must-pass check, so the free kit goes out |  Startup Pitch Night No score |  Campus Sports Day No score |  Seaside Music Festival No score', rows.join(' | '));
+  check('ranked list order', rows.join(' | ') === '1 Campus Tech Fair 87 | 2 Riverside Concert Night 80 | 3 English Speech Final 62 | ---Review line: score 60 | 4 City Food and Craft Market 56 | 5 Family Car Show 45 | ---Failed a must-pass check, so the free kit goes out |  Startup Pitch Night No score |  Campus Sports Day No score |  Seaside Music Festival No score', rows.join(' | '));
   d.querySelector('#tab .rbtn').click(); await sleep(20);
   check('row opens details', !d.querySelector('#tab .det').hidden);
   d.getElementById('csvCopy').click(); await sleep(30);

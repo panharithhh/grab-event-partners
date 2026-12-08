@@ -22,7 +22,8 @@ create table public.staff (
 
 create table public.rules (
   id smallint primary key default 1 check (id = 1),
-  weights smallint[] not null default '{30,20,15,15,10,10}' check (array_length(weights, 1) = 6),
+  -- One weight per scored question: audience fit, likely mobility demand, measurable value, brand visibility.
+  weights smallint[] not null default '{30,25,20,25}' check (array_length(weights, 1) = 4),
   review_line smallint not null default 70 check (review_line between 0 and 100),
   budget numeric(12,2) not null default 2000 check (budget >= 0),
   keep_pct smallint not null default 50 check (keep_pct between 1 and 100),
@@ -62,6 +63,11 @@ create table public.requests (
   ask_app boolean not null default false,
   proof_link text not null default '' check (char_length(proof_link) <= 300),
   notes text not null default '' check (char_length(notes) <= 1000),
+  -- The organizer's optional free text for each scored question. Staff read it. It does not change the score.
+  audience_note text not null default '' check (char_length(audience_note) <= 500),
+  travel_note text not null default '' check (char_length(travel_note) <= 500),
+  measure_note text not null default '' check (char_length(measure_note) <= 500),
+  brand_note text not null default '' check (char_length(brand_note) <= 500),
   status text not null default 'submitted' check (status in ('submitted', 'info', 'approved', 'declined')),
   decision_note text not null default '' check (char_length(decision_note) <= 1000),
   approved_amount numeric(12,2) check (approved_amount >= 0),

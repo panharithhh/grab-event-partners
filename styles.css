@@ -81,6 +81,12 @@ legend{padding:0;margin-bottom:4px}
 .err{color:var(--red);font-size:14px;min-height:1.3em;margin:4px 0 8px}
 .formsec{border-top:1px solid var(--line);padding-top:18px;margin-top:6px}
 .formsec h2{font-size:18px;margin-bottom:12px}
+.sechead{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;margin-bottom:12px}
+.sechead h2{margin:0}
+.sechead .pts{font-size:14px;font-weight:700;color:var(--gt);white-space:nowrap}
+.formsec fieldset{margin-bottom:14px}
+.f textarea.short{min-height:64px}
+.onote{margin:6px 0}
 @media(max-width:420px){.two{grid-template-columns:minmax(0,1fr)}}
 
 /* auth page */
