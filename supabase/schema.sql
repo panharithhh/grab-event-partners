@@ -24,7 +24,8 @@ create table public.rules (
   id smallint primary key default 1 check (id = 1),
   -- One weight per scored question: audience fit, likely mobility demand, measurable value, brand visibility.
   weights smallint[] not null default '{30,25,20,25}' check (array_length(weights, 1) = 4),
-  review_line smallint not null default 70 check (review_line between 0 and 100),
+  -- 60 fits the four-question weights: a typical student event scores about 66.
+  review_line smallint not null default 60 check (review_line between 0 and 100),
   budget numeric(12,2) not null default 2000 check (budget >= 0),
   keep_pct smallint not null default 50 check (keep_pct between 1 and 100),
   take_pct smallint not null default 15 check (take_pct between 0 and 100),

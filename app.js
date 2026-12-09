@@ -106,7 +106,7 @@
   ];
   const NOTE_MAX = 500;
   const SHORT = [N('short notice'), N('outside the service area'), N('rival ride app sponsor'), N('too few people')];
-  const DEF = { weights: [30, 25, 20, 25], review_line: 70, budget: 2000, keep_pct: 50, take_pct: 15, rides_per_rider: 2, max_off: 1.5, min_people: 500, min_weeks: 4 };
+  const DEF = { weights: [30, 25, 20, 25], review_line: 60, budget: 2000, keep_pct: 50, take_pct: 15, rides_per_rider: 2, max_off: 1.5, min_people: 500, min_weeks: 4 };
   const FLOW = [
     [N('Send your event'), N('One short form. Add ticket data if you have it.')],
     [N('Instant check'), N('Notice, area, rival sponsors and crowd size are checked at once.')],
