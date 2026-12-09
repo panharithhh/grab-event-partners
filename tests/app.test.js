@@ -3,6 +3,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 const fs = require('fs');
 const crypto = require('crypto');
 const qrlib = require('qrcode-generator');
+const portalFake = require('./portal-fake');
 const ROOT = require('path').join(__dirname, '..') + '/';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const pad = n => String(n).padStart(2, '0');
@@ -44,11 +45,13 @@ function seed() {
 }
 
 function makeFake(db) {
-  let session = null; const listeners = [];
+  let session = db.presetSession || null; const listeners = [];
+  db.presetSession = null;
+  const portal = portalFake(db);
   const uid = () => session && session.user.id;
   const isStaff = () => db.staff.some(s => s.user_id === uid());
   const ownReq = id => db.requests.some(r => r.id === id && r.organizer_id === uid());
-  const visible = t => t === 'decisions' ? (isStaff() ? db.decisions : []) : t === 'messages' ? (isStaff() ? db.messages : db.messages.filter(m => ownReq(m.request_id))) : t === 'rules' ? db.rules : t === 'staff' ? db.staff.filter(r => r.user_id === uid()) : t === 'organizers' ? (isStaff() ? db.organizers : db.organizers.filter(r => r.id === uid())) : (isStaff() ? db.requests : db.requests.filter(r => r.organizer_id === uid()));
+  const visible = t => t === 'app_settings' ? (db.app_settings || []) : t === 'devices' ? (db.devices || []).filter(x => x.organizer_id === uid()) : t === 'decisions' ? (isStaff() ? db.decisions : []) : t === 'messages' ? (isStaff() ? db.messages : db.messages.filter(m => ownReq(m.request_id))) : t === 'rules' ? db.rules : t === 'staff' ? db.staff.filter(r => r.user_id === uid()) : t === 'organizers' ? (isStaff() ? db.organizers : db.organizers.filter(r => r.id === uid())) : (isStaff() ? db.requests : db.requests.filter(r => r.organizer_id === uid()));
   class B {
     constructor(t) { this.t = t; this.op = 'select'; this.f = []; this.ord = null; this.mode = null; }
     select() { return this; } eq(c, v) { this.f.push([c, v]); return this; } order(c, o) { this.ord = [c, o && o.ascending === false ? -1 : 1]; return this; }
@@ -56,7 +59,7 @@ function makeFake(db) {
     update(p) { this.op = 'update'; this.p = p; return this; } insert(p) { this.op = 'insert'; this.p = p; return this; } upsert(p) { this.op = 'upsert'; this.p = p; return this; } delete() { this.op = 'delete'; return this; }
     then(res, rej) { try { res(this.exec()); } catch (e) { rej(e); } }
     exec() {
-      if (!uid()) return { data: null, error: { message: 'permission denied' } };
+      if (!uid() && this.t !== 'app_settings') return { data: null, error: { message: 'permission denied' } };
       let rows = visible(this.t).filter(r => this.f.every(([c, v]) => String(r[c]) === String(v)));
       if (this.op === 'upsert' && this.t === 'decisions') {
         if (!isStaff()) return { data: null, error: { message: 'new row violates row-level security policy for table "decisions"' } };
@@ -109,21 +112,21 @@ function makeFake(db) {
     rpc: async (name, args) => { const r = db.requests.find(x => x.code === String(args.p_code).toUpperCase() && x.status !== 'declined'); if (!r) return { data: null, error: null }; const o = db.organizers.find(x => x.id === r.organizer_id), R = db.rules[0]; return { data: { name: r.name, event_date: r.event_date, venue: r.venue, org_name: o.org_name, approved: r.status === 'approved', ask_rides: r.ask_rides, max_off: R.max_off, rides: R.rides_per_rider }, error: null }; },
     functions: { invoke: async (name, { body }) => {
       if (name === 'notify') { (db.notified = db.notified || []).push(body.message_id); return { data: { sent: false, reason: 'test' }, error: null }; }
-      if (db.users.some(u => u.email === body.email)) return { data: null, error: { message: 'non-2xx', context: { json: async () => ({ error: 'An account with this email already exists. Sign in instead.' }) } } };
-      const id = crypto.randomUUID(); db.users.push({ id, email: body.email, password: body.password });
-      db.organizers.push({ id, email: body.email, org_name: body.org_name, contact_name: body.contact_name, phone: body.phone, telegram: body.telegram, verified: false, created_at: new Date().toISOString() });
-      return { data: { ok: true }, error: null };
+      if (name === 'portal') { (db.portalCalls = db.portalCalls || []).push(body.action); return { data: portal(body, uid(), session && session.id), error: null }; }
+      return { data: null, error: { message: 'non-2xx', context: { json: async () => ({ error: 'Organizers join through our Telegram bot now.' }) } } };
     } },
     auth: {
       getSession: async () => ({ data: { session } }),
-      signInWithPassword: async ({ email, password }) => { const u = db.users.find(x => x.email === email && x.password === password); if (!u) return { data: null, error: { message: 'Invalid login credentials' } }; session = { user: { id: u.id, email } }; listeners.forEach(l => l('SIGNED_IN', session)); return { data: { session }, error: null }; },
+      signInWithPassword: async ({ email, password }) => { const u = db.users.find(x => x.email === email && x.password === password); if (!u) return { data: null, error: { message: 'Invalid login credentials' } }; session = { id: crypto.randomUUID(), user: { id: u.id, email } }; listeners.forEach(l => l('SIGNED_IN', session)); return { data: { session }, error: null }; },
+      // The one-time token from the portal function. It works once.
+      verifyOtp: async ({ token_hash, type }) => { const id = type === 'email' && db.tokens && db.tokens[token_hash]; if (!id) return { data: { user: null, session: null }, error: { message: 'Email link is invalid or has expired' } }; delete db.tokens[token_hash]; const u = db.users.find(x => x.id === id); session = { id: crypto.randomUUID(), user: { id, email: u.email } }; listeners.forEach(l => l('SIGNED_IN', session)); return { data: { session }, error: null }; },
       signOut: async () => { session = null; listeners.forEach(l => l('SIGNED_OUT', null)); return { error: null }; },
       onAuthStateChange: cb => { listeners.push(cb); return { data: { subscription: { unsubscribe() {} } } }; }
     }
   };
 }
 
-function open(url, db) {
+function open(url, db, before) {
   const html = fs.readFileSync(ROOT + 'index.html', 'utf8').replace(/<script[^>]*src=[^>]*><\/script>/g, '').replace(/<link[^>]+fonts[^>]*>/g, '');
   const vc = new VirtualConsole();
   const errors = [];
@@ -136,6 +139,7 @@ function open(url, db) {
   Object.defineProperty(w.navigator, 'clipboard', { value: { writeText: async t => { w.__clip = t; } } });
   w.supabase = { createClient: () => makeFake(db) };
   w.qrcode = qrlib;
+  if (before) before(w);
   w.eval(fs.readFileSync(ROOT + 'config.js', 'utf8'));
   w.eval(fs.readFileSync(ROOT + 'i18n.js', 'utf8'));
   w.eval(fs.readFileSync(ROOT + 'app.js', 'utf8'));
@@ -148,9 +152,14 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
 
 (async () => {
   const db = seed();
+  db.app_settings = [{ key: 'bot_username', value: 'EventPartnerBot' }];
   let { w, d, errors } = open('https://event-partner.onrender.com/', db);
   await sleep(80);
-  check('signed-out page shows sign in', txt(d, 'h1') === 'Ask Grab to support your event' && !!d.getElementById('fIn'));
+  const botA = d.querySelector('.join a.btn');
+  check('signed-out home shows the Telegram join panel', txt(d, 'h1') === 'Ask Grab to support your event' && !!botA && botA.getAttribute('href') === 'https://t.me/EventPartnerBot?start=join' && !d.getElementById('fIn'), botA && botA.getAttribute('href'));
+  check('the home page has no web sign-up form', !d.getElementById('fUp') && txt(d, '.seg') === 'Organizers Sign in with email', txt(d, '.seg'));
+  await go(w, '#signin');
+  check('the email tab shows the sign-in form', !!d.getElementById('fIn'));
   setv(d, 'in-email', 'riverside@example.com'); setv(d, 'in-pw', 'wrong-password');
   submit(w, d.getElementById('fIn')); await sleep(60);
   check('wrong password shows an error', txt(d, '#err') === 'The email or password is not right.', txt(d, '#err'));
@@ -193,15 +202,10 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   setv(d, 'p-tg', '@riverside_new'); submit(w, d.getElementById('fProf')); await sleep(150);
   check('profile saves', db.organizers.find(o => o.email === 'riverside@example.com').telegram === '@riverside_new', txt(d, '#toast'));
   d.getElementById('out').click(); await sleep(150);
-  check('sign out returns to sign in', !!d.getElementById('fIn'));
+  check('sign out returns to the home page', !!d.querySelector('.join') && !d.getElementById('fIn'));
   await go(w, '#signup');
-  check('sign up form opens', !!d.getElementById('fUp'));
-  setv(d, 'up-org', 'Film Club'); setv(d, 'up-name', 'Kanha'); setv(d, 'up-email', 'film@example.com'); setv(d, 'up-pw', 'short');
-  submit(w, d.getElementById('fUp')); await sleep(60);
-  check('short password is refused', txt(d, '#err').includes('8 characters'), txt(d, '#err'));
-  setv(d, 'up-pw', 'FilmClub-2026'); submit(w, d.getElementById('fUp')); await sleep(200);
-  check('new organizer is signed in with empty list', txt(d, 'h1') === 'Film Club' && !!d.querySelector('.empty'), txt(d, 'h1'));
-  d.getElementById('out').click(); await sleep(150);
+  check('an old sign-up link shows the Telegram join panel', !!d.querySelector('.join') && !d.getElementById('fUp'));
+  await go(w, '#signin');
   setv(d, 'in-email', 'reviewer@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(150);
   check('staff lands on review', txt(d, 'h1') === 'Partnership review', txt(d, 'h1'));
   const kpis = () => [...d.querySelectorAll('.top .kpi')].map(k => k.textContent.replace(/\s+/g, ' ').trim()).join(' / ');
@@ -292,7 +296,7 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   w.close();
 
   // The organizer reads Grab's message on the approved concert and replies.
-  ({ w, d, errors } = open('https://event-partner.onrender.com/', db));
+  ({ w, d, errors } = open('https://event-partner.onrender.com/#signin', db));
   await sleep(80);
   setv(d, 'in-email', 'riverside@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(150);
   const mTab = [...d.querySelectorAll('.tabs a')].find(a => a.getAttribute('href') === '#messages');
@@ -324,7 +328,7 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   w.close();
 
   // The organizer Grab asked for details answers in the chat.
-  ({ w, d, errors } = open('https://event-partner.onrender.com/', db));
+  ({ w, d, errors } = open('https://event-partner.onrender.com/#signin', db));
   await sleep(80);
   setv(d, 'in-email', 'english@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(150);
   check('the request Grab asked about links to its chat', !!d.querySelector('.card.req a[href="#messages/' + speech.id + '"]'));
@@ -335,6 +339,80 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   submit(w, eThread.querySelector('.chatf')); await sleep(150);
   check('the organizer answers the question in the chat', db.messages.some(m => m.request_id === speech.id && m.body === 'The hall holds 1,500 people.' && !m.from_staff && !m.kind), JSON.stringify(db.messages.filter(m => m.request_id === speech.id).map(m => m.body)));
   check('no script errors in the question chat', errors.length === 0, errors.join(' || '));
+  w.close();
+
+  // Organizers who joined through the Telegram bot open their portal from a private link.
+  const robo = crypto.randomUUID(), CODE = 'kX9_tQ2-Lm4wZp7Rb1sV8cYd3nHa';
+  const days = n => new Date(Date.now() + n * 864e5).toISOString();
+  db.users.push({ id: robo, email: 'tg-777@telegram.example.com', password: null });
+  db.organizers.push({ id: robo, email: '', org_name: 'Phnom Penh Robotics', contact_name: 'Dara', phone: '+855 12 345 678', telegram: '@pprobotics', tg_chat_id: 777, verified: false, created_at: now });
+  db.portal_links.push({ organizer_id: robo, code: CODE, created_at: now });
+  db.devices.push({ id: crypto.randomUUID(), organizer_id: robo, device_key: crypto.randomUUID(), label: 'Safari on iPhone', status: 'trusted', trusted_until: days(20), last_seen: days(-2), created_at: days(-10) });
+  db.devices.push({ id: crypto.randomUUID(), organizer_id: robo, device_key: crypto.randomUUID(), label: 'Firefox on Windows', status: 'blocked', trusted_until: null, last_seen: days(-1), created_at: days(-1) });
+  ({ w, d, errors } = open('https://event-partner.onrender.com/?p=' + CODE + '#messages', db));
+  await sleep(100);
+  check('the portal link leaves the address bar at once', w.location.search === '' && w.location.hash === '#messages', w.location.href);
+  check('a new device waits for Confirm in Telegram', txt(d, 'h1') === 'Confirm in Telegram' && /^[12]:\d\d$/.test(txt(d, '#pv-left') || ''), txt(d, 'h1') + ' / ' + txt(d, '#pv-left'));
+  check('the bot asks the owner and names the device', db.tg.length === 1 && db.tg[0].chat === 777 && / on |Browser/.test(db.tg[0].text), JSON.stringify(db.tg));
+  check('the page names this device and links the bot', txt(d, '.portal .dev').startsWith('This device:') && d.querySelector('.portal a.btn').getAttribute('href') === 'https://t.me/EventPartnerBot', txt(d, '.portal .dev'));
+  db.login_requests.find(r => r.id === db.tg[0].request).status = 'approved'; // the owner taps Confirm
+  await sleep(2400);
+  check('after Confirm the organizer is signed in', txt(d, 'h1') === 'Phnom Penh Robotics', txt(d, 'h1'));
+  check('the link opens the page it pointed to', w.location.hash === '#messages' && !!d.querySelector('.tabs a[aria-current="page"][href="#messages"]'), w.location.hash);
+  check('the confirmed device is trusted for 30 days', db.devices.filter(x => x.organizer_id === robo && x.status === 'trusted').length === 2, db.devices.map(x => x.status).join(','));
+  check('the code is gone from this tab', w.sessionStorage.getItem('ep-portal') === null);
+  check('the app checks this device after sign-in', (db.portalCalls || []).includes('check'), (db.portalCalls || []).join(','));
+  await go(w, '#profile'); await sleep(60);
+  check('the profile says the account signs in with Telegram', txt(d, '#fProf .meta').startsWith('You sign in with Telegram.'), txt(d, '#fProf .meta'));
+  const devRows = () => [...d.querySelectorAll('.devs li')].map(li => txt(li, '.dev-name'));
+  check('the profile lists trusted and blocked devices and marks this one', devRows().length === 3 && devRows().filter(x => x.endsWith('This device')).length === 1 && devRows().includes('Firefox on WindowsBlocked'), devRows().join(' | '));
+  const phone = db.devices.find(x => x.label === 'Safari on iPhone');
+  d.querySelector('[data-dev="' + phone.id + '"]').click(); await sleep(120);
+  check('removing another device signs it out and drops it from the list', phone.status === 'removed' && devRows().length === 2 && txt(d, '#toast') === 'Device removed. It is signed out.', txt(d, '#toast'));
+  const fox = db.devices.find(x => x.label === 'Firefox on Windows');
+  d.querySelector('[data-dev="' + fox.id + '"]').click(); await sleep(120);
+  check('unblocking lets that device ask again', fox.status === 'removed' && devRows().length === 1 && txt(d, '#toast') === 'Unblocked. That device can ask you again.', txt(d, '#toast'));
+  const here = db.devices.find(x => x.organizer_id === robo && x.status === 'trusted');
+  d.querySelector('[data-dev="' + here.id + '"]').click(); await sleep(200);
+  check('removing this device signs out here and says how to come back', here.status === 'removed' && !!d.querySelector('.join') && txt(d, '.notice') === 'You removed this device. Open your link from the bot to sign in again.', txt(d, '.notice'));
+  check('no script errors in the Telegram portal', errors.length === 0, errors.join(' || '));
+  w.close();
+
+  // A device the owner confirmed before goes straight in, without a new message in Telegram.
+  const mac = crypto.randomUUID();
+  db.devices.push({ id: crypto.randomUUID(), organizer_id: robo, device_key: mac, label: 'Chrome on Mac', status: 'trusted', trusted_until: days(12), last_seen: days(-3), created_at: days(-18) });
+  const sentBefore = db.tg.length;
+  ({ w, d, errors } = open('https://event-partner.onrender.com/?p=' + CODE, db, x => x.localStorage.setItem('ep-device', mac)));
+  await sleep(250);
+  check('a confirmed device opens the portal at once', txt(d, 'h1') === 'Phnom Penh Robotics' && db.tg.length === sentBefore, txt(d, 'h1'));
+  w.close();
+
+  // After 30 days the device is signed out the next time the app starts.
+  db.devices.find(x => x.device_key === mac).trusted_until = days(-1);
+  db.presetSession = { id: crypto.randomUUID(), user: { id: robo, email: 'tg-777@telegram.example.com' } };
+  ({ w, d, errors } = open('https://event-partner.onrender.com/', db, x => x.localStorage.setItem('ep-device', mac)));
+  await sleep(250);
+  check('a device past its 30 days is signed out with a note', !!d.querySelector('.join') && txt(d, '.notice') === 'Your 30 days on this device are over. Open your link from the bot to sign in again.', txt(d, '.notice'));
+  w.close();
+
+  // Nobody answers in time, then the owner taps Not me.
+  ({ w, d, errors } = open('https://event-partner.onrender.com/?p=' + CODE, db));
+  await sleep(100);
+  let ask4 = db.login_requests[db.login_requests.length - 1];
+  ask4.created_at = new Date(Date.now() - 150e3).toISOString(); // 2.5 minutes ago
+  await sleep(2400);
+  check('a request nobody confirmed ends with Try again', txt(d, 'h1') === 'Nobody confirmed' && !!d.getElementById('pv-again'), txt(d, 'h1'));
+  d.getElementById('pv-again').click(); await sleep(100);
+  check('Try again sends a new request', txt(d, 'h1') === 'Confirm in Telegram' && db.login_requests[db.login_requests.length - 1] !== ask4, txt(d, 'h1'));
+  db.login_requests[db.login_requests.length - 1].status = 'denied';
+  await sleep(2400);
+  check('Not me keeps the device out', txt(d, 'h1') === 'Not confirmed' && !d.getElementById('pv-again') && txt(d, '.portal .meta').includes('/newlink'), txt(d, 'h1'));
+  check('no script errors while waiting for Telegram', errors.length === 0, errors.join(' || '));
+  w.close();
+
+  ({ w, d, errors } = open('https://event-partner.onrender.com/?p=an-old-link-that-was-replaced-0000', db));
+  await sleep(100);
+  check('an old link says how to get the current one', txt(d, 'h1') === 'This link does not work' && txt(d, '.portal .meta').includes('/link'), txt(d, 'h1'));
   w.close();
 
   const tech = db.requests.find(r => r.name === 'Campus Tech Fair');

@@ -48,7 +48,13 @@
   }
   const sb = window.supabase.createClient(cfg.url, cfg.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
   const RIDE = new URLSearchParams(location.search).get('ride');
-  const S = { user: null, staff: null, me: null, role: null, rules: null, reqs: [], orgs: [], msgs: [], dec: [], chan: null, open: new Set(), loadedAt: 0, ready: false, loading: '', err: null };
+  // The organizer's personal link from the Telegram bot: /?p=<code>. The code leaves the address bar at once.
+  // This tab keeps it until the device is signed in, so a reload while it waits for Telegram still works.
+  let PORTAL = new URLSearchParams(location.search).get('p');
+  try { if (PORTAL) sessionStorage.setItem('ep-portal', PORTAL); else PORTAL = sessionStorage.getItem('ep-portal'); } catch (e) { /* storage is blocked: the code stays in memory */ }
+  if (new URLSearchParams(location.search).has('p')) history.replaceState(null, '', location.pathname + location.hash);
+  const S = { user: null, staff: null, me: null, role: null, rules: null, reqs: [], orgs: [], msgs: [], dec: [], chan: null, open: new Set(), loadedAt: 0, ready: false, loading: '', err: null,
+    bot: undefined, device: null, deviceCheck: null, devs: [], notice: '' };
 
   /* ---------- helpers ---------- */
   const $ = (s, el = document) => el.querySelector(s);
@@ -81,8 +87,7 @@
     return /failed to fetch|networkerror|load failed/i.test(m) ? T('No connection. Check your internet and try again.') : T(m);
   };
   // Messages that the server can send. They are listed so that i18n.js has Khmer for them too.
-  const SERVER_TEXT = [N('Use a password of 8 to 72 characters.'), N('The server is not set up yet.'), N('An account with this email already exists. Sign in instead.'),
-    N('Only Grab staff can change verification'), N('This request is already decided and cannot be changed'), N('Only Grab staff can change review fields')];
+  const SERVER_TEXT = [N('Only Grab staff can change verification'), N('This request is already decided and cannot be changed'), N('Only Grab staff can change review fields')];
   void SERVER_TEXT;
   async function q(promise) { const { data, error } = await promise; if (error) throw error; return data; }
   const loadingHtml = k => { S.loading = k; return '<section class="band"><div class="wrap"><p class="loading">' + esc(T(k)) + '</p></div></section>'; };
@@ -374,12 +379,14 @@
   async function boot() {
     S.ready = false;
     if (RIDE) { drawBar(); S.ready = true; return renderRide(RIDE); }
+    if (PORTAL) return openPortal();
     let session = null;
     try { session = (await sb.auth.getSession()).data.session; } catch (e) { session = null; }
     S.user = session ? session.user : null;
     S.staff = null; S.me = null; S.role = null; S.reqs = []; S.orgs = []; S.msgs = []; S.open.clear(); S.err = null;
     if (S.chan) { try { sb.removeChannel(S.chan); } catch (e) { /* already closed */ } S.chan = null; }
-    if (!S.user) { drawBar(); S.ready = true; return route(); }
+    if (!S.user) { drawBar(); S.ready = true; loadBot(); return route(); }
+    S.notice = '';
     app.innerHTML = loadingHtml(N('Loading your workspace.'));
     try {
       S.staff = await q(sb.from('staff').select('*').eq('user_id', S.user.id).maybeSingle());
@@ -390,6 +397,9 @@
       drawBar();
       S.ready = true;
       route();
+      // An organizer who joined through Telegram: check that this device is still one they confirmed.
+      S.device = null;
+      S.deviceCheck = role === 'organizer' && S.me.tg_chat_id ? checkDevice() : null;
     } catch (e) {
       S.role = 'error';
       S.err = e;
@@ -414,7 +424,8 @@
   function route() {
     if (RIDE) return;
     const h = decodeURIComponent(location.hash.slice(1));
-    if (!S.user) return renderAuth(h === 'signup' ? 'signup' : 'signin');
+    // Signed out: the Telegram join panel on the home page, the email form for #signin and for links into the app.
+    if (!S.user) return renderAuth(S.notice || ['', 'join', 'signup'].includes(h) ? 'join' : 'signin');
     if (!S.role || S.role === 'error') return;
     if (S.role === 'staff') { const p = (h.startsWith('grab/') ? h.slice(5) : 'queue').split('/'); return renderStaff(TABS.includes(p[0]) ? p[0] : 'queue', p[1] || null); }
     if (S.role === 'organizer') {
@@ -424,32 +435,167 @@
       const p = h.split('/');
       return renderOrganizer(p[0] === 'messages' || p[0] === 'past' ? p[0] : 'requests', p[0] === 'messages' ? p[1] || null : null);
     }
-    app.innerHTML = '<section class="band"><div class="wrap narrow"><h1>' + T('No organizer profile') + '</h1><p class="meta">' + T('This account has no organizer profile. Sign out and create an organizer account, or ask Grab staff for access.') + '</p></div></section>';
+    app.innerHTML = '<section class="band"><div class="wrap narrow"><h1>' + T('No organizer profile') + '</h1><p class="meta">' + T('This account has no organizer profile. Sign out, then join through our Telegram bot, or ask Grab staff for access.') + '</p></div></section>';
   }
 
-  /* ---------- sign in and sign up ---------- */
+  /* ---------- organizers who join through Telegram ---------- */
+  // Each browser has a random key. The organizer confirms a new key in Telegram once, then it is trusted for 30 days.
+  let DEVICE_KEY = '';
+  function deviceKey() {
+    if (DEVICE_KEY) return DEVICE_KEY;
+    let k = '';
+    try { k = localStorage.getItem('ep-device') || ''; } catch (e) { /* storage is blocked */ }
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(k)) {
+      const b = crypto.getRandomValues(new Uint8Array(16));
+      b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+      const h = [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+      k = h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+      try { localStorage.setItem('ep-device', k); } catch (e) { /* this browser asks again next time */ }
+    }
+    DEVICE_KEY = k;
+    return k;
+  }
+  // The name the owner sees in Telegram and in their device list, such as "Chrome on Mac".
+  function deviceLabel() {
+    const u = navigator.userAgent || '';
+    const os = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Macintosh|Mac OS X/.test(u) ? 'Mac'
+      : /Windows/.test(u) ? 'Windows' : /CrOS/.test(u) ? 'Chromebook' : /Linux/i.test(u) ? 'Linux' : '';
+    const br = /Telegram/i.test(u) ? 'Telegram' : /Edg\//.test(u) ? 'Edge' : /OPR\//.test(u) ? 'Opera' : /Firefox\/|FxiOS/.test(u) ? 'Firefox'
+      : /SamsungBrowser/.test(u) ? 'Samsung Internet' : /Chrome\/|CriOS/.test(u) ? 'Chrome' : /Safari\//.test(u) ? 'Safari' : 'Browser';
+    return (os ? br + ' on ' + os : br).slice(0, 80);
+  }
+  async function portalCall(action, body) {
+    const { data, error } = await sb.functions.invoke('portal', { body: Object.assign({ action }, body) });
+    if (!error) return data;
+    try { const j = await error.context.json(); if (j) return j; } catch (e) { /* no answer from the server */ }
+    throw error;
+  }
+  // The bot's username, for the "Open the Telegram bot" buttons. Empty until the bot is set up.
+  async function loadBot() {
+    if (S.bot !== undefined) return;
+    S.bot = null;
+    let v = '';
+    try { const r = await q(sb.from('app_settings').select('value').eq('key', 'bot_username').maybeSingle()); v = r ? String(r.value || '').replace(/^@/, '') : ''; } catch (e) { v = ''; }
+    S.bot = /^[A-Za-z0-9_]{5,32}$/.test(v) ? v : '';
+    if (!S.user && S.ready) redraw();
+  }
+  const botUrl = start => 'https://t.me/' + S.bot + (start ? '?start=' + start : '');
+  // Signs this tab out if the device is no longer trusted, or if the owner removed it.
+  async function checkDevice() {
+    let r = null;
+    try { r = await portalCall('check', { device_key: deviceKey() }); } catch (e) { return; }
+    if (!r || typeof r.ok !== 'boolean') return;
+    if (r.ok) { S.device = r.device || null; return; }
+    S.notice = r.reason === 'expired' ? N('Your 30 days on this device are over. Open your link from the bot to sign in again.')
+      : N('This device was signed out. Open your link from the bot to sign in again.');
+    history.replaceState(null, '', location.pathname);
+    try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { /* the session has ended already */ }
+  }
+
+  // The page behind the organizer's link: a trusted device goes straight in, a new one waits for Confirm in Telegram.
+  let PV = null; // { state, request, secret, until } while this tab opens the portal
+  let pvPoll = 0, pvTick = 0;
+  async function openPortal() {
+    S.ready = true;
+    drawBar();
+    loadBot();
+    PV = { state: 'checking' };
+    drawPortal();
+    let r = null;
+    try { r = await portalCall('start', { code: PORTAL, device_key: deviceKey(), label: deviceLabel() }); } catch (e) { r = { state: 'error' }; }
+    portalState(r);
+  }
+  function portalState(r) {
+    clearTimeout(pvPoll);
+    const st = (r && r.state) || 'error';
+    if (st === 'approved') { finishPortal(r); return; }
+    if (st === 'pending') {
+      PV = { state: 'pending', request: r.request || PV.request, secret: r.secret || PV.secret, until: Date.now() + Math.max(0, num(r.wait)) * 1000 };
+      if (!$('#pv-left')) drawPortal();
+      pvPoll = setTimeout(pollPortal, 2000);
+      return;
+    }
+    PV = { state: st };
+    drawPortal();
+  }
+  async function pollPortal() {
+    if (!PV || PV.state !== 'pending') return;
+    let r = null;
+    try { r = await portalCall('poll', { request: PV.request, secret: PV.secret, device_key: deviceKey() }); }
+    catch (e) { pvPoll = setTimeout(pollPortal, 4000); return; } // the connection dropped: keep waiting
+    portalState(r);
+  }
+  async function finishPortal(r) {
+    PV = { state: 'signing' };
+    drawPortal();
+    try {
+      const cur = (await sb.auth.getSession()).data.session;
+      if (!cur || cur.user.id !== r.user) {
+        if (cur) await sb.auth.signOut({ scope: 'local' });
+        const { error } = await sb.auth.verifyOtp({ token_hash: r.token_hash, type: 'email' });
+        if (error) throw error;
+      }
+    } catch (e) { PV = { state: 'error' }; drawPortal(); return; }
+    PORTAL = null; PV = null;
+    try { sessionStorage.removeItem('ep-portal'); } catch (e) { /* nothing was stored */ }
+    boot();
+  }
+  const clock = ms => { const t = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(t / 60) + ':' + pad(t % 60); };
+  const PV_TEXT = {
+    pending: [N('Confirm in Telegram'), N('We sent a message to your Telegram. Tap Confirm there to open your portal on this device.')],
+    expired: [N('Nobody confirmed'), N('The request ended after 2 minutes. Try again, then tap Confirm in Telegram.')],
+    used: [N('Nobody confirmed'), N('The request ended after 2 minutes. Try again, then tap Confirm in Telegram.')],
+    denied: [N('Not confirmed'), N('The owner of this portal tapped Not me, so this device stays out. If that was a mistake, send /newlink to the bot and open the new link.')],
+    blocked: [N('This device is blocked'), N('The owner of this portal blocked this device. If it is yours, send /newlink to the bot and open the new link.')],
+    locked: [N('Too many tries'), N('This link is paused for an hour after 3 tries that nobody confirmed. If it is your link, send /newlink to the bot to get a new one.')],
+    busy: [N('Too many tries'), N('Other devices are waiting for a Confirm. Try again in 2 minutes.')],
+    invalid: [N('This link does not work'), N('It may be an old link. Send /link to the bot to get your current one.')],
+    unreachable: [N('Telegram did not get the message'), N('Check that you did not block the bot, then try again.')],
+    error: [N('Something went wrong'), N('Try again in a minute.')]
+  };
+  function drawPortal() {
+    clearInterval(pvTick);
+    if (!PV) return;
+    const st = PV.state;
+    if (st === 'checking' || st === 'signing') { app.innerHTML = loadingHtml(st === 'checking' ? N('Opening your portal.') : N('Signing you in.')); return; }
+    const t = PV_TEXT[st] || PV_TEXT.error, wait = st === 'pending';
+    const again = ['expired', 'used', 'busy', 'unreachable', 'error'].includes(st);
+    const bot = S.bot ? '<a class="btn' + (again || wait ? '' : ' main') + ' big" href="' + esc(botUrl()) + '" rel="noopener">' + T('Open the Telegram bot') + '</a>' : '';
+    app.innerHTML = `<section class="band ride portal"><div class="wrap"><article class="card ride-card" data-state="${esc(st)}">
+  <h1>${T(t[0])}</h1>
+  <p class="meta">${T(t[1])}</p>
+  <div class="perf" aria-hidden="true"></div>
+  ${wait ? '<div class="offer"><b class="num" id="pv-left">' + clock(PV.until - Date.now()) + '</b><span>' + T('left to confirm. Keep this page open.') + '</span></div>' : ''}
+  <p class="dev">${T('This device: {d}', { d: '<b>' + esc(deviceLabel()) + '</b>' })}</p>
+  ${again ? '<button class="btn main big" type="button" id="pv-again">' + T('Try again') + '</button>' : ''}
+  ${bot}
+  <p class="fine">${T('Only the owner of this portal can confirm a new device. Each confirmed device stays signed in for 30 days.')}</p>
+</article></div></section>`;
+    if (again) $('#pv-again').onclick = openPortal;
+    if (wait) pvTick = setInterval(() => { const el = $('#pv-left'); if (!el || !PV || PV.state !== 'pending') { clearInterval(pvTick); return; } el.textContent = clock(PV.until - Date.now()); }, 1000);
+  }
+
+  /* ---------- sign in ---------- */
+  // Organizers join through the Telegram bot, which sends each one a private portal link.
+  // Grab staff, and organizers who joined by email before, sign in with email and password.
   function renderAuth(mode) {
-    const up = mode === 'signup';
-    const form = up ? `
-      <form id="fUp" novalidate>
-        <div class="f"><label for="up-org">${T('Organization name')}</label><input id="up-org" autocomplete="organization" maxlength="120" required></div>
-        <div class="f"><label for="up-name">${T('Contact person')}</label><input id="up-name" autocomplete="name" maxlength="120" required></div>
-        <div class="f"><label for="up-email">${T('Email')}</label><input id="up-email" type="email" autocomplete="email" required></div>
-        <div class="two">
-          <div class="f"><label for="up-phone">${T('Phone')}</label><input id="up-phone" type="tel" autocomplete="tel" maxlength="40"></div>
-          <div class="f"><label for="up-tg">Telegram</label><input id="up-tg" maxlength="60" placeholder="@yourname"></div>
-        </div>
-        <div class="f"><label for="up-pw">${T('Password')}</label><input id="up-pw" type="password" autocomplete="new-password" minlength="8" maxlength="72" required><span class="hint">${T('At least 8 characters.')}</span></div>
-        <p class="err" id="err" role="alert"></p>
-        <button class="btn main big" type="submit">${T('Create account')}</button>
-      </form>` : `
+    const email = mode === 'signin';
+    const botBtn = S.bot ? '<a class="btn main big" href="' + esc(botUrl('join')) + '" rel="noopener">' + T('Open the Telegram bot') + '</a>'
+      : '<span class="btn main big" aria-disabled="true">' + T('Open the Telegram bot') + '</span>' + (S.bot === '' ? '<p class="small">' + T('The bot is being set up. Check back soon.') + '</p>' : '');
+    const panel = email ? `
       <form id="fIn" novalidate>
         <div class="f"><label for="in-email">${T('Email')}</label><input id="in-email" type="email" autocomplete="email" required></div>
         <div class="f"><label for="in-pw">${T('Password')}</label><input id="in-pw" type="password" autocomplete="current-password" required></div>
         <p class="err" id="err" role="alert"></p>
         <button class="btn main big" type="submit">${T('Sign in')}</button>
-        <p class="small">${T('Grab staff accounts are set up by an admin.')}</p>
-      </form>`;
+        <p class="small">${T('For Grab staff, and organizers who joined with email. Grab staff accounts are set up by an admin.')}</p>
+      </form>` : `
+      <div class="join">
+        ${S.notice ? '<p class="notice" role="status">' + T(S.notice) + '</p>' : ''}
+        <p class="join-lede">${T('Organizers sign in with Telegram. Our bot asks three questions, then sends you a private link to your portal.')}</p>
+        ${botBtn}
+        <p class="small">${T('Joined already? Open your link from the bot, or send /link to get it again.')}</p>
+      </div>`;
     // A sample ticket shows what organizers get: their event, where it stands, and the steps ahead.
     const sample = '<div class="card ticket sample" data-tone="warn" aria-hidden="true">' + stubHtml(inDays(42), 42) + '<div class="tbody"><div class="req-top"><h3>' + T('Your event') + '</h3><span class="chip warn">' + T('In Grab review') + '</span></div>' +
       timeline({ step: 2 }) + '</div></div>';
@@ -470,51 +616,24 @@
   </div>
   <div class="card auth">
     <nav class="seg" aria-label="${esc(T('Account'))}">
-      <a href="#signin" class="${up ? '' : 'on'}"${up ? '' : ' aria-current="page"'}>${T('Sign in')}</a>
-      <a href="#signup" class="${up ? 'on' : ''}"${up ? ' aria-current="page"' : ''}>${T('Create account')}</a>
+      <a href="#join" class="${email ? '' : 'on'}"${email ? '' : ' aria-current="page"'}>${T('Organizers')}</a>
+      <a href="#signin" class="${email ? 'on' : ''}"${email ? ' aria-current="page"' : ''}>${T('Sign in with email')}</a>
     </nav>
-    ${form}
+    ${panel}
   </div>
 </div></section>`;
+    if (!email) return;
     const err = $('#err');
-    if (!up) {
-      $('#fIn').addEventListener('submit', async ev => {
-        ev.preventDefault();
-        const btn = $('button[type=submit]', ev.currentTarget);
-        const email = $('#in-email').value.trim(), password = $('#in-pw').value;
-        if (!email || !password) { err.textContent = T('Enter your email and password.'); return; }
-        err.textContent = '';
-        busy(btn, true, T('Signing in'));
-        const { error } = await sb.auth.signInWithPassword({ email, password });
-        if (error) { busy(btn, false); err.textContent = /invalid/i.test(error.message) ? T('The email or password is not right.') : friendly(error); return; }
-        boot();
-      });
-      return;
-    }
-    $('#fUp').addEventListener('submit', async ev => {
+    $('#fIn').addEventListener('submit', async ev => {
       ev.preventDefault();
       const btn = $('button[type=submit]', ev.currentTarget);
-      const body = {
-        org_name: $('#up-org').value.trim(), contact_name: $('#up-name').value.trim(), email: $('#up-email').value.trim(),
-        phone: $('#up-phone').value.trim(), telegram: $('#up-tg').value.trim(), password: $('#up-pw').value
-      };
-      const bad = body.org_name.length < 2 ? ['up-org', T('Enter the name of your organization.')]
-        : body.contact_name.length < 2 ? ['up-name', T('Enter the name of the contact person.')]
-        : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email) ? ['up-email', T('Enter a valid email address.')]
-        : body.password.length < 8 ? ['up-pw', T('Use a password of at least 8 characters.')] : null;
-      if (bad) { err.textContent = bad[1]; $('#' + bad[0]).focus(); return; }
+      const mail = $('#in-email').value.trim(), password = $('#in-pw').value;
+      if (!mail || !password) { err.textContent = T('Enter your email and password.'); return; }
       err.textContent = '';
-      busy(btn, true, T('Creating your account'));
-      const { data, error } = await sb.functions.invoke('register', { body });
-      if (error || (data && data.error)) {
-        let msg = (data && data.error) || N('The account could not be created. Try again.');
-        try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch (e) { /* keep the default message */ }
-        busy(btn, false); err.textContent = T(msg); return;
-      }
-      const r = await sb.auth.signInWithPassword({ email: body.email, password: body.password });
-      if (r.error) { busy(btn, false); err.textContent = T('Your account is ready. Sign in to continue.'); return; }
-      toast(T('Welcome. Your organizer account is ready.'));
-      history.replaceState(null, '', location.pathname);
+      busy(btn, true, T('Signing in'));
+      const { error } = await sb.auth.signInWithPassword({ email: mail, password });
+      if (error) { busy(btn, false); err.textContent = /invalid/i.test(error.message) ? T('The email or password is not right.') : friendly(error); return; }
+      if (location.hash === '#signin') history.replaceState(null, '', location.pathname);
       boot();
     });
   }
@@ -615,7 +734,8 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
   }
 
   function renderProfile() {
-    const me = S.me;
+    const me = S.me, viaTg = !!me.tg_chat_id;
+    const status = me.verified ? T('verified by Grab') : T('not verified yet');
     app.innerHTML = `
 <div class="org-page"><section class="band head"><div class="wrap head-grid"><div><h1>${T('Your profile')}</h1><p class="sub">${T('Grab uses these details to contact you about your requests.')}</p></div><div class="head-actions"><a class="btn" href="#">${T('Back to requests')}</a></div></div></section>
 <section class="band"><div class="wrap"><form id="fProf" class="card profile" novalidate>
@@ -625,10 +745,17 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     <div class="f"><label for="p-phone">${T('Phone')}</label><input id="p-phone" type="tel" maxlength="40" value="${esc(me.phone)}"></div>
     <div class="f"><label for="p-tg">Telegram</label><input id="p-tg" maxlength="60" value="${esc(me.telegram)}"></div>
   </div>
-  <p class="meta">${T('Email: {e}. Status: {s}.', { e: esc(me.email || S.user.email), s: me.verified ? T('verified by Grab') : T('not verified yet') })}</p>
+  <p class="meta">${viaTg ? T('You sign in with Telegram. Status: {s}.', { s: status }) : T('Email: {e}. Status: {s}.', { e: esc(me.email || S.user.email), s: status })}</p>
   <p class="err" id="err" role="alert"></p>
   <div class="row-end"><a class="btn" href="#">${T('Cancel')}</a><button class="btn main" type="submit">${T('Save profile')}</button></div>
-</form></div></section></div>`;
+</form>
+${viaTg ? `<section class="card profile devices" aria-labelledby="devs-h">
+  <h2 id="devs-h">${T('Signed-in devices')}</h2>
+  <p class="meta">${T('Devices you confirmed in Telegram. Each one stays signed in for 30 days.')}</p>
+  <div id="devList"><p class="loading">${T('Loading your devices.')}</p></div>
+  <p class="small">${T('Shared your link by mistake? Send /newlink to the bot. The old link stops working at once.')}</p>
+</section>` : ''}</div></section></div>`;
+    if (viaTg) loadDevices();
     $('#fProf').addEventListener('submit', async ev => {
       ev.preventDefault();
       const btn = $('button[type=submit]', ev.currentTarget), err = $('#err');
@@ -643,6 +770,53 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       } catch (e) { busy(btn, false); err.textContent = friendly(e); }
     });
   }
+
+  // The devices this organizer confirmed in Telegram, and the ones they blocked.
+  async function loadDevices() {
+    let list = null;
+    try {
+      await S.deviceCheck;
+      list = await q(sb.from('devices').select('id,label,status,trusted_until,last_seen').order('last_seen', { ascending: false }));
+    } catch (e) { const box = $('#devList'); if (box) box.innerHTML = '<p class="err">' + esc(friendly(e)) + '</p>'; return; }
+    const live = d => d.status === 'blocked' || (d.status === 'trusted' && d.trusted_until && new Date(d.trusted_until) > new Date());
+    S.devs = (list || []).filter(live);
+    drawDevices();
+  }
+  function drawDevices() {
+    const box = $('#devList');
+    if (!box) return;
+    if (!S.devs.length) { box.innerHTML = '<p class="meta">' + T('No devices yet.') + '</p>'; return; }
+    box.innerHTML = '<ul class="devs">' + S.devs.map(d => {
+      const here = d.id === S.device, blocked = d.status === 'blocked';
+      return '<li><div class="dev-main"><span class="dev-name"><b>' + esc(d.label || T('A device')) + '</b>' +
+        (here ? '<span class="chip ok">' + T('This device') + '</span>' : '') + (blocked ? '<span class="chip bad">' + T('Blocked') + '</span>' : '') + '</span>' +
+        '<span class="meta">' + (blocked ? T('It cannot open your portal.') : T('Signed in until {d}. Last used {u}.', { d: esc(shortDay(d.trusted_until)), u: esc(shortDay(d.last_seen)) })) + '</span></div>' +
+        '<button class="btn small' + (blocked ? '' : ' danger') + '" type="button" data-dev="' + esc(d.id) + '">' + (blocked ? T('Unblock') : T('Remove')) + '</button></li>';
+    }).join('') + '</ul>';
+  }
+  // Remove a device (it is signed out at once), or unblock one so it can ask again.
+  app.addEventListener('click', async ev => {
+    const b = ev.target.closest('[data-dev]');
+    if (!b) return;
+    const d = S.devs.find(x => x.id === b.dataset.dev);
+    if (!d) return;
+    const here = d.id === S.device, blocked = d.status === 'blocked';
+    if (!blocked && !await ask(here ? T('Remove this device?') : T('Remove {d}?', { d: d.label || T('A device') }),
+      here ? T('You will be signed out here. To come back, open your link from the bot and confirm in Telegram.') : T('It will be signed out. To come back, it needs a new Confirm in Telegram.'), T('Remove'))) return;
+    busy(b, true, blocked ? T('Unblocking') : T('Removing'));
+    let r = null;
+    try { r = await portalCall('remove', { device: d.id }); } catch (e) { r = null; }
+    if (!r || !r.ok) { busy(b, false); toast(T('That did not work. Try again.'), true); return; }
+    if (here) {
+      S.notice = N('You removed this device. Open your link from the bot to sign in again.');
+      history.replaceState(null, '', location.pathname);
+      await sb.auth.signOut({ scope: 'local' });
+      return;
+    }
+    S.devs = S.devs.filter(x => x.id !== d.id);
+    drawDevices();
+    toast(blocked ? T('Unblocked. That device can ask you again.') : T('Device removed. It is signed out.'));
+  });
 
   // While the organizer fills in the form: their ticket takes shape, and the must-pass checks update. No score and no points.
   function liveHtml(v, c) {
@@ -937,7 +1111,7 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
     const H = { o: T('Organization'), c: T('Contact'), e: T('Email'), p: T('Phone'), r: T('Requests'), s: T('Status'), a: T('Action') };
     el.innerHTML = '<div class="sec-head"><h2 class="sr">' + T('Organizers') + '</h2><p class="meta">' + T('Verify an organizer after you check their details. Grab-funded support needs a verified organizer.') + '</p></div>' +
       '<div class="scroll"><table class="stack"><thead><tr><th>' + H.o + '</th><th>' + H.c + '</th><th>' + H.e + '</th><th>' + H.p + '</th><th>Telegram</th><th class="n">' + H.r + '</th><th>' + H.s + '</th><th></th></tr></thead><tbody>' +
-      S.orgs.map(o => '<tr><td data-l="' + esc(H.o) + '"><b>' + esc(o.org_name) + '</b></td><td data-l="' + esc(H.c) + '">' + esc(o.contact_name) + '</td><td class="nw" data-l="' + esc(H.e) + '">' + esc(o.email) + '</td><td class="nw" data-l="' + esc(H.p) + '">' + esc(o.phone) + '</td><td data-l="Telegram">' + esc(o.telegram) + '</td><td class="n" data-l="' + esc(H.r) + '">' + count(o.id) + '</td><td data-l="' + esc(H.s) + '">' + (o.verified ? '<span class="chip ok">' + T('Verified') + '</span>' : '<span class="chip warn">' + T('Not verified') + '</span>') + '</td><td data-l="' + esc(H.a) + '"><button class="btn small' + (o.verified ? '' : ' main') + '" type="button" data-verify="' + esc(o.id) + '" data-to="' + (o.verified ? 0 : 1) + '">' + (o.verified ? T('Remove verification') : T('Verify')) + '</button></td></tr>').join('') +
+      S.orgs.map(o => '<tr><td data-l="' + esc(H.o) + '"><b>' + esc(o.org_name) + '</b></td><td data-l="' + esc(H.c) + '">' + esc(o.contact_name) + '</td><td class="nw" data-l="' + esc(H.e) + '">' + (o.email ? esc(o.email) : o.tg_chat_id ? '<span class="meta">' + T('Joined with Telegram') + '</span>' : '') + '</td><td class="nw" data-l="' + esc(H.p) + '">' + esc(o.phone) + '</td><td data-l="Telegram">' + esc(o.telegram) + '</td><td class="n" data-l="' + esc(H.r) + '">' + count(o.id) + '</td><td data-l="' + esc(H.s) + '">' + (o.verified ? '<span class="chip ok">' + T('Verified') + '</span>' : '<span class="chip warn">' + T('Not verified') + '</span>') + '</td><td data-l="' + esc(H.a) + '"><button class="btn small' + (o.verified ? '' : ' main') + '" type="button" data-verify="' + esc(o.id) + '" data-to="' + (o.verified ? 0 : 1) + '">' + (o.verified ? T('Remove verification') : T('Verify')) + '</button></td></tr>').join('') +
       '</tbody></table></div>';
   }
   function tabResults(el) {
@@ -1225,6 +1399,7 @@ ${past.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e
     const keep = new Map($$('input, select, textarea', app).map(e => [fieldKey(e), e.type === 'checkbox' ? e.checked : e.value]));
     drawBar();
     if (RIDE) drawRide();
+    else if (PV) drawPortal();
     else if (S.role === 'error') drawError();
     else route();
     if (!keep.size) return;
@@ -1243,7 +1418,7 @@ ${past.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e
     try { await loadAll(); route(); } catch (e) { /* keep the current view */ }
   });
   sb.auth.onAuthStateChange((event, session) => {
-    if (event === 'SIGNED_OUT' && S.user) setTimeout(boot, 0);
+    if (event === 'SIGNED_OUT' && S.user && !PV) setTimeout(boot, 0);
   });
   app.innerHTML = loadingHtml(N('Loading the app.'));
   boot();

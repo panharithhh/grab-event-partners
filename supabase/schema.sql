@@ -1,6 +1,7 @@
 -- Event Partner database for Supabase (Postgres).
 -- Organizers ask Grab for in-kind event support. Grab staff review a ranked queue.
--- Run this once in a new Supabase project (SQL editor), then deploy supabase/functions/register.
+-- Run this once in a new Supabase project (SQL editor), then deploy the functions in supabase/functions.
+-- Each function file says how it is deployed and which secrets it needs.
 
 create table public.organizers (
   id uuid primary key references auth.users(id) on delete cascade,
@@ -9,6 +10,7 @@ create table public.organizers (
   contact_name text not null check (char_length(contact_name) between 2 and 120),
   phone text not null default '' check (char_length(phone) <= 40),
   telegram text not null default '' check (char_length(telegram) <= 60),
+  tg_chat_id bigint unique, -- set by the Telegram bot for organizers who joined there
   verified boolean not null default false,
   verified_at timestamptz,
   created_at timestamptz not null default now()
@@ -111,7 +113,7 @@ end $$;
 create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
 
--- Organizers cannot verify themselves.
+-- Organizers cannot verify themselves, or move their account to another Telegram chat.
 create or replace function public.guard_organizer()
 returns trigger language plpgsql set search_path = ''
 as $$
@@ -121,6 +123,9 @@ begin
        or new.verified is distinct from old.verified or new.verified_at is distinct from old.verified_at then
       raise exception 'Only Grab staff can change verification';
     end if;
+  end if;
+  if current_user = 'authenticated' and new.tg_chat_id is distinct from old.tg_chat_id then
+    raise exception 'The Telegram chat is set by the bot';
   end if;
   if new.verified and not coalesce(old.verified, false) then new.verified_at := now(); end if;
   if not new.verified then new.verified_at := null; end if;
@@ -328,6 +333,81 @@ create policy "docs upload own folder" on storage.objects for insert to authenti
   with check (bucket_id = 'docs' and (storage.foldername(name))[1] = (select auth.uid())::text);
 create policy "docs read own or staff" on storage.objects for select to authenticated
   using (bucket_id = 'docs' and ((storage.foldername(name))[1] = (select auth.uid())::text or (select public.is_staff())));
+
+-- Organizer access through Telegram (supabase/functions/tg-bot and portal).
+-- The bot signs organizers up and sends each one a private portal link. A new browser that opens the link
+-- waits until the owner taps Confirm in Telegram. Confirmed browsers stay trusted for 30 days.
+
+-- One personal portal link per organizer. Only the server reads it.
+create table if not exists public.portal_links (
+  organizer_id uuid primary key references public.organizers(id) on delete cascade,
+  code text not null unique check (char_length(code) >= 24),
+  created_at timestamptz not null default now()
+);
+alter table public.portal_links enable row level security;
+
+-- Browsers the organizer confirmed in Telegram. Each one is trusted for 30 days.
+create table if not exists public.devices (
+  id uuid primary key default gen_random_uuid(),
+  organizer_id uuid not null references public.organizers(id) on delete cascade,
+  device_key uuid not null,
+  label text not null default '' check (char_length(label) <= 80),
+  status text not null default 'trusted' check (status in ('trusted', 'blocked', 'removed')),
+  session_id uuid,
+  trusted_until timestamptz,
+  created_at timestamptz not null default now(),
+  last_seen timestamptz not null default now(),
+  unique (organizer_id, device_key)
+);
+alter table public.devices enable row level security;
+create policy "Organizers see their own devices" on public.devices for select to authenticated
+  using (organizer_id = (select auth.uid()));
+
+-- A new browser asking to open the portal. The owner confirms or refuses it in Telegram within 2 minutes.
+create table if not exists public.login_requests (
+  id uuid primary key default gen_random_uuid(),
+  organizer_id uuid not null references public.organizers(id) on delete cascade,
+  device_key uuid not null,
+  label text not null default '' check (char_length(label) <= 80),
+  poll_secret text not null,
+  status text not null default 'pending' check (status in ('pending', 'approved', 'denied', 'expired', 'used')),
+  tg_message_id bigint,
+  created_at timestamptz not null default now(),
+  decided_at timestamptz
+);
+create index if not exists login_requests_org_time on public.login_requests (organizer_id, created_at desc);
+alter table public.login_requests enable row level security;
+
+-- Where each person is in the bot's sign-up questions.
+create table if not exists public.bot_state (
+  chat_id bigint primary key,
+  step text not null,
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+alter table public.bot_state enable row level security;
+
+-- Public settings the sign-in page needs, such as the bot's username.
+create table if not exists public.app_settings (
+  key text primary key,
+  value text not null default ''
+);
+alter table public.app_settings enable row level security;
+create policy "Anyone can read app settings" on public.app_settings for select to anon, authenticated using (true);
+
+revoke all on public.portal_links, public.login_requests, public.bot_state from anon, authenticated;
+revoke all on public.devices from anon;
+revoke insert, update, delete on public.devices, public.app_settings from anon, authenticated;
+grant select on public.app_settings to anon, authenticated;
+-- Organizers see their devices, but not the device keys or sessions. A key would let a browser in without a Confirm.
+grant select (id, organizer_id, label, status, trusted_until, created_at, last_seen) on public.devices to authenticated;
+
+-- Signs one browser out. Only the server calls it, when an organizer removes or blocks a device.
+create or replace function public.end_session(p_session uuid)
+returns void language sql security definer set search_path = ''
+as $$ delete from auth.sessions where id = p_session $$;
+revoke execute on function public.end_session(uuid) from public, anon, authenticated;
+grant execute on function public.end_session(uuid) to service_role;
 
 -- To make an existing account Grab staff (run as admin in the SQL editor):
 --   insert into public.staff (user_id, display_name)

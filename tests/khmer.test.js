@@ -3,6 +3,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 const fs = require('fs');
 const crypto = require('crypto');
 const qrlib = require('qrcode-generator');
+const portalFake = require('./portal-fake');
 const ROOT = require('path').join(__dirname, '..') + '/';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const pad = n => String(n).padStart(2, '0');
@@ -46,9 +47,10 @@ function seed() {
 
 function makeFake(db) {
   let session = null; const listeners = [];
+  const portal = portalFake(db);
   const uid = () => session && session.user.id;
   const isStaff = () => db.staff.some(s => s.user_id === uid());
-  const visible = t => t === 'decisions' ? (isStaff() ? db.decisions : []) : t === 'messages' ? (isStaff() ? db.messages : db.messages.filter(m => db.requests.some(r => r.id === m.request_id && r.organizer_id === uid()))) : t === 'rules' ? db.rules : t === 'staff' ? db.staff.filter(r => r.user_id === uid()) : t === 'organizers' ? (isStaff() ? db.organizers : db.organizers.filter(r => r.id === uid())) : (isStaff() ? db.requests : db.requests.filter(r => r.organizer_id === uid()));
+  const visible = t => t === 'app_settings' ? (db.app_settings || []) : t === 'devices' ? (db.devices || []).filter(x => x.organizer_id === uid()) : t === 'decisions' ? (isStaff() ? db.decisions : []) : t === 'messages' ? (isStaff() ? db.messages : db.messages.filter(m => db.requests.some(r => r.id === m.request_id && r.organizer_id === uid()))) : t === 'rules' ? db.rules : t === 'staff' ? db.staff.filter(r => r.user_id === uid()) : t === 'organizers' ? (isStaff() ? db.organizers : db.organizers.filter(r => r.id === uid())) : (isStaff() ? db.requests : db.requests.filter(r => r.organizer_id === uid()));
   class B {
     constructor(t) { this.t = t; this.op = 'select'; this.f = []; this.ord = null; this.mode = null; }
     select() { return this; } eq(c, v) { this.f.push([c, v]); return this; } order(c, o) { this.ord = [c, o && o.ascending === false ? -1 : 1]; return this; }
@@ -56,7 +58,7 @@ function makeFake(db) {
     update(p) { this.op = 'update'; this.p = p; return this; } insert(p) { this.op = 'insert'; this.p = p; return this; } upsert(p) { this.op = 'upsert'; this.p = p; return this; } delete() { this.op = 'delete'; return this; }
     then(res, rej) { try { res(this.exec()); } catch (e) { rej(e); } }
     exec() {
-      if (!uid()) return { data: null, error: { message: 'permission denied' } };
+      if (!uid() && this.t !== 'app_settings') return { data: null, error: { message: 'permission denied' } };
       let rows = visible(this.t).filter(r => this.f.every(([c, v]) => String(r[c]) === String(v)));
       if (this.op === 'upsert' && this.t === 'decisions') {
         db.decisions = db.decisions.filter(x => x.request_id !== this.p.request_id);
@@ -108,14 +110,13 @@ function makeFake(db) {
     rpc: async (name, args) => { const r = db.requests.find(x => x.code === String(args.p_code).toUpperCase() && x.status !== 'declined'); if (!r) return { data: null, error: null }; const o = db.organizers.find(x => x.id === r.organizer_id), R = db.rules[0]; return { data: { name: r.name, event_date: r.event_date, venue: r.venue, org_name: o.org_name, approved: r.status === 'approved', ask_rides: r.ask_rides, max_off: R.max_off, rides: R.rides_per_rider }, error: null }; },
     functions: { invoke: async (name, { body }) => {
       if (name === 'notify') return { data: { sent: false }, error: null };
-      if (db.users.some(u => u.email === body.email)) return { data: null, error: { message: 'non-2xx', context: { json: async () => ({ error: 'An account with this email already exists. Sign in instead.' }) } } };
-      const id = crypto.randomUUID(); db.users.push({ id, email: body.email, password: body.password });
-      db.organizers.push({ id, email: body.email, org_name: body.org_name, contact_name: body.contact_name, phone: body.phone, telegram: body.telegram, verified: false, created_at: new Date().toISOString() });
-      return { data: { ok: true }, error: null };
+      if (name === 'portal') return { data: portal(body, uid(), session && session.id), error: null };
+      return { data: null, error: { message: 'non-2xx', context: { json: async () => ({ error: 'Organizers join through our Telegram bot now.' }) } } };
     } },
     auth: {
       getSession: async () => ({ data: { session } }),
-      signInWithPassword: async ({ email, password }) => { const u = db.users.find(x => x.email === email && x.password === password); if (!u) return { data: null, error: { message: 'Invalid login credentials' } }; session = { user: { id: u.id, email } }; listeners.forEach(l => l('SIGNED_IN', session)); return { data: { session }, error: null }; },
+      signInWithPassword: async ({ email, password }) => { const u = db.users.find(x => x.email === email && x.password === password); if (!u) return { data: null, error: { message: 'Invalid login credentials' } }; session = { id: crypto.randomUUID(), user: { id: u.id, email } }; listeners.forEach(l => l('SIGNED_IN', session)); return { data: { session }, error: null }; },
+      verifyOtp: async ({ token_hash, type }) => { const id = type === 'email' && db.tokens && db.tokens[token_hash]; if (!id) return { data: { user: null, session: null }, error: { message: 'Email link is invalid or has expired' } }; delete db.tokens[token_hash]; const u = db.users.find(x => x.id === id); session = { id: crypto.randomUUID(), user: { id, email: u.email } }; listeners.forEach(l => l('SIGNED_IN', session)); return { data: { session }, error: null }; },
       signOut: async () => { session = null; listeners.forEach(l => l('SIGNED_OUT', null)); return { error: null }; },
       onAuthStateChange: cb => { listeners.push(cb); return { data: { subscription: { unsubscribe() {} } } }; }
     }
@@ -167,7 +168,7 @@ function openWith(url, db, { lang, navLang } = {}) {
   w.eval(fs.readFileSync(ROOT + 'app.js', 'utf8'));
   return { w, d: w.document, errors };
 }
-const OK = /^(Grab|QR|CSV|PDF|MB|BookMe|Google|Maps|Telegram|Event|Partner|EN|English|http|https|yourname)$/;
+const OK = /^(Grab|QR|CSV|PDF|MB|BookMe|Google|Maps|Telegram|Event|Partner|EN|English|http|https|yourname|link|newlink)$/; // bot commands are typed as they are
 function allowList(db, extra) {
   const a = [];
   db.organizers.forEach(o => a.push(o.org_name, o.contact_name, o.email, o.phone, o.telegram));
@@ -188,8 +189,9 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
 (async () => {
   const db = seed();
   db.requests.forEach(r => { if (r.decision_note === 'Approved') r.decision_note = 'អនុម័ត'; });
-  const allow = () => allowList(db, ['Test KM Night', 'Please check the parking map.']);
-  let { w, d, errors } = openWith('https://event-partner.onrender.com/', db);
+  db.app_settings = [{ key: 'bot_username', value: 'EventPartnerBot' }];
+  const allow = () => allowList(db, ['Test KM Night', 'Please check the parking map.'].concat((db.devices || []).map(x => x.label)));
+  let { w, d, errors } = openWith('https://event-partner.onrender.com/#signin', db);
   await sleep(80);
   check('starts in English', d.documentElement.lang === 'en' && txt(d, 'h1') === 'Ask Grab to support your event');
   check('switch has EN and Khmer buttons', d.querySelectorAll('#lang button').length === 2 && d.querySelector('#lang [data-lang=en]').getAttribute('aria-pressed') === 'true');
@@ -202,7 +204,7 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   check('Khmer: choice saved', w.localStorage.getItem('ep-lang') === 'km');
   check('Khmer: button state', d.querySelector('#lang [data-lang=km]').getAttribute('aria-pressed') === 'true');
   let left = leftovers(d, allow()); check('Khmer sign-in page has no English left', !left.length, left.join(' '));
-  await go(w, '#signup'); left = leftovers(d, allow()); check('Khmer sign-up page has no English left', !left.length, left.join(' '));
+  await go(w, '#join'); left = leftovers(d, allow()); check('Khmer Telegram join panel has no English left', !left.length && !!d.querySelector('.join a.btn'), left.join(' '));
   await go(w, '#signin');
   setv(d, 'in-email', 'riverside@example.com'); setv(d, 'in-pw', 'wrong-password'); submit(w, d.getElementById('fIn')); await sleep(60);
   check('Khmer: wrong password message', txt(d, '#err') === KM['The email or password is not right.'], txt(d, '#err'));
@@ -231,6 +233,7 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   check('Khmer: toast after withdraw', txt(d, '#toast') === KM['Request withdrawn.'], txt(d, '#toast'));
   d.getElementById('out').click(); await sleep(120);
   check('Khmer stays after sign out', d.documentElement.lang === 'km' && txt(d, 'h1') === KM['Ask Grab to support your event']);
+  await go(w, '#signin');
   setv(d, 'in-email', 'reviewer@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(150);
   check('Khmer: staff page', txt(d, 'h1') === KM['Partnership review'], txt(d, 'h1'));
   check('Khmer: staff header', txt(d, '.top .kpi span') === KM['budget for {month}'].replace('{month}', KDATE.months[new Date().getMonth()]), txt(d, '.top .kpi span'));
@@ -250,6 +253,28 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   check('Khmer: decline toast', txt(d, '#toast') === KM['Declined. The organizer keeps the free kit.'], txt(d, '#toast'));
   left = leftovers(d, allow()); check('Khmer staff page after a decision has no English left', !left.length, left.join(' '));
   check('no script errors (Khmer run)', errors.length === 0, errors.join(' | '));
+
+  // The page behind an organizer's Telegram link, and their devices, in Khmer.
+  const robo = crypto.randomUUID(), CODE = 'kX9_tQ2-Lm4wZp7Rb1sV8cYd3nHa';
+  db.users.push({ id: robo, email: 'tg-777@telegram.example.com', password: null });
+  db.organizers.push({ id: robo, email: '', org_name: 'Phnom Penh Robotics', contact_name: 'Dara', phone: '+855 12 345 678', telegram: '@pprobotics', tg_chat_id: 777, verified: false, created_at: now });
+  db.portal_links.push({ organizer_id: robo, code: CODE, created_at: now });
+  db.devices.push({ id: crypto.randomUUID(), organizer_id: robo, device_key: crypto.randomUUID(), label: 'Safari on iPhone', status: 'blocked', trusted_until: null, last_seen: now, created_at: now });
+  ({ w, d, errors } = openWith('https://event-partner.onrender.com/?p=' + CODE, db, { lang: 'km' }));
+  await sleep(100);
+  check('Khmer: waiting for Telegram', txt(d, 'h1') === KM['Confirm in Telegram'], txt(d, 'h1'));
+  left = leftovers(d, allow().concat(db.login_requests.map(x => x.label))); check('Khmer Telegram wait page has no English left', !left.length, left.join(' '));
+  db.login_requests[db.login_requests.length - 1].status = 'approved';
+  await sleep(2400);
+  await go(w, '#profile'); await sleep(60);
+  check('Khmer: device list', d.querySelectorAll('.devs li').length === 2 && txt(d, '.devs .chip.ok') === KM['This device'], d.querySelectorAll('.devs li').length);
+  left = leftovers(d, allow()); check('Khmer profile with devices has no English left', !left.length, left.join(' '));
+  check('no script errors (Khmer Telegram pages)', errors.length === 0, errors.join(' | '));
+  w.close();
+  ({ w, d, errors } = openWith('https://event-partner.onrender.com/?p=an-old-link-that-was-replaced-0000', db, { lang: 'km' }));
+  await sleep(100);
+  left = leftovers(d, allow()); check('Khmer old-link page has no English left', txt(d, 'h1') === KM['This link does not work'] && !left.length, left.join(' '));
+  w.close();
 
   const ap = db.requests.find(r => r.status === 'approved' && r.event_date >= day(0));
   ({ w, d, errors } = openWith('https://event-partner.onrender.com/?ride=' + ap.code, db, { lang: 'km' }));
