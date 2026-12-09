@@ -532,8 +532,9 @@
     if (r.status === 'info') return { label: T('Grab needs details'), tone: 'warn', step: 2 };
     return { label: T('In Grab review'), tone: 'warn', step: 2 };
   }
-  function timeline(sg) {
-    const names = [T('Sent'), T('Checked'), sg.skip ? T('No review needed') : T('Grab decision'), T('Results')];
+  // The four steps of a request. The first one shows the day it was sent, when there is one.
+  function timeline(sg, sentAt) {
+    const names = [sentAt ? T('Sent {d}', { d: esc(shortDay(sentAt)) }) : T('Sent'), T('Checked'), sg.skip ? T('No review needed') : T('Grab decision'), T('Results')];
     return '<ol class="tl" aria-label="' + esc(T('Progress')) + '">' + names.map((n, i) => '<li class="' + (i < sg.step ? 'done' : i === sg.step ? 'now' : '') + '">' + n + '</li>').join('') + '</ol>';
   }
   function levelHtml(r, c) {
@@ -578,7 +579,7 @@
       (hasChat(r) ? '<a class="btn soft" href="#messages/' + esc(r.id) + '">' + T('Message Grab') + '</a>' : '');
     return '<article class="card req ticket" data-tone="' + sg.tone + '">' + stubHtml(r.event_date, c.dt) + '<div class="tbody">' +
       '<div class="req-top"><div><h3>' + esc(r.name) + '</h3><p class="meta">' + esc(r.venue || T('Venue not given')) + '</p></div><span class="chip ' + sg.tone + '">' + esc(sg.label) + '</span></div>' +
-      timeline(sg) +
+      timeline(sg, r.created_at) +
       (r.decision_note ? '<p class="msg"><b>' + T('Message from Grab:') + '</b> ' + esc(r.decision_note) + '</p>' : '') +
       levelHtml(r, c) + resultsHtml(r) +
       (r.doc_path ? '<div class="doc"><span>' + T('Attached: {f}', { f: esc(r.doc_name) }) + '</span><button class="btn small" type="button" data-doc="' + esc(r.doc_path) + '">' + T('Open PDF') + '</button></div>' : '') +
@@ -590,7 +591,9 @@
   function renderOrganizer(tab, chatId) {
     const me = S.me;
     const rows = S.reqs.map(r => ({ q: r, c: calc(r) }));
-    const upcoming = rows.filter(x => x.c.dt >= 0).sort((a, b) => a.c.dt - b.c.dt);
+    // Open requests: the newest one first, so a request you just sent is at the top.
+    const sentAt = x => new Date(x.q.created_at || 0).getTime();
+    const upcoming = rows.filter(x => x.c.dt >= 0).sort((a, b) => sentAt(b) - sentAt(a) || a.c.dt - b.c.dt);
     const past = rows.filter(x => x.c.dt < 0).sort((a, b) => b.c.dt - a.c.dt);
     // The tab already names the list, so the heading is for screen readers only.
     const head = h => '<h2 class="sr">' + h + '</h2>';

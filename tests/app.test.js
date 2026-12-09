@@ -178,6 +178,8 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   check('instant check shows the 4 checks and no score', d.querySelectorAll('#live .checks li').length === 4 && !d.querySelector('#live .num') && !/score|points/i.test(txt(d, '#live')), txt(d, '#live'));
   submit(w, d.getElementById('fReq')); await sleep(150);
   check('new request saved and listed', d.querySelectorAll('.card.req').length === 2 && txt(d, '#toast').startsWith('Sent'), d.querySelectorAll('.card.req').length + ' / ' + txt(d, '#toast'));
+  check('the newest request is at the top', txt(d, '.card.req h3') === 'Test Film Night', [...d.querySelectorAll('.card.req h3')].map(h => h.textContent).join(', '));
+  check('the ticket shows the day it was sent', /^Sent \d{1,2} [A-Z][a-z]{2}/.test(txt(d, '.card.req .tl li')), txt(d, '.card.req .tl li'));
   const mine = db.requests.find(r => r.name === 'Test Film Night');
   check('stored with booth fee and owner', mine && mine.booth_fee === 200 && mine.organizer_id === db.organizers.find(o => o.email === 'riverside@example.com').id && mine.status === 'submitted');
   check('PDF is uploaded into the organizer folder', mine && mine.doc_name === 'film-night-plan.pdf' && mine.doc_path.startsWith(mine.organizer_id + '/') && (db.files || {})[mine.doc_path] === 'film-night-plan.pdf', mine && mine.doc_path);

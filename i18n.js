@@ -437,7 +437,8 @@ window.EP_KM = {
   "Chat opens when Grab replies to a request.": "ការជជែកបើក នៅពេល Grab ឆ្លើយតបសំណើរបស់អ្នក។",
   "No chats yet.": "មិនទាន់មានការជជែកនៅឡើយទេ។",
   "Grab needs more details. Reply in Messages, or edit your request and send it again.": "Grab ត្រូវការព័ត៌មានបន្ថែម។ សូមឆ្លើយតបក្នុងផ្ទាំងសារ ឬកែសំណើរបស់អ្នក ហើយផ្ញើម្តងទៀត។",
-  "Goes to the chat. Needed when you ask for details.": "សារនេះនឹងបង្ហាញក្នុងការជជែក។ ត្រូវតែសរសេរ នៅពេលអ្នកស្នើសុំព័ត៌មានបន្ថែម។"
+  "Goes to the chat. Needed when you ask for details.": "សារនេះនឹងបង្ហាញក្នុងការជជែក។ ត្រូវតែសរសេរ នៅពេលអ្នកស្នើសុំព័ត៌មានបន្ថែម។",
+  "Sent {d}": "បានផ្ញើ {d}"
 };
 
 /* Day and month names for dates, Sunday first and January first. */
