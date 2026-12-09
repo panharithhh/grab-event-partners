@@ -117,6 +117,13 @@
   // The organizer's home: one tab each for open requests, chats with Grab and past events.
   // The tab bar: section links, and Refresh on the right. The page has one Refresh, so it lives here.
   const REFRESH_ICON = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3.5v3.6h-3.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  // On a phone the tab bar scrolls sideways, and each page draws it again. Keep the open tab in the middle of it.
+  function showOpenTab() {
+    const nav = $('.tabs nav'), on = nav && $('a.on', nav);
+    if (!on || nav.scrollWidth <= nav.clientWidth) return;
+    const r = on.getBoundingClientRect(), n = nav.getBoundingClientRect();
+    nav.scrollLeft += (r.left - n.left) - (n.width - r.width) / 2;
+  }
   const tabBar = links => '<div class="tabs"><div class="wrap"><nav aria-label="' + esc(T('Sections')) + '">' + links + '</nav><button class="btn small ghost" id="refresh" type="button" aria-label="' + esc(T('Refresh')) + '">' + REFRESH_ICON + '<span class="lbl">' + T('Refresh') + '</span></button></div></div>';
   const OTABS = [['requests', '#', N('Your requests')], ['messages', '#messages', N('Messages')], ['past', '#past', N('Past events')]];
   const TABS = ['queue', 'messages', 'all', 'organizers', 'results', 'budget', 'rules'];
@@ -717,6 +724,7 @@
 ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' : '') + '"' + (t[0] === tab ? ' aria-current="page"' : '') + '>' + T(t[2]) + (t[0] === 'messages' && waiting ? ' <span class="count">' + waiting + '</span>' : '') + '</a>').join(''))}
 <section class="band"><div class="wrap">${body}</div></section></div>`;
     if (tab === 'messages') chatReady();
+    showOpenTab();
   }
 
   function renderProfile() {
@@ -904,6 +912,7 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
     else if (tab === 'results') tabResults(el);
     else if (tab === 'budget') tabBudget(el);
     else tabRules(el);
+    showOpenTab();
   }
   const orgOf = id => S.orgs.find(o => o.id === id) || {};
   function defaultNote(kind, amount, r) {
