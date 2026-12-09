@@ -325,3 +325,9 @@ html[lang=km] .chip{line-height:1.7}
 .kv .chip{margin-left:6px}
 .det .kv{margin-top:14px}
 @media(max-width:560px){.kv th{width:40%}}
+
+/* Review card: the four scores at a glance */
+.bars4{margin:10px 0 4px;padding:12px 14px;background:var(--panel);border-radius:10px}
+.bars4 .br{grid-template-columns:11em minmax(0,1fr) auto;font-size:14px}
+.qcard .more h4{margin:14px 0 4px}
+.kv th .meta{display:block;font-weight:400}

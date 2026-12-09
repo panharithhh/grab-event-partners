@@ -279,7 +279,6 @@ window.EP_KM = {
   "No proof link.": "គ្មានតំណភស្តុតាង។",
   "no phone": "គ្មានលេខទូរស័ព្ទ",
   "no Telegram": "គ្មាន Telegram",
-  "Score breakdown and checks": "ពិន្ទុលម្អិត និងការត្រួតពិនិត្យ",
   "Amount to approve ($)": "ចំនួនទឹកប្រាក់ត្រូវអនុម័ត ($)",
   "Message to the organizer": "សារទៅអ្នករៀបចំ",
   "Optional when you approve or decline. Needed when you ask for details.": "មិនចាំបាច់ពេលអនុម័ត ឬបដិសេធ។ ចាំបាច់ពេលស្នើសុំព័ត៌មានបន្ថែម។",
@@ -423,7 +422,13 @@ window.EP_KM = {
   "Today": "ថ្ងៃនេះ",
   "Yesterday": "ម្សិលមិញ",
   "Back": "ត្រឡប់ក្រោយ",
-  "Select a chat": "ជ្រើសរើសការជជែក"
+  "Select a chat": "ជ្រើសរើសការជជែក",
+  "Worked with Grab once": "ធ្លាប់ធ្វើការជាមួយ Grab ម្តង",
+  "Worked with Grab {n} times": "ធ្លាប់ធ្វើការជាមួយ Grab {n} ដង",
+  "First request": "សំណើលើកដំបូង",
+  "Past work with Grab": "ការងារពីមុនជាមួយ Grab",
+  "{r} rides, {u} new Grab users": "ការជិះ {r} អ្នកប្រើ Grab ថ្មី {u}",
+  "More details": "ព័ត៌មានបន្ថែម"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

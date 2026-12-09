@@ -216,6 +216,10 @@
     const ch = c.checks.map(k => '<li class="' + (k[1] ? 'ok' : 'no') + '"><b>' + (k[1] ? T('Pass') : T('Fail')) + '</b> ' + T('{a}. {b}', { a: esc(k[0]), b: esc(k[2]) }) + '</li>').join('');
     return '<div class="dgrid"><div><h4>' + T('Score: {n} of 100', { n: c.score }) + '</h4>' + bars + '</div><div><h4>' + T('Checks') + '</h4><ul class="checks">' + ch + '</ul></div></div>';
   }
+  // The four scored questions as bars: what the ranking is based on, for a first look.
+  const barsHtml = c => { const wt = wsum(); return '<div class="bars4">' + QS.map((x, i) => { const m = num(S.rules.weights[i]) / wt * 100; return '<div class="br"><span>' + T(x[0]) + '</span><span class="mt8"><span style="width:' + (m ? c.p[i] / m * 100 : 0) + '%"></span></span><span class="v">' + T('{a} of {b}', { a: Math.round(c.p[i]), b: Math.round(m) }) + '</span></div>'; }).join('') + '</div>'; };
+  // This organizer's earlier requests that Grab approved, newest first.
+  const pastWork = r => S.reqs.filter(x => x.organizer_id === r.organizer_id && x.id !== r.id && x.status === 'approved').sort((a, b) => String(b.event_date).localeCompare(String(a.event_date)));
   /* ---------- chat between Grab and the organizer, like Telegram: chat list on the left, open chat on the right ---------- */
   const threadOf = id => S.msgs.filter(m => m.request_id === id);
   const chatList = () => byLastMessage(S.reqs.filter(r => r.status === 'approved'));
@@ -751,26 +755,33 @@
     const cost = c.booth ? T('{r} in rides + {b} booth = <b>{t}</b>', { r: money(c.rideCost), b: money(c.booth), t: money(c.cost) })
       : T('{r} in rides = <b>{t}</b>', { r: money(c.rideCost), t: money(c.cost) });
     const proof = !r.proof_link ? T('No proof link.') : isUrl(r.proof_link) ? '<a href="' + esc(r.proof_link) + '" target="_blank" rel="noopener noreferrer">' + esc(r.proof_link) + '</a>' : esc(r.proof_link);
-    const rows = [
-      [T('Organizer'), esc(org.org_name || T('Unknown organizer')) + ' ' + (org.verified ? '<span class="chip ok">' + T('Verified') + '</span>' : '<span class="chip warn">' + T('Not verified') + '</span>')],
+    const prev = pastWork(r);
+    const history = prev.length ? '<span class="chip ok">' + (prev.length === 1 ? T('Worked with Grab once') : T('Worked with Grab {n} times', { n: prev.length })) + '</span>' : '<span class="chip muted">' + T('First request') + '</span>';
+    // First look: who, when, the four scores, the money. Everything else is under More details.
+    const top = [
+      [T('Organizer'), esc(org.org_name || T('Unknown organizer')) + ' ' + (org.verified ? '<span class="chip ok">' + T('Verified') + '</span>' : '<span class="chip warn">' + T('Not verified') + '</span>') + ' ' + history],
       [T('Date'), esc(fdate(r.event_date)) + ' (' + when(c.dt) + ')'],
+      [T('Cost estimate'), cost],
+      [T('Suggested'), suggest],
+      r.status === 'info' ? [T('Waiting for the organizer'), esc(r.decision_note)] : null
+    ];
+    const more = [
       [T('Venue'), esc(r.venue || T('Venue not given'))],
       [T('People expected'), T('{n}, Grab plans for {p}', { n: fmt(r.people), p: fmt(c.plan) })],
       [T('Asks for'), esc(asks(r))],
-      [T('Cost estimate'), cost],
-      [T('Suggested'), suggest],
-      r.status === 'info' ? [T('Waiting for the organizer'), esc(r.decision_note)] : null,
       [T('Proof'), proof]
     ].concat(noteRows(r), [
       r.notes ? [T('Notes'), esc(r.notes)] : null,
       [T('Contact'), [org.contact_name, org.phone || T('no phone'), org.telegram || T('no Telegram'), org.email].filter(Boolean).map(esc).join(', ')]
     ]);
+    const past = prev.length ? '<h4>' + T('Past work with Grab') + '</h4>' + kvHtml(prev.map(p => [esc(p.name) + '<span class="meta"> ' + esc(fdate(p.event_date)) + '</span>', T('Approved, {m}', { m: money(p.approved_amount) }) + (p.result_rides != null ? '. ' + T('{r} rides, {u} new Grab users', { r: fmt(p.result_rides), u: fmt(p.result_new_users) }) : '')])) : '';
     return `<article class="card qcard">
   <div class="qscore"><b class="num">${c.score}</b><span>${T('score')}</span></div>
   <div class="qbody">
     <h3>${esc(r.name)}</h3>
-    ${kvHtml(rows)}
-    <details class="more"><summary>${T('Score breakdown and checks')}</summary>${scoreHtml(c)}</details>
+    ${kvHtml(top)}
+    ${barsHtml(c)}
+    <details class="more"><summary>${T('More details')}</summary>${kvHtml(more)}${past}<h4>${T('Checks')}</h4><ul class="checks">${c.checks.map(k => '<li class="' + (k[1] ? 'ok' : 'no') + '"><b>' + (k[1] ? T('Pass') : T('Fail')) + '</b> ' + T('{a}. {b}', { a: esc(k[0]), b: esc(k[2]) }) + '</li>').join('')}</ul></details>
   </div>
   <form class="qact" data-id="${esc(r.id)}" data-org="${esc(r.organizer_id)}" data-verified="${org.verified ? 1 : 0}" novalidate>
     <label>${T('Amount to approve ($)')}<input type="number" min="0" step="10" name="amount" value="${Math.round(x.sugg || 0)}"></label>
