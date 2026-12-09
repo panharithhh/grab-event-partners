@@ -254,7 +254,8 @@ create policy "Organizers withdraw open requests, staff delete" on public.reques
 
 revoke all on public.organizers, public.staff, public.rules, public.requests from anon;
 
--- Chat between Grab staff and the organizer of an approved request.
+-- Chat between Grab staff and the organizer of one request. Grab's decisions (approve, ask for details,
+-- decline) are messages too, marked with their kind.
 create table if not exists public.messages (
   id uuid primary key default gen_random_uuid(),
   request_id uuid not null references public.requests(id) on delete cascade,
@@ -262,7 +263,8 @@ create table if not exists public.messages (
   from_staff boolean not null default false,
   body text not null check (char_length(btrim(body)) between 1 and 1000),
   created_at timestamptz not null default now(),
-  emailed_at timestamptz -- set by the notify function after it emails the other side
+  emailed_at timestamptz, -- set by the notify function after it emails the other side
+  kind text check (kind in ('approve', 'info', 'decline')) -- set only on a message that carries a Grab decision
 );
 create index if not exists messages_request_time on public.messages (request_id, created_at);
 alter table public.messages enable row level security;
@@ -273,14 +275,29 @@ create policy "messages read" on public.messages for select to authenticated usi
   public.is_staff()
   or exists (select 1 from public.requests r where r.id = request_id and r.organizer_id = auth.uid())
 );
--- Only on an approved request. The sender is the signed-in user, and from_staff must match their role.
+-- True when Grab staff have written in the chat of this request. It runs as the owner, because a policy
+-- on messages cannot read messages itself.
+create or replace function public.grab_wrote(p_request uuid)
+returns boolean language sql stable security definer set search_path = ''
+as $$ select exists (select 1 from public.messages m where m.request_id = p_request and m.from_staff) $$;
+revoke execute on function public.grab_wrote(uuid) from public, anon;
+grant execute on function public.grab_wrote(uuid) to authenticated;
+-- The sender is the signed-in user, and from_staff must match their role.
+-- Grab staff can write on any request, and only they can mark a decision.
+-- An organizer writes on their own request once it is approved or Grab has written in its chat.
 create policy "messages send" on public.messages for insert to authenticated with check (
-  sender_id = auth.uid()
-  and from_staff = public.is_staff()
-  and exists (
-    select 1 from public.requests r
-    where r.id = request_id and r.status = 'approved'
-      and (public.is_staff() or r.organizer_id = auth.uid())
+  sender_id = (select auth.uid())
+  and from_staff = (select public.is_staff())
+  and (
+    ((select public.is_staff()) and exists (select 1 from public.requests r where r.id = request_id))
+    or (
+      kind is null
+      and exists (
+        select 1 from public.requests r
+        where r.id = request_id and r.organizer_id = (select auth.uid())
+          and (r.status = 'approved' or public.grab_wrote(r.id))
+      )
+    )
   )
 );
 -- Live updates for the chat.

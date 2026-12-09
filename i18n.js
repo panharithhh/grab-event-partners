@@ -180,7 +180,6 @@ window.EP_KM = {
   "Approved: up to {m} in support.": "បានអនុម័ត៖ ការគាំទ្ររហូតដល់ {m}។",
   "Grab can't fund this event this time. Your free kit below still works.": "លើកនេះ Grab មិនអាចឧបត្ថម្ភព្រឹត្តិការណ៍នេះបានទេ។ កញ្ចប់ឥតគិតថ្លៃរបស់អ្នកខាងក្រោម នៅតែប្រើបាន។",
   "This request did not pass one check: <b>{c}</b>. You still get the free kit: a ride link, a QR code and a poster. You can also buy ride vouchers for your guests.": "សំណើនេះមិនជាប់លក្ខខណ្ឌមួយ៖ <b>{c}</b>។ អ្នកនៅតែទទួលបានកញ្ចប់ឥតគិតថ្លៃ៖ តំណជិះ កូដ QR និងផូស្ទ័រ។ អ្នកក៏អាចទិញប័ណ្ណជិះសម្រាប់ភ្ញៀវរបស់អ្នកបានដែរ។",
-  "Grab needs more details. Edit your request to send it back for review.": "Grab ត្រូវការព័ត៌មានបន្ថែម។ សូមកែសំណើរបស់អ្នក ដើម្បីផ្ញើត្រឡប់ទៅពិនិត្យវិញ។",
   "QR code unavailable": "មិនមានកូដ QR",
   "Your ride link and QR code": "តំណជិះ និងកូដ QR របស់អ្នក",
   "Put it on tickets, posts and signs. Guests open it to ride with Grab with your discount.": "ដាក់វាលើសំបុត្រ ការបង្ហោះ និងផ្លាកសញ្ញា។ ភ្ញៀវបើកវាដើម្បីជិះ Grab ជាមួយការបញ្ចុះតម្លៃរបស់អ្នក។",
@@ -260,9 +259,6 @@ window.EP_KM = {
   "Code {c}": "កូដ {c}",
 
   "Partnership review": "ការពិនិត្យភាពជាដៃគូ",
-  "need a decision": "ត្រូវសម្រេចចិត្ត",
-  "{a} approved and {s} suggested, of {b}": "បានអនុម័ត {a} និងបានស្នើ {s} ក្នុងថវិកា {b}",
-  "Approved {m}": "បានអនុម័ត {m}",
   "Sections": "ផ្នែក",
   "Approved: up to {m} in support, including the booth fee. Please put the Grab QR code on your tickets, posts and signs.": "បានអនុម័ត៖ ការគាំទ្ររហូតដល់ {m} រួមទាំងថ្លៃស្តង់។ សូមដាក់កូដ QR របស់ Grab លើសំបុត្រ ការបង្ហោះ និងផ្លាកសញ្ញារបស់អ្នក។",
   "Approved: up to {m} in support. Please put the Grab QR code on your tickets, posts and signs.": "បានអនុម័ត៖ ការគាំទ្ររហូតដល់ {m}។ សូមដាក់កូដ QR របស់ Grab លើសំបុត្រ ការបង្ហោះ និងផ្លាកសញ្ញារបស់អ្នក។",
@@ -277,7 +273,6 @@ window.EP_KM = {
   "no Telegram": "គ្មាន Telegram",
   "Amount to approve ($)": "ចំនួនទឹកប្រាក់ត្រូវអនុម័ត ($)",
   "Message to the organizer": "សារទៅអ្នករៀបចំ",
-  "Optional when you approve or decline. Needed when you ask for details.": "មិនចាំបាច់ពេលអនុម័ត ឬបដិសេធ។ ចាំបាច់ពេលស្នើសុំព័ត៌មានបន្ថែម។",
   "Approve": "អនុម័ត",
   "Verify and approve": "ផ្ទៀងផ្ទាត់ និងអនុម័ត",
   "Ask for details": "ស្នើសុំព័ត៌មានបន្ថែម",
@@ -395,9 +390,6 @@ window.EP_KM = {
   "Give Grab more visibility, such as a booth on the main walking path or a stage mention.": "ផ្តល់ការបង្ហាញម៉ាក Grab បន្ថែម ដូចជាស្តង់នៅផ្លូវដើរសំខាន់ ឬការលើកឡើងលើឆាក។",
   "Share the Grab QR code on tickets, posts and signs.": "ចែករំលែកកូដ QR របស់ Grab លើសំបុត្រ ការបង្ហោះ និងផ្លាកសញ្ញា។",
   "How to make your request stronger": "វិធីធ្វើឱ្យសំណើរបស់អ្នកកាន់តែល្អ",
-  "left of the {b} budget": "នៅសល់ពីថវិកា {b}",
-  "Suggested {m}": "បានស្នើ {m}",
-  "No approved requests yet.": "មិនទាន់មានសំណើដែលបានអនុម័តនៅឡើយទេ។",
   "{m}, the full estimate": "{m} ពេញតាមការប៉ាន់ស្មាន",
   "{m}, all the budget that is left": "{m} គឺថវិកាដែលនៅសល់ទាំងអស់",
   "{r} in rides + {b} booth = <b>{t}</b>": "ការជិះ {r} + ស្តង់ {b} = <b>{t}</b>",
@@ -411,7 +403,6 @@ window.EP_KM = {
   "Notes": "កំណត់ចំណាំ",
   "Message from Grab": "សារពី Grab",
   "Message Grab": "ផ្ញើសារទៅ Grab",
-  "Chat opens when Grab approves a request.": "ការជជែកបើកនៅពេល Grab អនុម័តសំណើ។",
   "No past events yet.": "មិនទាន់មានព្រឹត្តិការណ៍កន្លងមកនៅឡើយទេ។",
   "Today": "ថ្ងៃនេះ",
   "Yesterday": "ម្សិលមិញ",
@@ -439,7 +430,14 @@ window.EP_KM = {
   "Send your event once. You get an answer right away, and the best fits go to Grab's weekly review.": "ផ្ញើព្រឹត្តិការណ៍របស់អ្នកតែម្តង។ អ្នកទទួលបានចម្លើយភ្លាមៗ ហើយព្រឹត្តិការណ៍ដែលសមស្របបំផុត នឹងចូលការពិនិត្យប្រចាំសប្តាហ៍របស់ Grab។",
   "Your event": "ព្រឹត្តិការណ៍របស់អ្នក",
   "Takes about five minutes.": "ចំណាយពេលប្រហែល 5 នាទី។",
-  "Passed every check and scored {l} or more. Highest score first.": "ជាប់លក្ខខណ្ឌទាំងអស់ និងទទួលបាន {l} ពិន្ទុឡើងទៅ។ ពិន្ទុខ្ពស់បំផុតនៅខាងលើ។"
+  "Passed every check and scored {l} or more. Highest score first.": "ជាប់លក្ខខណ្ឌទាំងអស់ និងទទួលបាន {l} ពិន្ទុឡើងទៅ។ ពិន្ទុខ្ពស់បំផុតនៅខាងលើ។",
+  "budget for {month}": "ថវិកាសម្រាប់ខែ{month}",
+  "spent in {month}": "បានចំណាយក្នុងខែ{month}",
+  "{a} spent of {b}": "បានចំណាយ {a} ក្នុងចំណោម {b}",
+  "Chat opens when Grab replies to a request.": "ការជជែកបើក នៅពេល Grab ឆ្លើយតបសំណើរបស់អ្នក។",
+  "No chats yet.": "មិនទាន់មានការជជែកនៅឡើយទេ។",
+  "Grab needs more details. Reply in Messages, or edit your request and send it again.": "Grab ត្រូវការព័ត៌មានបន្ថែម។ សូមឆ្លើយតបក្នុងផ្ទាំងសារ ឬកែសំណើរបស់អ្នក ហើយផ្ញើម្តងទៀត។",
+  "Goes to the chat. Needed when you ask for details.": "សារនេះនឹងបង្ហាញក្នុងការជជែក។ ត្រូវតែសរសេរ នៅពេលអ្នកស្នើសុំព័ត៌មានបន្ថែម។"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

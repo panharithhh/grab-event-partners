@@ -23,7 +23,7 @@ function seed() {
   };
   const R = (org, name, type, days, venue, area, rival, people, aud, u25, park, ends, proof, vis, pro, booth, app, status, note, amount, rides, newu, spent) => {
     const id = crypto.randomUUID();
-    db.requests.push({ id, code: id.replace(/-/g, '').slice(0, 8).toUpperCase(), organizer_id: ids[org], created_at: now, name, event_type: type, event_date: day(days), venue, in_area: area, rival_sponsor: rival, people, audience: aud, under25: u25, parking: park, ends, proof, visibility: vis, promotion: pro, ask_rides: true, booth_fee: booth, ask_pickup: false, ask_app: app, proof_link: '', notes: '', status, decision_note: note, approved_amount: amount, reviewed_at: status === 'submitted' ? null : now, result_rides: rides, result_new_users: newu, result_spent: spent });
+    db.requests.push({ id, code: id.replace(/-/g, '').slice(0, 8).toUpperCase(), organizer_id: ids[org], created_at: now, name, event_type: type, event_date: day(days), venue, in_area: area, rival_sponsor: rival, people, audience: aud, under25: u25, parking: park, ends, proof, visibility: vis, promotion: pro, ask_rides: true, booth_fee: booth, ask_pickup: false, ask_app: app, proof_link: '', notes: '', status, decision_note: note, approved_amount: amount, reviewed_at: status === 'submitted' ? null : days < 0 ? new Date(Date.now() + (days - 42) * 864e5).toISOString() : now, result_rides: rides, result_new_users: newu, result_spent: spent });
   };
   R('tech','Campus Tech Fair',0,42,'Campus Hall A',true,false,3000,5,4,3,1,5,[0,1,2],[0,1,2,3],300,false,'approved','Approved',975,null,null,null);
   R('river','Riverside Concert Night',1,56,'Riverside Park stage',true,false,6000,4,4,3,2,5,[0,2],[0,1],0,true,'submitted','',null,null,null,null);
@@ -61,6 +61,15 @@ function makeFake(db) {
       if (this.op === 'upsert' && this.t === 'decisions') {
         db.decisions = db.decisions.filter(x => x.request_id !== this.p.request_id);
         const dd = Object.assign({ decided_at: new Date().toISOString() }, this.p); db.decisions.push(dd); rows = [dd];
+      } else if (this.op === 'insert' && this.t === 'messages') {
+        // Same rule as the database: Grab staff write on any request and can mark a decision.
+        // An organizer writes on their own request once it is approved or Grab has written in its chat.
+        const r = db.requests.find(x => x.id === this.p.request_id);
+        const grabWrote = !!r && db.messages.some(x => x.request_id === r.id && x.from_staff);
+        const ok = !!r && !!this.p.from_staff === !!isStaff() && (!!isStaff() || (!this.p.kind && r.organizer_id === uid() && (r.status === 'approved' || grabWrote)));
+        if (!ok) return { data: null, error: { message: 'new row violates row-level security policy for table "messages"' } };
+        const m = Object.assign({ id: crypto.randomUUID(), created_at: new Date().toISOString(), sender_id: uid(), kind: null }, this.p);
+        db.messages.push(m); rows = [m];
       } else if (this.op === 'insert') {
         if (this.t !== 'requests' || isStaff() === undefined) return { data: null, error: { message: 'not allowed' } };
         const id = crypto.randomUUID();
@@ -140,6 +149,7 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
 const vm = require('vm');
 const ictx = { window: {} }; vm.runInNewContext(fs.readFileSync(ROOT + 'i18n.js', 'utf8'), ictx);
 const KM = ictx.window.EP_KM;
+const KDATE = ictx.window.EP_KM_DATE;
 function openWith(url, db, { lang, navLang } = {}) {
   const html = fs.readFileSync(ROOT + 'index.html', 'utf8').replace(/<script[^>]*src=[^>]*><\/script>/g, '').replace(/<link[^>]+fonts[^>]*>/g, '');
   const vc = new VirtualConsole(); const errors = [];
@@ -223,7 +233,7 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   check('Khmer stays after sign out', d.documentElement.lang === 'km' && txt(d, 'h1') === KM['Ask Grab to support your event']);
   setv(d, 'in-email', 'reviewer@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(150);
   check('Khmer: staff page', txt(d, 'h1') === KM['Partnership review'], txt(d, 'h1'));
-  check('Khmer: staff header', txt(d, '.top .kpi span') === KM['need a decision'], txt(d, '.top .kpi span'));
+  check('Khmer: staff header', txt(d, '.top .kpi span') === KM['budget for {month}'].replace('{month}', KDATE.months[new Date().getMonth()]), txt(d, '.top .kpi span'));
   for (const tab of ['queue', 'messages', 'all', 'organizers', 'results', 'rules']) {
     await go(w, '#grab/' + tab);
     if (tab === 'all') { d.querySelector('.q .rbtn').click(); await sleep(20); }

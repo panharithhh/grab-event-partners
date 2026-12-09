@@ -122,6 +122,10 @@
   };
 
   const wsum = () => S.rules.weights.reduce((a, b) => a + num(b), 0) || 1;
+  // The budget is per month. It is used by the approvals made since the 1st of this month, whatever the event date.
+  const monthStart = () => { const d = today(); d.setDate(1); return d; };
+  const spentThisMonth = () => S.reqs.filter(r => r.status === 'approved' && r.reviewed_at && new Date(r.reviewed_at) >= monthStart()).reduce((t, r) => t + num(r.approved_amount), 0);
+  const monthName = () => { const d = new Date(); return LANG === 'km' && KD ? KD.months[d.getMonth()] : d.toLocaleDateString('en-GB', { month: 'long' }); };
   const pts = (list, idx) => Math.min(5, (idx || []).reduce((t, i) => t + (list[i] ? list[i][1] : 0), 0));
   function calc(r) {
     const R = S.rules;
@@ -156,7 +160,7 @@
     const pass = rows.filter(x => x.c.fi < 0).sort((a, b) => b.c.score - a.c.score || a.c.dt - b.c.dt);
     const fail = rows.filter(x => x.c.fi >= 0).sort((a, b) => a.c.dt - b.c.dt);
     const budget = num(R.budget);
-    const committed = rows.filter(x => x.q.status === 'approved').reduce((t, x) => t + num(x.q.approved_amount), 0);
+    const committed = spentThisMonth();
     let left = Math.max(0, budget - committed);
     for (const x of pass) {
       x.sugg = 0;
@@ -168,8 +172,7 @@
       } else x.st = 'kit';
     }
     for (const x of fail) { x.sugg = 0; x.st = x.q.status === 'approved' || x.q.status === 'declined' ? x.q.status : 'fail'; }
-    const suggested = pass.reduce((t, x) => t + x.sugg, 0);
-    return { rows, pass, fail, committed, suggested, budget };
+    return { rows, pass, fail, committed, budget };
   }
 
   /* ---------- shared pieces ---------- */
@@ -239,7 +242,8 @@
   const pastWork = r => S.reqs.filter(x => x.organizer_id === r.organizer_id && x.id !== r.id && x.status === 'approved').sort((a, b) => String(b.event_date).localeCompare(String(a.event_date)));
   /* ---------- chat between Grab and the organizer, like Telegram: chat list on the left, open chat on the right ---------- */
   const threadOf = id => S.msgs.filter(m => m.request_id === id);
-  const chatList = () => byLastMessage(S.reqs.filter(r => r.status === 'approved'));
+  const hasChat = r => r.status === 'approved' || threadOf(r.id).length > 0;
+  const chatList = () => byLastMessage(S.reqs.filter(hasChat));
   const chatHref = id => (S.role === 'staff' ? '#grab/messages' : '#messages') + (id ? '/' + id : '');
   const initial = s => (String(s || '?').trim()[0] || '?').toUpperCase();
   const hhmm = iso => { const d = new Date(iso); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
@@ -259,11 +263,19 @@
     try { const s = seenMap(); s[id] = ms[ms.length - 1].created_at; localStorage.setItem(seenKey(), JSON.stringify(s)); } catch (e) { /* storage is blocked: chats stay unread */ }
   }
   const unreadOf = id => { const seen = String(seenMap()[id] || ''); return threadOf(id).filter(m => (!S.user || m.sender_id !== S.user.id) && String(m.created_at) > seen).length; };
-  const unreadChats = () => S.reqs.filter(r => r.status === 'approved' && unreadOf(r.id) > 0).length;
+  const unreadChats = () => S.reqs.filter(r => unreadOf(r.id) > 0).length;
+  // A message that carries a Grab decision shows the decision on top.
+  function kindTag(m) {
+    if (!m.kind) return '';
+    const r = S.reqs.find(x => x.id === m.request_id) || {};
+    const t = m.kind === 'approve' ? ['ok', r.approved_amount != null ? T('Approved, {m}', { m: money(r.approved_amount) }) : T('Approved')]
+      : m.kind === 'decline' ? ['bad', T('Declined')] : ['warn', T('Grab needs details')];
+    return '<span class="chip ' + t[0] + '">' + esc(t[1]) + '</span>';
+  }
   function bubble(m) {
     const mine = S.user && m.sender_id === S.user.id;
     const who = !mine && S.role === 'staff' && m.from_staff ? 'Grab, ' : '';
-    return '<div class="bub' + (mine ? ' me' : '') + '"><p>' + esc(m.body) + '</p><span class="bmeta">' + who + esc(hhmm(m.created_at)) + '</span></div>';
+    return '<div class="bub' + (mine ? ' me' : '') + (m.kind ? ' dec' : '') + '">' + kindTag(m) + '<p>' + esc(m.body) + '</p><span class="bmeta">' + who + esc(hhmm(m.created_at)) + '</span></div>';
   }
   function bubblesHtml(ms) {
     if (!ms.length) return '<p class="none meta">' + T('No messages yet.') + '</p>';
@@ -537,7 +549,7 @@
     if (c.fi >= 0) return '<p class="level">' + T('This request did not pass one check: <b>{c}</b>. You still get the free kit: a ride link, a QR code and a poster. You can also buy ride vouchers for your guests.', { c: esc(T(SHORT[c.fi])) }) + '</p>';
     // Organizers see the outcome, never the score or the points.
     if (c.score < line) return '<p class="level">' + T('Not selected for Grab review this time. You get the free kit, and you can buy ride vouchers for your guests.') + '</p>';
-    if (r.status === 'info') return '<p class="level">' + T('Grab needs more details. Edit your request to send it back for review.') + '</p>';
+    if (r.status === 'info') return '<p class="level">' + T('Grab needs more details. Reply in Messages, or edit your request and send it again.') + '</p>';
     return '<p class="level">' + T('Grab reviews requests every week.') + '</p>';
   }
   // Advice for an open request, without points. Each tip shows only when that answer can still improve.
@@ -563,7 +575,7 @@
   function orgCard(x) {
     const r = x.q, c = x.c, sg = stage(r, c), open = ['submitted', 'info'].includes(r.status);
     const acts = (open ? '<a class="btn" href="#edit/' + esc(r.id) + '">' + T('Edit') + '</a><button class="btn danger" type="button" data-withdraw="' + esc(r.id) + '">' + T('Withdraw') + '</button>' : '') +
-      (r.status === 'approved' ? '<a class="btn soft" href="#messages/' + esc(r.id) + '">' + T('Message Grab') + '</a>' : '');
+      (hasChat(r) ? '<a class="btn soft" href="#messages/' + esc(r.id) + '">' + T('Message Grab') + '</a>' : '');
     return '<article class="card req ticket" data-tone="' + sg.tone + '">' + stubHtml(r.event_date, c.dt) + '<div class="tbody">' +
       '<div class="req-top"><div><h3>' + esc(r.name) + '</h3><p class="meta">' + esc(r.venue || T('Venue not given')) + '</p></div><span class="chip ' + sg.tone + '">' + esc(sg.label) + '</span></div>' +
       timeline(sg) +
@@ -583,7 +595,7 @@
     // The tab already names the list, so the heading is for screen readers only.
     const head = h => '<h2 class="sr">' + h + '</h2>';
     const body = tab === 'messages'
-      ? head(T('Messages')) + chatsHtml(chatId, T('Chat opens when Grab approves a request.'))
+      ? head(T('Messages')) + chatsHtml(chatId, T('Chat opens when Grab replies to a request.'))
       : tab === 'past'
       ? head(T('Past events')) + (past.length ? '<div class="cards">' + past.map(orgCard).join('') + '</div>' : '<div class="empty">' + T('No past events yet.') + '</div>')
       : head(T('Your requests')) + (upcoming.length ? '<div class="cards">' + upcoming.map(orgCard).join('') + '</div>' : '<div class="empty">' + T('No upcoming requests yet. <a href="#new">Send your first event</a>.') + '</div>');
@@ -760,17 +772,15 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     const up = S.reqs.filter(r => daysTo(r.event_date) >= 0);
     const rk = ranked(up);
     const need = rk.pass.filter(x => ['fund', 'part', 'wait'].includes(x.st));
-    const B = rk.budget || 1;
-    const segs = rk.pass.concat(rk.fail).filter(x => (x.st === 'approved' && num(x.q.approved_amount) > 0) || x.sugg > 0);
+    const spent = rk.committed, over = spent > rk.budget, used = rk.budget > 0 ? Math.min(100, spent / rk.budget * 100) : 100;
     const count = { queue: need.length, messages: unreadChats() };
     app.innerHTML = `
 <section class="band top slim"><div class="wrap">
   <h1 class="sr">${T('Partnership review')}</h1>
   <div class="kpis">
-    <div class="kpi"><b class="num">${need.length}</b><span>${T('need a decision')}</span></div>
-    <div class="kpi"><b class="num">${money(Math.max(0, rk.budget - rk.committed))}</b><span>${T('left of the {b} budget', { b: money(rk.budget) })}</span></div>
-    <div class="meter"><div class="mbar" role="img" aria-label="${esc(T('{a} approved and {s} suggested, of {b}', { a: money(rk.committed), s: money(rk.suggested), b: money(rk.budget) }))}">${segs.map(x => '<span class="seg2' + (x.st === 'approved' ? '' : ' sug') + '" style="width:' + Math.min(100, (x.st === 'approved' ? num(x.q.approved_amount) : x.sugg) / B * 100) + '%" title="' + esc(x.q.name) + '"></span>').join('')}</div>
-      <ul class="legend"><li><i></i>${T('Approved {m}', { m: money(rk.committed) })}</li><li><i class="sug"></i>${T('Suggested {m}', { m: money(rk.suggested) })}</li></ul></div>
+    <div class="kpi"><b class="num">${money(rk.budget)}</b><span>${T('budget for {month}', { month: esc(monthName()) })}</span></div>
+    <div class="kpi${over ? ' over' : ''}"><b class="num">${money(spent)}</b><span>${T('spent in {month}', { month: esc(monthName()) })}</span></div>
+    <div class="meter"><div class="mbar${over ? ' over' : ''}" role="img" aria-label="${esc(T('{a} spent of {b}', { a: money(spent), b: money(rk.budget) }))}"><span class="seg2" style="width:${used}%"></span></div></div>
   </div>
 </div></section>
 ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' : '') + '"' + (t === tab ? ' aria-current="page"' : '') + '>' + T(TAB_LABEL[t]) + (count[t] ? ' <span class="count">' + count[t] + '</span>' : '') + '</a>').join(''))}
@@ -829,7 +839,7 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
   <form class="qact" data-id="${esc(r.id)}" data-org="${esc(r.organizer_id)}" data-verified="${org.verified ? 1 : 0}" novalidate>
     <label>${T('Amount to approve ($)')}<input type="number" min="0" step="10" name="amount" value="${Math.round(x.sugg || 0)}"></label>
     <label>${T('Why this decision? Only Grab sees this.')}<textarea name="reason" maxlength="500" placeholder="${esc(T('For example, strong student crowd and late finish, so many rides.'))}"></textarea></label>
-    <label>${T('Message to the organizer')}<textarea name="note" maxlength="1000" placeholder="${esc(T('Optional when you approve or decline. Needed when you ask for details.'))}"></textarea></label>
+    <label>${T('Message to the organizer')}<textarea name="note" maxlength="1000" placeholder="${esc(T('Goes to the chat. Needed when you ask for details.'))}"></textarea></label>
     <div class="btns">
       <button class="btn main" type="submit" value="approve">${org.verified ? T('Approve') : T('Verify and approve')}</button>
       <button class="btn" type="submit" value="info">${T('Ask for details')}</button>
@@ -841,7 +851,7 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
   }
   // The staff chat screen: one chat per approved request, newest message first.
   function tabMessages(el, chatId) {
-    el.innerHTML = '<h2 class="sr">' + T('Messages') + '</h2>' + chatsHtml(chatId, T('No approved requests yet.'));
+    el.innerHTML = '<h2 class="sr">' + T('Messages') + '</h2>' + chatsHtml(chatId, T('No chats yet.'));
   }
   function tabQueue(el, rk, need) {
     const recent = rk.rows.filter(x => x.q.status === 'approved' || x.q.status === 'declined').sort((a, b) => String(b.q.reviewed_at || '').localeCompare(String(a.q.reviewed_at || '')));
@@ -871,6 +881,12 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
           : { status: 'info', decision_note: note };
         await q(sb.from('requests').update(patch).eq('id', id).select().single());
         if (act !== 'info') await q(sb.from('decisions').upsert({ request_id: id, action: act, reason: reason.slice(0, 500), decided_by: S.user.id }).select().single());
+        // The message to the organizer also goes into the chat, marked with the decision, and they get an email.
+        // If this fails, the decision is still saved and staff can write in the chat by hand.
+        try {
+          const m = await q(sb.from('messages').insert({ request_id: id, body: patch.decision_note.slice(0, 1000), from_staff: true, kind: act }).select().single());
+          sb.functions.invoke('notify', { body: { message_id: m.id } }).catch(() => {});
+        } catch (e) { /* keep the decision */ }
         await loadAll();
         toast(act === 'approve' ? T('Approved. The organizer can see it now.') : act === 'decline' ? T('Declined. The organizer keeps the free kit.') : T('Your question was sent to the organizer.'));
         renderStaff('queue');

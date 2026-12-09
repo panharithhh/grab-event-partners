@@ -126,6 +126,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .f textarea.short{min-height:76px}
 .f .hint{font-size:13px;line-height:1.45;color:var(--mute)}
 ::placeholder{color:#8A8A8A;opacity:1}
+input[type=number]{-moz-appearance:textfield;appearance:textfield}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
 fieldset{border:0;padding:0;margin:0 0 18px}
 legend{padding:0;margin-bottom:8px}
@@ -270,11 +272,10 @@ details.more summary:hover{color:var(--g700)}
 .kpis{display:grid;grid-template-columns:max-content max-content minmax(0,1fr);align-items:center;gap:16px 56px}
 .kpi .num{display:block;font-size:clamp(30px,3.2vw,40px);font-variant-numeric:tabular-nums}
 .kpi span{display:block;margin-top:6px;font-size:14px;color:var(--mute)}
-.mbar{display:flex;height:10px;border-radius:999px;background:var(--fill);overflow:hidden}
-.seg2{background:var(--g);box-shadow:inset -2px 0 0 var(--paper)}
-.seg2.sug,.legend i.sug{background:repeating-linear-gradient(135deg,var(--g) 0 4px,var(--g100) 4px 8px)}
-.legend{display:flex;flex-wrap:wrap;gap:4px 20px;margin:10px 0 0;padding:0;list-style:none;font-size:14px;color:var(--mute)}
-.legend i{display:inline-block;width:10px;height:10px;margin-right:8px;border-radius:3px;background:var(--g)}
+.mbar{height:10px;border-radius:999px;background:var(--fill);overflow:hidden}
+.seg2{display:block;height:100%;border-radius:999px;background:var(--g);transition:width .3s var(--ease)}
+.mbar.over .seg2{background:var(--red)}
+.kpi.over .num{color:var(--red)}
 @media(max-width:760px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px}.meter{grid-column:1/-1}}
 
 /* ---------- Grab staff: review cards. The stub holds the score. ---------- */
@@ -407,6 +408,7 @@ tfoot td{font-weight:700;border-bottom:0}
 .bub{align-self:flex-start;max-width:min(78%,560px);padding:8px 12px 6px;border-radius:16px 16px 16px 4px;background:var(--paper);box-shadow:0 1px 1px rgba(28,28,28,.06)}
 .bub.me{align-self:flex-end;border-radius:16px 16px 4px 16px;background:#DDF5E6}
 .bub p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.bub .chip{margin:2px 0 6px}
 .bmeta{display:block;margin-top:2px;font-size:11px;text-align:right;color:var(--mute)}
 .chatf{display:flex;align-items:flex-end;gap:8px;padding:10px 12px;background:var(--paper);border-top:1px solid var(--line)}
 .chatf textarea{flex:1;min-height:44px;max-height:140px;padding:10px 16px;border:1px solid var(--fill);border-radius:22px;background:var(--fill);font:inherit;line-height:1.4;resize:none}

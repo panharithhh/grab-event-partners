@@ -24,7 +24,7 @@ function seed() {
   };
   const R = (org, name, type, days, venue, area, rival, people, aud, u25, park, ends, proof, vis, pro, booth, app, status, note, amount, rides, newu, spent) => {
     const id = crypto.randomUUID();
-    db.requests.push({ id, code: id.replace(/-/g, '').slice(0, 8).toUpperCase(), organizer_id: ids[org], created_at: now, name, event_type: type, event_date: day(days), venue, in_area: area, rival_sponsor: rival, people, audience: aud, under25: u25, parking: park, ends, proof, visibility: vis, promotion: pro, ask_rides: true, booth_fee: booth, ask_pickup: false, ask_app: app, proof_link: '', notes: '', status, decision_note: note, approved_amount: amount, reviewed_at: status === 'submitted' ? null : now, result_rides: rides, result_new_users: newu, result_spent: spent });
+    db.requests.push({ id, code: id.replace(/-/g, '').slice(0, 8).toUpperCase(), organizer_id: ids[org], created_at: now, name, event_type: type, event_date: day(days), venue, in_area: area, rival_sponsor: rival, people, audience: aud, under25: u25, parking: park, ends, proof, visibility: vis, promotion: pro, ask_rides: true, booth_fee: booth, ask_pickup: false, ask_app: app, proof_link: '', notes: '', status, decision_note: note, approved_amount: amount, reviewed_at: status === 'submitted' ? null : days < 0 ? new Date(Date.now() + (days - 42) * 864e5).toISOString() : now, result_rides: rides, result_new_users: newu, result_spent: spent });
   };
   R('tech','Campus Tech Fair',0,42,'Campus Hall A',true,false,3000,5,4,3,1,5,[0,1,2],[0,1,2,3],300,false,'approved','Approved',975,null,null,null);
   R('river','Riverside Concert Night',1,56,'Riverside Park stage',true,false,6000,4,4,3,2,5,[0,2],[0,1],0,true,'submitted','',null,null,null,null);
@@ -63,10 +63,13 @@ function makeFake(db) {
         db.decisions = db.decisions.filter(x => x.request_id !== this.p.request_id);
         const dd = Object.assign({ decided_at: new Date().toISOString() }, this.p); db.decisions.push(dd); rows = [dd];
       } else if (this.op === 'insert' && this.t === 'messages') {
-        // Same rule as the database: only on an approved request, by its organizer or by staff.
+        // Same rule as the database: Grab staff write on any request and can mark a decision.
+        // An organizer writes on their own request once it is approved or Grab has written in its chat.
         const r = db.requests.find(x => x.id === this.p.request_id);
-        if (!r || r.status !== 'approved' || !(isStaff() || r.organizer_id === uid()) || !!this.p.from_staff !== isStaff()) return { data: null, error: { message: 'new row violates row-level security policy for table "messages"' } };
-        const m = Object.assign({ id: crypto.randomUUID(), created_at: new Date().toISOString(), sender_id: uid() }, this.p);
+        const grabWrote = !!r && db.messages.some(x => x.request_id === r.id && x.from_staff);
+        const ok = !!r && !!this.p.from_staff === !!isStaff() && (!!isStaff() || (!this.p.kind && r.organizer_id === uid() && (r.status === 'approved' || grabWrote)));
+        if (!ok) return { data: null, error: { message: 'new row violates row-level security policy for table "messages"' } };
+        const m = Object.assign({ id: crypto.randomUUID(), created_at: new Date().toISOString(), sender_id: uid(), kind: null }, this.p);
         db.messages.push(m); rows = [m];
       } else if (this.op === 'insert') {
         if (this.t !== 'requests' || isStaff() === undefined) return { data: null, error: { message: 'not allowed' } };
@@ -200,8 +203,9 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   setv(d, 'in-email', 'reviewer@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(150);
   check('staff lands on review', txt(d, 'h1') === 'Partnership review', txt(d, 'h1'));
   const kpis = () => [...d.querySelectorAll('.top .kpi')].map(k => k.textContent.replace(/\s+/g, ' ').trim()).join(' / ');
-  check('staff header shows only the key numbers', kpis() === '2need a decision / $1,025left of the $2,000 budget' && !d.querySelector('.find'), kpis());
-  check('approved budget shown', txt(d, '.top .legend').startsWith('Approved $975'), txt(d, '.top .legend'));
+  const month = new Date().toLocaleDateString('en-GB', { month: 'long' });
+  check('staff header shows only the month budget and what was spent', kpis() === '$2,000budget for ' + month + ' / $975spent in ' + month && !d.querySelector('.find'), kpis());
+  check('budget bar shows the share spent', d.querySelector('.top .seg2').style.width === '48.75%', d.querySelector('.top .seg2').style.width);
   const q1 = [...d.querySelectorAll('.qcard')];
   check('queue has 2 cards, concert first', q1.length === 2 && q1[0].querySelector('h3').textContent === 'Riverside Concert Night', q1.map(x => x.querySelector('h3').textContent).join(', '));
   const factRows = [...q1[0].querySelectorAll('.kv tr')].map(tr => tr.querySelector('th').textContent + ' = ' + tr.querySelector('td').textContent.replace(/\s+/g, ' ').trim());
@@ -223,6 +227,8 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   const concert = db.requests.find(r => r.name === 'Riverside Concert Night');
   check('reason is saved for staff only', db.decisions.length === 1 && db.decisions[0].action === 'approve' && db.decisions[0].reason.startsWith('Big student crowd'), JSON.stringify(db.decisions));
   check('approve saves status and amount', concert.status === 'approved' && concert.approved_amount === 1025 && concert.decision_note.startsWith('Approved: up to $1,025'), concert.status + ' ' + concert.approved_amount);
+  const apMsg = db.messages.find(m => m.request_id === concert.id && m.kind === 'approve');
+  check('the approval goes into the chat and is emailed', !!apMsg && apMsg.from_staff && apMsg.body.startsWith('Approved: up to $1,025') && (db.notified || []).includes(apMsg.id), JSON.stringify(db.messages.map(m => [m.kind, m.body])));
   check('queue now has 1 card', d.querySelectorAll('.qcard').length === 1, d.querySelectorAll('.qcard').length);
   const q2 = d.querySelector('.qcard');
   check('unverified organizer button says verify', q2.querySelector('button[value=approve]').textContent === 'Verify and approve', q2.querySelector('button[value=approve]').textContent);
@@ -230,16 +236,20 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   submit(w, q2.querySelector('.qact'), q2.querySelector('button[value=info]')); await sleep(200);
   const speech = db.requests.find(r => r.name === 'English Speech Final');
   check('ask for details works (needs submitter support)', speech.status === 'info' && speech.decision_note === 'Please confirm the venue capacity.', speech.decision_note);
+  check('the question goes into the chat', db.messages.some(m => m.request_id === speech.id && m.kind === 'info' && m.from_staff && m.body === 'Please confirm the venue capacity.'), JSON.stringify(db.messages.map(m => [m.kind, m.body])));
   await go(w, '#grab/messages');
-  check('staff chat list has the approved concert', [...d.querySelectorAll('.tg-item .tg-name')].map(x => x.textContent).includes('Riverside Concert Night') && txt(d, '#tab h2') === 'Messages', [...d.querySelectorAll('.tg-item .tg-name')].map(x => x.textContent).join(', '));
+  const chatNames = [...d.querySelectorAll('.tg-item .tg-name')].map(x => x.textContent);
+  check('staff chat list has the approved concert and the question', chatNames.includes('Riverside Concert Night') && chatNames.includes('English Speech Final') && txt(d, '#tab h2') === 'Messages', chatNames.join(', '));
   await go(w, '#grab/messages/' + concert.id);
   const thread = d.querySelector('[data-thread="' + concert.id + '"]');
   check('staff opens the concert chat', !!thread && txt(thread, '.tg-title b') === 'Riverside Concert Night' && txt(thread, '.tg-title .meta').startsWith('Riverside Live'), thread && txt(thread, '.tg-title'));
   thread.querySelector('textarea').value = 'Hi, where should our booth go?';
   submit(w, thread.querySelector('.chatf')); await sleep(150);
-  check('staff message is sent and shown', db.messages.length === 1 && db.messages[0].from_staff === true && thread.querySelector('.bub.me') && thread.querySelector('.bub.me').textContent.includes('booth go?'), db.messages.length);
+  const sm = db.messages.find(m => m.body === 'Hi, where should our booth go?');
+  check('staff message is sent and shown', !!sm && sm.from_staff === true && !sm.kind && [...thread.querySelectorAll('.bub.me')].some(b => b.textContent.includes('booth go?')), db.messages.length);
+  check('the approval shows in the chat with its decision', txt(thread, '.bub.dec .chip') === 'Approved, $1,025', txt(thread, '.bub.dec'));
   check('message box is cleared after sending', thread.querySelector('textarea').value === '');
-  check('an email is sent for the new message', (db.notified || []).includes(db.messages[0].id), JSON.stringify(db.notified));
+  check('an email is sent for the new message', (db.notified || []).includes(sm.id), JSON.stringify(db.notified));
   check('chat list shows the last message', txt(d, '.tg-item.on .tg-snip') === 'You: Hi, where should our booth go?', txt(d, '.tg-item.on .tg-snip'));
   await go(w, '#grab/all');
   const rows = [...d.querySelectorAll('#tab .q > li')].map(li => li.classList.contains('div') ? '---' + li.textContent : (li.querySelector('.rk').textContent + ' ' + li.querySelector('.nm').textContent + ' ' + li.querySelector('.sc').textContent));
@@ -265,7 +275,7 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   submit(w, rf); await sleep(200);
   check('rules save', db.rules[0].review_line === 80 && db.rules[0].budget === 15000, db.rules[0].review_line + ' ' + db.rules[0].budget);
   await go(w, '#grab/queue');
-  check('header after rules change', kpis().includes('$13,000left of the $15,000 budget'), kpis());
+  check('header after rules change', kpis() === '$15,000budget for ' + month + ' / $2,000spent in ' + month, kpis());
   check('no script errors in app', errors.length === 0, errors.join(' || '));
   w.close();
 
@@ -283,8 +293,10 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   check('organizer sees the chat on the approved request', !!oThread && oThread.textContent.includes('Hi, where should our booth go?') && oThread.textContent.includes('Grab,'), oThread && txt(oThread, '.msgs'));
   oThread.querySelector('textarea').value = 'Next to the main gate, please.';
   submit(w, oThread.querySelector('.chatf')); await sleep(150);
-  check('organizer reply is saved as the organizer', db.messages.length === 2 && db.messages[1].from_staff === false && oThread.querySelectorAll('.bub').length === 2, db.messages.map(m => m.from_staff).join(','));
-  check('an email is sent for the reply', (db.notified || []).includes(db.messages[1].id), JSON.stringify(db.notified));
+  const reply = db.messages.find(m => m.body === 'Next to the main gate, please.');
+  check('organizer reply is saved as the organizer', !!reply && reply.from_staff === false && oThread.querySelectorAll('.bub').length === 3, db.messages.map(m => m.from_staff).join(','));
+  check('organizer sees the approval in the chat', txt(oThread, '.bub.dec .chip') === 'Approved, $1,025', txt(oThread, '.bub.dec'));
+  check('an email is sent for the reply', (db.notified || []).includes(reply.id), JSON.stringify(db.notified));
   check('no script errors in organizer chat', errors.length === 0, errors.join(' || '));
   w.close();
 
@@ -297,6 +309,20 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   check('messages tab shows 1 thread waiting for Grab', tabCount && txt(tabCount, '.count') === '1', tabCount && tabCount.textContent);
   await go(w, '#grab/messages/' + concert.id);
   check('staff sees the reply on the left', txt(d, '[data-thread="' + concert.id + '"] .bub:not(.me)') !== null && txt(d, '[data-thread="' + concert.id + '"] .bub:not(.me)').startsWith('Next to the main gate'), txt(d, '[data-thread="' + concert.id + '"] .msgs'));
+  w.close();
+
+  // The organizer Grab asked for details answers in the chat.
+  ({ w, d, errors } = open('https://event-partner.onrender.com/', db));
+  await sleep(80);
+  setv(d, 'in-email', 'english@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(150);
+  check('the request Grab asked about links to its chat', !!d.querySelector('.card.req a[href="#messages/' + speech.id + '"]'));
+  await go(w, '#messages/' + speech.id);
+  const eThread = d.querySelector('[data-thread="' + speech.id + '"]');
+  check('the question is in the chat', !!eThread && txt(eThread, '.bub.dec .chip') === 'Grab needs details' && eThread.textContent.includes('Please confirm the venue capacity.'), eThread && txt(eThread, '.msgs'));
+  eThread.querySelector('textarea').value = 'The hall holds 1,500 people.';
+  submit(w, eThread.querySelector('.chatf')); await sleep(150);
+  check('the organizer answers the question in the chat', db.messages.some(m => m.request_id === speech.id && m.body === 'The hall holds 1,500 people.' && !m.from_staff && !m.kind), JSON.stringify(db.messages.filter(m => m.request_id === speech.id).map(m => m.body)));
+  check('no script errors in the question chat', errors.length === 0, errors.join(' || '));
   w.close();
 
   const tech = db.requests.find(r => r.name === 'Campus Tech Fair');
