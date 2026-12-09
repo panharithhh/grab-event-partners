@@ -107,14 +107,8 @@
   const NOTE_MAX = 500;
   const SHORT = [N('short notice'), N('outside the service area'), N('rival ride app sponsor'), N('too few people')];
   const DEF = { weights: [30, 25, 20, 25], review_line: 60, budget: 2000, keep_pct: 50, take_pct: 15, rides_per_rider: 2, max_off: 1.5, min_people: 500, min_weeks: 4 };
-  const FLOW = [
-    [N('Send your event'), N('One short form. Add ticket data if you have it.')],
-    [N('Instant check'), N('Notice, area, rival sponsors and crowd size are checked at once.')],
-    [N('Your level'), N('A strong fit goes to Grab review. Others get the free kit and can buy vouchers.')],
-    [N('Grab decides'), N('Grab reviews every week and may ask for more details.')],
-    [N('Share your QR'), N('Put it on tickets, posts and signs so guests ride with the discount.')],
-    [N('See results'), N('After the event, see rides and new Grab users.')]
-  ];
+  // The organizer's home: one tab each for open requests, chats with Grab and past events.
+  const OTABS = [['requests', '#', N('Your requests')], ['messages', '#messages', N('Messages')], ['past', '#past', N('Past events')]];
   const TABS = ['queue', 'messages', 'all', 'organizers', 'results', 'rules'];
   const TAB_LABEL = { queue: N('Needs a decision'), messages: N('Messages'), all: N('All requests'), organizers: N('Organizers'), results: N('Results'), rules: N('Scoring rules') };
   // The CSV export stays in English, so that sheets and other tools can read it the same way.
@@ -232,11 +226,16 @@
   }
   function threadHtml(r) {
     const ms = threadOf(r.id);
-    return '<section class="chat" data-thread="' + esc(r.id) + '"><h4>' + (S.role === 'staff' ? T('Messages') : T('Messages with Grab')) + '</h4>' +
+    return '<section class="chat" data-thread="' + esc(r.id) + '" aria-label="' + esc(T('Messages')) + '">' +
       '<div class="msgs">' + (ms.length ? ms.map(bubble).join('') : '<p class="none meta">' + T('No messages yet.') + '</p>') + '</div>' +
       '<form class="chatf" data-req="' + esc(r.id) + '" novalidate><textarea id="m-' + esc(r.id) + '" name="body" maxlength="1000" aria-label="' + esc(T('Write a message')) + '" placeholder="' + esc(T('Write a message')) + '"></textarea>' +
       '<button class="btn main" type="submit">' + T('Send') + '</button></form></section>';
   }
+  // A card with one request's chat. Staff and organizers see the same card.
+  const threadCard = (r, sub) => '<article class="card"><h3>' + esc(r.name) + '</h3><p class="meta">' + sub + '</p>' + threadHtml(r) + '</article>';
+  // Requests with the newest message first, then by event date.
+  const lastAt = r => { const ms = threadOf(r.id); return ms.length ? ms[ms.length - 1].created_at : ''; };
+  const byLastMessage = list => list.slice().sort((a, b) => String(lastAt(b)).localeCompare(String(lastAt(a))) || daysTo(a.event_date) - daysTo(b.event_date));
   // Show a new message in its open thread. Live updates and the sender's own send both come here.
   function gotMsg(m) {
     if (!m || !m.id || S.msgs.some(x => x.id === m.id)) return;
@@ -328,7 +327,7 @@
       if (h === 'new') return renderForm(null);
       if (h.startsWith('edit/')) return renderForm(h.slice(5));
       if (h === 'profile') return renderProfile();
-      return renderOrganizer();
+      return renderOrganizer(h === 'messages' || h === 'past' ? h : 'requests');
     }
     app.innerHTML = '<section class="band"><div class="wrap narrow"><h1>' + T('No organizer profile') + '</h1><p class="meta">' + T('This account has no organizer profile. Sign out and create an organizer account, or ask Grab staff for access.') + '</p></div></section>';
   }
@@ -479,31 +478,33 @@
       (r.decision_note ? '<p class="msg"><b>' + T('Message from Grab:') + '</b> ' + esc(r.decision_note) + '</p>' : '') +
       levelHtml(r, c) + resultsHtml(r) +
       (c.dt >= 0 ? kitHtml(r) : '') +
-      (r.status === 'approved' ? threadHtml(r) : '') +
       (open ? tipsHtml(c) : '') +
       (open ? '<div class="row-end"><a class="btn" href="#edit/' + esc(r.id) + '">' + T('Edit') + '</a><button class="btn danger" type="button" data-withdraw="' + esc(r.id) + '">' + T('Withdraw') + '</button></div>' : '') +
+      (r.status === 'approved' ? '<div class="row-end"><a class="btn" href="#messages">' + T('Message Grab') + '</a></div>' : '') +
       '</article>';
   }
-  function renderOrganizer() {
+  function renderOrganizer(tab) {
     const me = S.me;
     const rows = S.reqs.map(r => ({ q: r, c: calc(r) }));
     const upcoming = rows.filter(x => x.c.dt >= 0).sort((a, b) => a.c.dt - b.c.dt);
     const past = rows.filter(x => x.c.dt < 0).sort((a, b) => b.c.dt - a.c.dt);
+    const chats = byLastMessage(S.reqs.filter(r => r.status === 'approved'));
+    // Threads where Grab wrote last, so the organizer owes a reply.
+    const waiting = chats.filter(r => { const ms = threadOf(r.id); return ms.length && ms[ms.length - 1].from_staff; }).length;
+    const head = h => '<div class="sec-head"><h2>' + h + '</h2><button class="btn small" id="refresh" type="button">' + T('Refresh') + '</button></div>';
+    const body = tab === 'messages'
+      ? head(T('Messages')) + (chats.length ? '<div class="cards">' + chats.map(r => threadCard(r, esc(fdate(r.event_date)))).join('') + '</div>' : '<div class="empty">' + T('Chat opens when Grab approves a request.') + '</div>')
+      : tab === 'past'
+      ? head(T('Past events')) + (past.length ? '<div class="cards">' + past.map(orgCard).join('') + '</div>' : '<div class="empty">' + T('No past events yet.') + '</div>')
+      : head(T('Your requests')) + (upcoming.length ? '<div class="cards">' + upcoming.map(orgCard).join('') + '</div>' : '<div class="empty">' + T('No upcoming requests yet. <a href="#new">Send your first event</a>.') + '</div>');
     app.innerHTML = `
 <section class="band head"><div class="wrap head-grid">
   <div><h1>${esc(me.org_name)}</h1>
     <p class="sub">${me.verified ? '<span class="chip ok">' + T('Verified by Grab') + '</span>' : '<span class="chip warn">' + T('Not verified yet') + '</span> ' + T('Grab checks your details at your first review.')}</p></div>
   <div class="head-actions"><a class="btn main" href="#new">${T('New request')}</a><a class="btn" href="#profile">${T('Edit profile')}</a></div>
 </div></section>
-<section class="band"><div class="wrap">
-  <h2>${T('How it works')}</h2>
-  <ol class="flow">${FLOW.map(f => '<li><b>' + T(f[0]) + '</b><span>' + T(f[1]) + '</span></li>').join('')}</ol>
-</div></section>
-<section class="band" style="padding-top:0"><div class="wrap">
-  <div class="sec-head"><h2>${T('Your requests')}</h2><button class="btn small" id="refresh" type="button">${T('Refresh')}</button></div>
-  ${upcoming.length ? '<div class="cards">' + upcoming.map(orgCard).join('') + '</div>' : '<div class="empty">' + T('No upcoming requests yet. <a href="#new">Send your first event</a>.') + '</div>'}
-  ${past.length ? '<h2 class="mt">' + T('Past events') + '</h2><div class="cards" style="margin-top:16px">' + past.map(orgCard).join('') + '</div>' : ''}
-</div></section>`;
+<nav class="tabs" aria-label="${esc(T('Sections'))}"><div class="wrap">${OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' : '') + '"' + (t[0] === tab ? ' aria-current="page"' : '') + '>' + T(t[2]) + (t[0] === 'messages' && waiting ? ' <span class="count">' + waiting + '</span>' : '') + '</a>').join('')}</div></nav>
+<section class="band"><div class="wrap">${body}</div></section>`;
   }
 
   function renderProfile() {
@@ -730,10 +731,9 @@
   }
   // One thread per approved request. Threads with the newest message come first.
   function tabMessages(el) {
-    const last = r => { const ms = threadOf(r.id); return ms.length ? ms[ms.length - 1].created_at : ''; };
-    const ok = S.reqs.filter(r => r.status === 'approved').sort((a, b) => String(last(b)).localeCompare(String(last(a))) || daysTo(a.event_date) - daysTo(b.event_date));
+    const ok = byLastMessage(S.reqs.filter(r => r.status === 'approved'));
     el.innerHTML = '<h2>' + T('Messages') + '</h2>' + (ok.length
-      ? '<div class="cards">' + ok.map(r => '<article class="card"><h3>' + esc(r.name) + '</h3><p class="meta">' + esc(orgOf(r.organizer_id).org_name || T('Unknown organizer')) + ', ' + esc(fdate(r.event_date)) + '</p>' + threadHtml(r) + '</article>').join('') + '</div>'
+      ? '<div class="cards">' + ok.map(r => threadCard(r, esc(orgOf(r.organizer_id).org_name || T('Unknown organizer')) + ', ' + esc(fdate(r.event_date)))).join('') + '</div>'
       : '<div class="empty">' + T('No approved requests yet.') + '</div>');
   }
   function tabQueue(el, rk, need) {

@@ -107,11 +107,6 @@ legend{padding:0;margin-bottom:4px}
 @media(max-width:700px){.head-grid{grid-template-columns:minmax(0,1fr)}}
 
 /* organizer flow */
-.flow{list-style:none;margin:16px 0 0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;counter-reset:f}
-.flow li{counter-increment:f;border-top:3px solid var(--g);padding-top:10px}
-.flow li::before{content:counter(f);font-family:Archivo,"Kantumruy Pro",system-ui,sans-serif;font-stretch:112%;font-weight:800;font-size:24px;color:var(--gt);display:block;line-height:1}
-.flow b{display:block;margin-top:6px}
-.flow span{display:block;font-size:13px;color:var(--mute);margin-top:4px}
 @media(max-width:1000px){.flow{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:560px){.flow{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
@@ -283,7 +278,6 @@ html[lang=km] .chip{line-height:1.7}
 
 /* Chat between Grab and the organizer */
 .chat{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
-.chat h4{margin:0 0 10px}
 .msgs{display:flex;flex-direction:column;gap:8px;max-height:320px;overflow:auto;margin-bottom:10px}
 .bub{max-width:80%;align-self:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:12px 12px 12px 4px;padding:8px 12px}
 .bub.me{align-self:flex-end;background:var(--gsoft);border-color:#BFE7D0;border-radius:12px 12px 4px 12px}

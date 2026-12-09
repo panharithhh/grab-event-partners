@@ -85,18 +85,7 @@ window.EP_KM = {
   "rival ride app sponsor": "មានកម្មវិធីជិះគូប្រជែងឧបត្ថម្ភ",
   "too few people": "មនុស្សតិចពេក",
 
-  "Send your event": "ផ្ញើព្រឹត្តិការណ៍របស់អ្នក",
-  "One short form. Add ticket data if you have it.": "ទម្រង់ខ្លីមួយ។ បន្ថែមទិន្នន័យសំបុត្រ ប្រសិនបើអ្នកមាន។",
   "Instant check": "ពិនិត្យភ្លាមៗ",
-  "Notice, area, rival sponsors and crowd size are checked at once.": "រយៈពេលផ្ញើមុន តំបន់ អ្នកឧបត្ថម្ភគូប្រជែង និងចំនួនមនុស្ស ត្រូវបានពិនិត្យភ្លាមៗ។",
-  "Your level": "កម្រិតរបស់អ្នក",
-  "A strong fit goes to Grab review. Others get the free kit and can buy vouchers.": "ព្រឹត្តិការណ៍ដែលសមស្របខ្លាំង នឹងទៅដល់ការពិនិត្យរបស់ Grab។ ព្រឹត្តិការណ៍ផ្សេងទៀតទទួលបានកញ្ចប់ឥតគិតថ្លៃ ហើយអាចទិញប័ណ្ណជិះបាន។",
-  "Grab decides": "Grab សម្រេចចិត្ត",
-  "Grab reviews every week and may ask for more details.": "Grab ពិនិត្យរៀងរាល់សប្តាហ៍ ហើយអាចស្នើសុំព័ត៌មានបន្ថែម។",
-  "Share your QR": "ចែករំលែក QR របស់អ្នក",
-  "Put it on tickets, posts and signs so guests ride with the discount.": "ដាក់វាលើសំបុត្រ ការបង្ហោះ និងផ្លាកសញ្ញា ដើម្បីឱ្យភ្ញៀវជិះដោយបញ្ចុះតម្លៃ។",
-  "See results": "មើលលទ្ធផល",
-  "After the event, see rides and new Grab users.": "ក្រោយព្រឹត្តិការណ៍ មើលចំនួនការជិះ និងអ្នកប្រើ Grab ថ្មី។",
   "Needs a decision": "ត្រូវសម្រេចចិត្ត",
   "All requests": "សំណើទាំងអស់",
   "Organizers": "អ្នករៀបចំ",
@@ -214,7 +203,6 @@ window.EP_KM = {
   "Grab checks your details at your first review.": "Grab នឹងពិនិត្យព័ត៌មានរបស់អ្នក នៅពេលពិនិត្យលើកដំបូង។",
   "New request": "សំណើថ្មី",
   "Edit profile": "កែប្រវត្តិរូប",
-  "How it works": "របៀបដំណើរការ",
   "Your requests": "សំណើរបស់អ្នក",
   "Refresh": "ផ្ទុកឡើងវិញ",
   "No upcoming requests yet. <a href=\"#new\">Send your first event</a>.": "មិនទាន់មានសំណើនៅឡើយទេ។ <a href=\"#new\">ផ្ញើព្រឹត្តិការណ៍ដំបូងរបស់អ្នក</a>។",
@@ -404,7 +392,6 @@ window.EP_KM = {
   "Loading the app.": "កំពុងផ្ទុកកម្មវិធី។",
   "Messages": "សារ",
   "You": "អ្នក",
-  "Messages with Grab": "សារជាមួយ Grab",
   "No messages yet.": "មិនទាន់មានសារនៅឡើយទេ។",
   "Write a message": "សរសេរសារ",
   "Send": "ផ្ញើ",
@@ -429,7 +416,10 @@ window.EP_KM = {
   "Waiting for the organizer": "កំពុងរង់ចាំអ្នករៀបចំ",
   "Proof": "ភស្តុតាង",
   "Notes": "កំណត់ចំណាំ",
-  "Message from Grab": "សារពី Grab"
+  "Message from Grab": "សារពី Grab",
+  "Message Grab": "ផ្ញើសារទៅ Grab",
+  "Chat opens when Grab approves a request.": "ការជជែកបើកនៅពេល Grab អនុម័តសំណើ។",
+  "No past events yet.": "មិនទាន់មានព្រឹត្តិការណ៍កន្លងមកនៅឡើយទេ។",
 };
 
 /* Day and month names for dates, Sunday first and January first. */
