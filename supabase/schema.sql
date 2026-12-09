@@ -286,6 +286,20 @@ create policy "messages send" on public.messages for insert to authenticated wit
 -- Live updates for the chat.
 alter publication supabase_realtime add table public.messages;
 
+-- Why Grab staff approved or declined a request. Staff only: organizers never see it.
+create table if not exists public.decisions (
+  request_id uuid primary key references public.requests(id) on delete cascade,
+  action text not null check (action in ('approve', 'decline')),
+  reason text not null check (char_length(btrim(reason)) between 3 and 500),
+  decided_by uuid not null default auth.uid() references auth.users(id),
+  decided_at timestamptz not null default now()
+);
+alter table public.decisions enable row level security;
+revoke all on public.decisions from anon;
+create policy "decisions staff read" on public.decisions for select to authenticated using (public.is_staff());
+create policy "decisions staff write" on public.decisions for insert to authenticated with check (public.is_staff() and decided_by = auth.uid());
+create policy "decisions staff change" on public.decisions for update to authenticated using (public.is_staff()) with check (public.is_staff() and decided_by = auth.uid());
+
 -- To make an existing account Grab staff (run as admin in the SQL editor):
 --   insert into public.staff (user_id, display_name)
 --   select id, 'Grab partnerships reviewer' from auth.users where email = 'someone@example.com';

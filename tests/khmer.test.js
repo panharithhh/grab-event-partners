@@ -12,7 +12,7 @@ let fails = 0;
 const check = (name, ok, extra) => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra !== undefined ? '  -> ' + extra : '')); if (!ok) fails++; };
 
 function seed() {
-  const db = { users: [], staff: [], organizers: [], requests: [], messages: [], rules: [{ id: 1, weights: [30,25,20,25], review_line: 60, budget: 2000, keep_pct: 50, take_pct: 15, rides_per_rider: 2, max_off: 1.5, min_people: 500, min_weeks: 4, updated_at: now }] };
+  const db = { users: [], staff: [], organizers: [], requests: [], messages: [], decisions: [], rules: [{ id: 1, weights: [30,25,20,25], review_line: 60, budget: 2000, keep_pct: 50, take_pct: 15, rides_per_rider: 2, max_off: 1.5, min_people: 500, min_weeks: 4, updated_at: now }] };
   const add = (email, org, verified) => { const id = crypto.randomUUID(); db.users.push({ id, email, password: 'EventDemo-7419' }); if (org) db.organizers.push({ id, email, org_name: org, contact_name: 'Contact ' + org, phone: '012 555 100', telegram: '@demo', verified, created_at: now }); return id; };
   const staffId = add('reviewer@example.com'); db.staff.push({ user_id: staffId, display_name: 'Grab partnerships reviewer' });
   const ids = {
@@ -48,17 +48,20 @@ function makeFake(db) {
   let session = null; const listeners = [];
   const uid = () => session && session.user.id;
   const isStaff = () => db.staff.some(s => s.user_id === uid());
-  const visible = t => t === 'messages' ? (isStaff() ? db.messages : db.messages.filter(m => db.requests.some(r => r.id === m.request_id && r.organizer_id === uid()))) : t === 'rules' ? db.rules : t === 'staff' ? db.staff.filter(r => r.user_id === uid()) : t === 'organizers' ? (isStaff() ? db.organizers : db.organizers.filter(r => r.id === uid())) : (isStaff() ? db.requests : db.requests.filter(r => r.organizer_id === uid()));
+  const visible = t => t === 'decisions' ? (isStaff() ? db.decisions : []) : t === 'messages' ? (isStaff() ? db.messages : db.messages.filter(m => db.requests.some(r => r.id === m.request_id && r.organizer_id === uid()))) : t === 'rules' ? db.rules : t === 'staff' ? db.staff.filter(r => r.user_id === uid()) : t === 'organizers' ? (isStaff() ? db.organizers : db.organizers.filter(r => r.id === uid())) : (isStaff() ? db.requests : db.requests.filter(r => r.organizer_id === uid()));
   class B {
     constructor(t) { this.t = t; this.op = 'select'; this.f = []; this.ord = null; this.mode = null; }
     select() { return this; } eq(c, v) { this.f.push([c, v]); return this; } order(c, o) { this.ord = [c, o && o.ascending === false ? -1 : 1]; return this; }
     single() { this.mode = 'single'; return this; } maybeSingle() { this.mode = 'maybe'; return this; }
-    update(p) { this.op = 'update'; this.p = p; return this; } insert(p) { this.op = 'insert'; this.p = p; return this; } delete() { this.op = 'delete'; return this; }
+    update(p) { this.op = 'update'; this.p = p; return this; } insert(p) { this.op = 'insert'; this.p = p; return this; } upsert(p) { this.op = 'upsert'; this.p = p; return this; } delete() { this.op = 'delete'; return this; }
     then(res, rej) { try { res(this.exec()); } catch (e) { rej(e); } }
     exec() {
       if (!uid()) return { data: null, error: { message: 'permission denied' } };
       let rows = visible(this.t).filter(r => this.f.every(([c, v]) => String(r[c]) === String(v)));
-      if (this.op === 'insert') {
+      if (this.op === 'upsert' && this.t === 'decisions') {
+        db.decisions = db.decisions.filter(x => x.request_id !== this.p.request_id);
+        const dd = Object.assign({ decided_at: new Date().toISOString() }, this.p); db.decisions.push(dd); rows = [dd];
+      } else if (this.op === 'insert') {
         if (this.t !== 'requests' || isStaff() === undefined) return { data: null, error: { message: 'not allowed' } };
         const id = crypto.randomUUID();
         const row = Object.assign({ id, created_at: new Date().toISOString(), status: 'submitted', decision_note: '', organizer_id: uid(), approved_amount: null, result_rides: null, result_new_users: null, result_spent: null, ask_pickup: false }, this.p);
@@ -227,6 +230,7 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   await clickLang(w, 'en'); await clickLang(w, 'km');
   check('switching keeps a typed staff note', d.querySelector('.qact').elements.note.value === 'Please check the parking map.');
   const qf = d.querySelector('.qact'); qf.elements.note.value = '';
+  qf.elements.reason.value = 'ចំណតងាយស្រួល ភ្ញៀវមិនត្រូវការជិះ។';
   submit(w, qf, qf.querySelector('button[value=decline]')); await sleep(120);
   check('Khmer: decline dialog', w.__dlg && w.__dlg.t === KM['Decline this request?'] && w.__dlg.ok === KM['Decline'], JSON.stringify(w.__dlg));
   check('Khmer: decline toast', txt(d, '#toast') === KM['Declined. The organizer keeps the free kit.'], txt(d, '#toast'));

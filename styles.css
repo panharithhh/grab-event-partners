@@ -331,3 +331,5 @@ html[lang=km] .chip{line-height:1.7}
 .bars4 .br{grid-template-columns:11em minmax(0,1fr) auto;font-size:14px}
 .qcard .more h4{margin:14px 0 4px}
 .kv th .meta{display:block;font-weight:400}
+.why{display:block;margin-top:4px}
+.more .bars4{margin-top:12px}

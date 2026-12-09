@@ -48,7 +48,7 @@
   }
   const sb = window.supabase.createClient(cfg.url, cfg.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
   const RIDE = new URLSearchParams(location.search).get('ride');
-  const S = { user: null, staff: null, me: null, role: null, rules: null, reqs: [], orgs: [], msgs: [], chan: null, open: new Set(), loadedAt: 0, ready: false, loading: '', err: null };
+  const S = { user: null, staff: null, me: null, role: null, rules: null, reqs: [], orgs: [], msgs: [], dec: [], chan: null, open: new Set(), loadedAt: 0, ready: false, loading: '', err: null };
 
   /* ---------- helpers ---------- */
   const $ = (s, el = document) => el.querySelector(s);
@@ -218,6 +218,8 @@
   }
   // The four scored questions as bars: what the ranking is based on, for a first look.
   const barsHtml = c => { const wt = wsum(); return '<div class="bars4">' + QS.map((x, i) => { const m = num(S.rules.weights[i]) / wt * 100; return '<div class="br"><span>' + T(x[0]) + '</span><span class="mt8"><span style="width:' + (m ? c.p[i] / m * 100 : 0) + '%"></span></span><span class="v">' + T('{a} of {b}', { a: Math.round(c.p[i]), b: Math.round(m) }) + '</span></div>'; }).join('') + '</div>'; };
+  // Why staff approved or declined a request (staff only).
+  const reasonOf = id => { const d = S.dec.find(x => x.request_id === id); return d ? d.reason : ''; };
   // This organizer's earlier requests that Grab approved, newest first.
   const pastWork = r => S.reqs.filter(x => x.organizer_id === r.organizer_id && x.id !== r.id && x.status === 'approved').sort((a, b) => String(b.event_date).localeCompare(String(a.event_date)));
   /* ---------- chat between Grab and the organizer, like Telegram: chat list on the left, open chat on the right ---------- */
@@ -333,7 +335,11 @@
     S.reqs = reqs || [];
     // Chat messages. If they fail to load, the rest of the app still works.
     try { S.msgs = (await q(sb.from('messages').select('*').order('created_at', { ascending: true }))) || []; } catch (e) { S.msgs = []; }
-    if (S.role === 'staff') S.orgs = await q(sb.from('organizers').select('*').order('org_name'));
+    if (S.role === 'staff') {
+      S.orgs = await q(sb.from('organizers').select('*').order('org_name'));
+      // Why staff approved or declined. Staff only. The app still works if this fails to load.
+      try { S.dec = (await q(sb.from('decisions').select('*'))) || []; } catch (e) { S.dec = []; }
+    }
     if (S.role === 'organizer') S.me = await q(sb.from('organizers').select('*').eq('id', S.user.id).single());
     S.loadedAt = Date.now();
   }
@@ -774,17 +780,17 @@
       r.notes ? [T('Notes'), esc(r.notes)] : null,
       [T('Contact'), [org.contact_name, org.phone || T('no phone'), org.telegram || T('no Telegram'), org.email].filter(Boolean).map(esc).join(', ')]
     ]);
-    const past = prev.length ? '<h4>' + T('Past work with Grab') + '</h4>' + kvHtml(prev.map(p => [esc(p.name) + '<span class="meta"> ' + esc(fdate(p.event_date)) + '</span>', T('Approved, {m}', { m: money(p.approved_amount) }) + (p.result_rides != null ? '. ' + T('{r} rides, {u} new Grab users', { r: fmt(p.result_rides), u: fmt(p.result_new_users) }) : '')])) : '';
+    const past = prev.length ? '<h4>' + T('Past work with Grab') + '</h4>' + kvHtml(prev.map(p => [esc(p.name) + '<span class="meta"> ' + esc(fdate(p.event_date)) + '</span>', T('Approved, {m}', { m: money(p.approved_amount) }) + (p.result_rides != null ? '. ' + T('{r} rides, {u} new Grab users', { r: fmt(p.result_rides), u: fmt(p.result_new_users) }) : '') + (reasonOf(p.id) ? '<span class="meta why">' + T('Why: {w}', { w: esc(reasonOf(p.id)) }) + '</span>' : '')])) : '';
     return `<article class="card qcard">
   <div class="qscore"><b class="num">${c.score}</b><span>${T('score')}</span></div>
   <div class="qbody">
     <h3>${esc(r.name)}</h3>
     ${kvHtml(top)}
-    ${barsHtml(c)}
-    <details class="more"><summary>${T('More details')}</summary>${kvHtml(more)}${past}<h4>${T('Checks')}</h4><ul class="checks">${c.checks.map(k => '<li class="' + (k[1] ? 'ok' : 'no') + '"><b>' + (k[1] ? T('Pass') : T('Fail')) + '</b> ' + T('{a}. {b}', { a: esc(k[0]), b: esc(k[2]) }) + '</li>').join('')}</ul></details>
+    <details class="more"><summary>${T('More details')}</summary>${barsHtml(c)}${kvHtml(more)}${past}<h4>${T('Checks')}</h4><ul class="checks">${c.checks.map(k => '<li class="' + (k[1] ? 'ok' : 'no') + '"><b>' + (k[1] ? T('Pass') : T('Fail')) + '</b> ' + T('{a}. {b}', { a: esc(k[0]), b: esc(k[2]) }) + '</li>').join('')}</ul></details>
   </div>
   <form class="qact" data-id="${esc(r.id)}" data-org="${esc(r.organizer_id)}" data-verified="${org.verified ? 1 : 0}" novalidate>
     <label>${T('Amount to approve ($)')}<input type="number" min="0" step="10" name="amount" value="${Math.round(x.sugg || 0)}"></label>
+    <label>${T('Why this decision? Only Grab sees this.')}<textarea name="reason" maxlength="500" placeholder="${esc(T('For example, strong student crowd and late finish, so many rides.'))}"></textarea></label>
     <label>${T('Message to the organizer')}<textarea name="note" maxlength="1000" placeholder="${esc(T('Optional when you approve or decline. Needed when you ask for details.'))}"></textarea></label>
     <div class="btns">
       <button class="btn main" type="submit" value="approve">${org.verified ? T('Approve') : T('Verify and approve')}</button>
@@ -815,6 +821,8 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll" s
       const row = S.reqs.find(r => r.id === id);
       if (act === 'info' && !note) { err.textContent = T('Write which details you need.'); f.elements.note.focus(); return; }
       if (act === 'approve' && !(amount > 0)) { err.textContent = T('Enter the amount to approve.'); f.elements.amount.focus(); return; }
+      const reason = f.elements.reason.value.trim();
+      if (act !== 'info' && reason.length < 3) { err.textContent = T('Write a short reason for this decision.'); f.elements.reason.focus(); return; }
       if (act === 'decline' && !(await ask(T('Decline this request?'), T('The organizer keeps the free kit and sees your message.'), T('Decline')))) return;
       const btns = $$('button', f);
       btns.forEach(b => { b.disabled = true; });
@@ -824,6 +832,7 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll" s
           : act === 'decline' ? { status: 'declined', approved_amount: null, decision_note: note || defaultNote('decline') }
           : { status: 'info', decision_note: note };
         await q(sb.from('requests').update(patch).eq('id', id).select().single());
+        if (act !== 'info') await q(sb.from('decisions').upsert({ request_id: id, action: act, reason: reason.slice(0, 500), decided_by: S.user.id }).select().single());
         await loadAll();
         toast(act === 'approve' ? T('Approved. The organizer can see it now.') : act === 'decline' ? T('Declined. The organizer keeps the free kit.') : T('Your question was sent to the organizer.'));
         renderStaff('queue');
@@ -842,7 +851,7 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll" s
       '<span class="chip ' + pill[0] + '">' + esc(pill[1]) + '</span>' +
       (f ? '' : '<span class="track" aria-hidden="true"><span class="fill' + (c.score < line ? ' low' : '') + '" style="width:' + c.score + '%"></span><span class="thr" style="left:' + line + '%"></span></span>') +
       '</span><span class="sc">' + (f ? '<span class="small">' + T('No score') + '</span>' : c.score) + '</span></button>' +
-      '<div class="det" id="d-' + id + '"' + (o ? '' : ' hidden') + '>' + scoreHtml(c) + kvHtml([[T('Asks for'), esc(asks(r))], [T('Cost estimate'), money(c.cost)]].concat(noteRows(r), [r.decision_note ? [T('Message from Grab'), esc(r.decision_note)] : null])) + '</div></li>';
+      '<div class="det" id="d-' + id + '"' + (o ? '' : ' hidden') + '>' + scoreHtml(c) + kvHtml([[T('Asks for'), esc(asks(r))], [T('Cost estimate'), money(c.cost)]].concat(noteRows(r), [reasonOf(r.id) ? [T('Why this decision'), esc(reasonOf(r.id))] : null, r.decision_note ? [T('Message from Grab'), esc(r.decision_note)] : null])) + '</div></li>';
   }
   function tabAll(el, rk) {
     const line = num(S.rules.review_line), mark = '<li class="div" aria-hidden="true">' + T('Review line: score {l}', { l: line }) + '</li>';

@@ -13,7 +13,7 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS ' : 'FAIL ') + name
 
 function seed() {
   // Review line 60 keeps two requests in the queue, so the tests can use every review button.
-  const db = { users: [], staff: [], organizers: [], requests: [], messages: [], rules: [{ id: 1, weights: [30,25,20,25], review_line: 60, budget: 2000, keep_pct: 50, take_pct: 15, rides_per_rider: 2, max_off: 1.5, min_people: 500, min_weeks: 4, updated_at: now }] };
+  const db = { users: [], staff: [], organizers: [], requests: [], messages: [], decisions: [], rules: [{ id: 1, weights: [30,25,20,25], review_line: 60, budget: 2000, keep_pct: 50, take_pct: 15, rides_per_rider: 2, max_off: 1.5, min_people: 500, min_weeks: 4, updated_at: now }] };
   const add = (email, org, verified) => { const id = crypto.randomUUID(); db.users.push({ id, email, password: 'EventDemo-7419' }); if (org) db.organizers.push({ id, email, org_name: org, contact_name: 'Contact ' + org, phone: '012 555 100', telegram: '@demo', verified, created_at: now }); return id; };
   const staffId = add('reviewer@example.com'); db.staff.push({ user_id: staffId, display_name: 'Grab partnerships reviewer' });
   const ids = {
@@ -47,17 +47,21 @@ function makeFake(db) {
   const uid = () => session && session.user.id;
   const isStaff = () => db.staff.some(s => s.user_id === uid());
   const ownReq = id => db.requests.some(r => r.id === id && r.organizer_id === uid());
-  const visible = t => t === 'messages' ? (isStaff() ? db.messages : db.messages.filter(m => ownReq(m.request_id))) : t === 'rules' ? db.rules : t === 'staff' ? db.staff.filter(r => r.user_id === uid()) : t === 'organizers' ? (isStaff() ? db.organizers : db.organizers.filter(r => r.id === uid())) : (isStaff() ? db.requests : db.requests.filter(r => r.organizer_id === uid()));
+  const visible = t => t === 'decisions' ? (isStaff() ? db.decisions : []) : t === 'messages' ? (isStaff() ? db.messages : db.messages.filter(m => ownReq(m.request_id))) : t === 'rules' ? db.rules : t === 'staff' ? db.staff.filter(r => r.user_id === uid()) : t === 'organizers' ? (isStaff() ? db.organizers : db.organizers.filter(r => r.id === uid())) : (isStaff() ? db.requests : db.requests.filter(r => r.organizer_id === uid()));
   class B {
     constructor(t) { this.t = t; this.op = 'select'; this.f = []; this.ord = null; this.mode = null; }
     select() { return this; } eq(c, v) { this.f.push([c, v]); return this; } order(c, o) { this.ord = [c, o && o.ascending === false ? -1 : 1]; return this; }
     single() { this.mode = 'single'; return this; } maybeSingle() { this.mode = 'maybe'; return this; }
-    update(p) { this.op = 'update'; this.p = p; return this; } insert(p) { this.op = 'insert'; this.p = p; return this; } delete() { this.op = 'delete'; return this; }
+    update(p) { this.op = 'update'; this.p = p; return this; } insert(p) { this.op = 'insert'; this.p = p; return this; } upsert(p) { this.op = 'upsert'; this.p = p; return this; } delete() { this.op = 'delete'; return this; }
     then(res, rej) { try { res(this.exec()); } catch (e) { rej(e); } }
     exec() {
       if (!uid()) return { data: null, error: { message: 'permission denied' } };
       let rows = visible(this.t).filter(r => this.f.every(([c, v]) => String(r[c]) === String(v)));
-      if (this.op === 'insert' && this.t === 'messages') {
+      if (this.op === 'upsert' && this.t === 'decisions') {
+        if (!isStaff()) return { data: null, error: { message: 'new row violates row-level security policy for table "decisions"' } };
+        db.decisions = db.decisions.filter(x => x.request_id !== this.p.request_id);
+        const dd = Object.assign({ decided_at: new Date().toISOString() }, this.p); db.decisions.push(dd); rows = [dd];
+      } else if (this.op === 'insert' && this.t === 'messages') {
         // Same rule as the database: only on an approved request, by its organizer or by staff.
         const r = db.requests.find(x => x.id === this.p.request_id);
         if (!r || r.status !== 'approved' || !(isStaff() || r.organizer_id === uid()) || !!this.p.from_staff !== isStaff()) return { data: null, error: { message: 'new row violates row-level security policy for table "messages"' } };
@@ -200,8 +204,13 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   check('staff see the organizer note', factRows.includes('Likely mobility demand = The last bus leaves before the show ends.'), factRows.join(' | '));
   check('concert suggestion is the budget left', q1[0].querySelector('[name=amount]').value === '1025', q1[0].querySelector('[name=amount]').value);
   check('speech waits for budget', q1[1].textContent.includes('The budget is used up'));
+  check('score bars sit under More details', !!q1[0].querySelector('.more .bars4') && !q1[0].querySelector('.qbody > .bars4'));
+  submit(w, q1[0].querySelector('.qact'), q1[0].querySelector('button[value=approve]')); await sleep(120);
+  check('approve needs a short reason', txt(q1[0], '.qact .err') === 'Write a short reason for this decision.' && db.requests.find(r => r.name === 'Riverside Concert Night').status === 'submitted', txt(q1[0], '.qact .err'));
+  q1[0].querySelector('[name=reason]').value = 'Big student crowd, late finish, verified partner.';
   submit(w, q1[0].querySelector('.qact'), q1[0].querySelector('button[value=approve]')); await sleep(200);
   const concert = db.requests.find(r => r.name === 'Riverside Concert Night');
+  check('reason is saved for staff only', db.decisions.length === 1 && db.decisions[0].action === 'approve' && db.decisions[0].reason.startsWith('Big student crowd'), JSON.stringify(db.decisions));
   check('approve saves status and amount', concert.status === 'approved' && concert.approved_amount === 1025 && concert.decision_note.startsWith('Approved: up to $1,025'), concert.status + ' ' + concert.approved_amount);
   check('queue now has 1 card', d.querySelectorAll('.qcard').length === 1, d.querySelectorAll('.qcard').length);
   const q2 = d.querySelector('.qcard');

@@ -428,7 +428,12 @@ window.EP_KM = {
   "First request": "សំណើលើកដំបូង",
   "Past work with Grab": "ការងារពីមុនជាមួយ Grab",
   "{r} rides, {u} new Grab users": "ការជិះ {r} អ្នកប្រើ Grab ថ្មី {u}",
-  "More details": "ព័ត៌មានបន្ថែម"
+  "More details": "ព័ត៌មានបន្ថែម",
+  "Why: {w}": "មូលហេតុ៖ {w}",
+  "Why this decision? Only Grab sees this.": "ហេតុអ្វីសម្រេចបែបនេះ? មានតែ Grab ទេដែលឃើញ។",
+  "For example, strong student crowd and late finish, so many rides.": "ឧទាហរណ៍៖ មានសិស្សនិស្សិតច្រើន ហើយបញ្ចប់យឺត ដូច្នេះមានការជិះច្រើន។",
+  "Write a short reason for this decision.": "សរសេរមូលហេតុខ្លីសម្រាប់ការសម្រេចនេះ។",
+  "Why this decision": "មូលហេតុនៃការសម្រេច"
 };
 
 /* Day and month names for dates, Sunday first and January first. */
