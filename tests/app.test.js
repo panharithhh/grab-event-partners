@@ -13,7 +13,7 @@ const check = (name, ok, extra) => { console.log((ok ? 'PASS ' : 'FAIL ') + name
 
 function seed() {
   // Review line 60 keeps two requests in the queue, so the tests can use every review button.
-  const db = { users: [], staff: [], organizers: [], requests: [], rules: [{ id: 1, weights: [30,25,20,25], review_line: 60, budget: 2000, keep_pct: 50, take_pct: 15, rides_per_rider: 2, max_off: 1.5, min_people: 500, min_weeks: 4, updated_at: now }] };
+  const db = { users: [], staff: [], organizers: [], requests: [], messages: [], rules: [{ id: 1, weights: [30,25,20,25], review_line: 60, budget: 2000, keep_pct: 50, take_pct: 15, rides_per_rider: 2, max_off: 1.5, min_people: 500, min_weeks: 4, updated_at: now }] };
   const add = (email, org, verified) => { const id = crypto.randomUUID(); db.users.push({ id, email, password: 'EventDemo-7419' }); if (org) db.organizers.push({ id, email, org_name: org, contact_name: 'Contact ' + org, phone: '012 555 100', telegram: '@demo', verified, created_at: now }); return id; };
   const staffId = add('reviewer@example.com'); db.staff.push({ user_id: staffId, display_name: 'Grab partnerships reviewer' });
   const ids = {
@@ -46,7 +46,8 @@ function makeFake(db) {
   let session = null; const listeners = [];
   const uid = () => session && session.user.id;
   const isStaff = () => db.staff.some(s => s.user_id === uid());
-  const visible = t => t === 'rules' ? db.rules : t === 'staff' ? db.staff.filter(r => r.user_id === uid()) : t === 'organizers' ? (isStaff() ? db.organizers : db.organizers.filter(r => r.id === uid())) : (isStaff() ? db.requests : db.requests.filter(r => r.organizer_id === uid()));
+  const ownReq = id => db.requests.some(r => r.id === id && r.organizer_id === uid());
+  const visible = t => t === 'messages' ? (isStaff() ? db.messages : db.messages.filter(m => ownReq(m.request_id))) : t === 'rules' ? db.rules : t === 'staff' ? db.staff.filter(r => r.user_id === uid()) : t === 'organizers' ? (isStaff() ? db.organizers : db.organizers.filter(r => r.id === uid())) : (isStaff() ? db.requests : db.requests.filter(r => r.organizer_id === uid()));
   class B {
     constructor(t) { this.t = t; this.op = 'select'; this.f = []; this.ord = null; this.mode = null; }
     select() { return this; } eq(c, v) { this.f.push([c, v]); return this; } order(c, o) { this.ord = [c, o && o.ascending === false ? -1 : 1]; return this; }
@@ -56,7 +57,13 @@ function makeFake(db) {
     exec() {
       if (!uid()) return { data: null, error: { message: 'permission denied' } };
       let rows = visible(this.t).filter(r => this.f.every(([c, v]) => String(r[c]) === String(v)));
-      if (this.op === 'insert') {
+      if (this.op === 'insert' && this.t === 'messages') {
+        // Same rule as the database: only on an approved request, by its organizer or by staff.
+        const r = db.requests.find(x => x.id === this.p.request_id);
+        if (!r || r.status !== 'approved' || !(isStaff() || r.organizer_id === uid()) || !!this.p.from_staff !== isStaff()) return { data: null, error: { message: 'new row violates row-level security policy for table "messages"' } };
+        const m = Object.assign({ id: crypto.randomUUID(), created_at: new Date().toISOString(), sender_id: uid() }, this.p);
+        db.messages.push(m); rows = [m];
+      } else if (this.op === 'insert') {
         if (this.t !== 'requests' || isStaff() === undefined) return { data: null, error: { message: 'not allowed' } };
         const id = crypto.randomUUID();
         const row = Object.assign({ id, created_at: new Date().toISOString(), status: 'submitted', decision_note: '', organizer_id: uid(), approved_amount: null, result_rides: null, result_new_users: null, result_spent: null, ask_pickup: false }, this.p);
@@ -85,6 +92,8 @@ function makeFake(db) {
   }
   return {
     from: t => new B(t),
+    channel: () => ({ on() { return this; }, subscribe() { return this; } }),
+    removeChannel: () => {},
     rpc: async (name, args) => { const r = db.requests.find(x => x.code === String(args.p_code).toUpperCase() && x.status !== 'declined'); if (!r) return { data: null, error: null }; const o = db.organizers.find(x => x.id === r.organizer_id), R = db.rules[0]; return { data: { name: r.name, event_date: r.event_date, venue: r.venue, org_name: o.org_name, approved: r.status === 'approved', ask_rides: r.ask_rides, max_off: R.max_off, rides: R.rides_per_rider }, error: null }; },
     functions: { invoke: async (name, { body }) => {
       if (db.users.some(u => u.email === body.email)) return { data: null, error: { message: 'non-2xx', context: { json: async () => ({ error: 'An account with this email already exists. Sign in instead.' }) } } };
@@ -140,12 +149,15 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   check('concert is in Grab review', cards[0].querySelector('.chip').textContent === 'In Grab review', cards[0].querySelector('.chip').textContent);
   check('kit QR code is drawn', !!cards[0].querySelector('.kit .qr svg'));
   check('past event shows results', txt(d, '.res') !== null && txt(d, '.res').includes('62'), txt(d, '.res'));
+  check('organizer sees no score or points', !/score|points/i.test(cards.map(c => c.textContent).join(' ')), cards.map(c => txt(c, '.level')).join(' / '));
+  check('no chat on a request Grab has not approved', !cards[0].querySelector('.chat'));
   await go(w, '#new');
-  check('new request form opens', !!d.getElementById('fReq') && txt(d, '#live .lvl') !== null, txt(d, '#live .lvl'));
+  check('new request form opens', !!d.getElementById('fReq') && txt(d, '#live h2') === 'Instant check', txt(d, '#live h2'));
   setv(d, 'r-name', 'Test Film Night'); setv(d, 'r-venue', 'Cinema hall, Phnom Penh'); setv(d, 'r-people', '2000'); setv(d, 'r-booth', '200');
-  check('form has one section per question with its points', [...d.querySelectorAll('#fReq .sechead')].map(x => x.textContent).join(' | ') === 'Audience fitUp to 30 points | Likely mobility demandUp to 25 points | Measurable valueUp to 20 points | Brand visibilityUp to 25 points', [...d.querySelectorAll('#fReq .sechead')].map(x => x.textContent).join(' | '));
+  const heads = [...d.querySelectorAll('#fReq .formsec h2')].map(x => x.textContent);
+  check('form has the 4 questions and no points', heads.slice(1, 5).join(' | ') === 'Audience fit | Likely mobility demand | Measurable value | Brand visibility' && !/points|\+\d/.test(d.getElementById('fReq').textContent), heads.join(' | '));
   setv(d, 'r-n3', 'A Grab photo booth at the entrance.');
-  check('live score updates', txt(d, '#live .num') === '66', txt(d, '#live .num') + ' / ' + txt(d, '#live .lvl') + ' / ' + txt(d, '#live .cost'));
+  check('instant check shows the 4 checks and no score', d.querySelectorAll('#live .checks li').length === 4 && !d.querySelector('#live .num') && !/score|points/i.test(txt(d, '#live')), txt(d, '#live'));
   submit(w, d.getElementById('fReq')); await sleep(150);
   check('new request saved and listed', d.querySelectorAll('.card.req').length === 3 && txt(d, '#toast').startsWith('Sent'), d.querySelectorAll('.card.req').length + ' / ' + txt(d, '#toast'));
   const mine = db.requests.find(r => r.name === 'Test Film Night');
@@ -171,8 +183,9 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   d.getElementById('out').click(); await sleep(150);
   setv(d, 'in-email', 'reviewer@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(150);
   check('staff lands on review', txt(d, 'h1') === 'Partnership review', txt(d, 'h1'));
-  check('staff headline counts', txt(d, '.find') === '2 of 8 upcoming requests need a decision. The rules handled 5, and 1 is already decided.', txt(d, '.find'));
-  check('approved budget shown', txt(d, '.kpi:nth-child(4)').startsWith('$975'), txt(d, '.kpi:nth-child(4)'));
+  const kpis = () => [...d.querySelectorAll('.top .kpi')].map(k => k.textContent.replace(/\s+/g, ' ').trim()).join(' / ');
+  check('staff header shows only the key numbers', kpis() === '2need a decision / $1,025left of the $2,000 budget' && !d.querySelector('.find'), kpis());
+  check('approved budget shown', txt(d, '.top .legend').startsWith('Approved $975'), txt(d, '.top .legend'));
   const q1 = [...d.querySelectorAll('.qcard')];
   check('queue has 2 cards, concert first', q1.length === 2 && q1[0].querySelector('h3').textContent === 'Riverside Concert Night', q1.map(x => x.querySelector('h3').textContent).join(', '));
   check('staff see the organizer note', q1[0].textContent.includes('Likely mobility demand: The last bus leaves before the show ends.'), (q1[0].querySelector('.onote') || {}).textContent);
@@ -188,6 +201,13 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   submit(w, q2.querySelector('.qact'), q2.querySelector('button[value=info]')); await sleep(200);
   const speech = db.requests.find(r => r.name === 'English Speech Final');
   check('ask for details works (needs submitter support)', speech.status === 'info' && speech.decision_note === 'Please confirm the venue capacity.', speech.decision_note);
+  await go(w, '#grab/messages');
+  const thread = d.querySelector('[data-thread="' + concert.id + '"]');
+  check('staff messages tab has a thread for the approved concert', !!thread && txt(d, '#tab h2') === 'Messages', d.querySelectorAll('#tab .chat').length);
+  thread.querySelector('textarea').value = 'Hi, where should our booth go?';
+  submit(w, thread.querySelector('.chatf')); await sleep(150);
+  check('staff message is sent and shown', db.messages.length === 1 && db.messages[0].from_staff === true && thread.querySelector('.bub.me') && thread.querySelector('.bub.me').textContent.includes('booth go?'), db.messages.length);
+  check('message box is cleared after sending', thread.querySelector('textarea').value === '');
   await go(w, '#grab/all');
   const rows = [...d.querySelectorAll('#tab .q > li')].map(li => li.classList.contains('div') ? '---' + li.textContent : (li.querySelector('.rk').textContent + ' ' + li.querySelector('.nm').textContent + ' ' + li.querySelector('.sc').textContent));
   check('ranked list order', rows.join(' | ') === '1 Campus Tech Fair 87 | 2 Riverside Concert Night 80 | 3 English Speech Final 62 | ---Review line: score 60 | 4 City Food and Craft Market 56 | 5 Family Car Show 45 | ---Failed a must-pass check, so the free kit goes out |  Startup Pitch Night No score |  Campus Sports Day No score |  Seaside Music Festival No score', rows.join(' | '));
@@ -212,8 +232,30 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   submit(w, rf); await sleep(200);
   check('rules save', db.rules[0].review_line === 80 && db.rules[0].budget === 15000, db.rules[0].review_line + ' ' + db.rules[0].budget);
   await go(w, '#grab/queue');
-  check('headline after rules change', txt(d, '.find'), txt(d, '.find'));
+  check('header after rules change', kpis().includes('$13,000left of the $15,000 budget'), kpis());
   check('no script errors in app', errors.length === 0, errors.join(' || '));
+  w.close();
+
+  // The organizer reads Grab's message on the approved concert and replies.
+  ({ w, d, errors } = open('https://event-partner.onrender.com/', db));
+  await sleep(80);
+  setv(d, 'in-email', 'riverside@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(150);
+  const oThread = d.querySelector('[data-thread="' + concert.id + '"]');
+  check('organizer sees the chat on the approved request', !!oThread && oThread.textContent.includes('Hi, where should our booth go?') && oThread.textContent.includes('Grab,'), oThread && txt(oThread, '.msgs'));
+  oThread.querySelector('textarea').value = 'Next to the main gate, please.';
+  submit(w, oThread.querySelector('.chatf')); await sleep(150);
+  check('organizer reply is saved as the organizer', db.messages.length === 2 && db.messages[1].from_staff === false && oThread.querySelectorAll('.bub').length === 2, db.messages.map(m => m.from_staff).join(','));
+  check('no script errors in organizer chat', errors.length === 0, errors.join(' || '));
+  w.close();
+
+  // Grab sees that the organizer is waiting for a reply.
+  ({ w, d, errors } = open('https://event-partner.onrender.com/#grab/messages', db));
+  await sleep(80);
+  setv(d, 'in-email', 'reviewer@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(150);
+  await go(w, '#grab/messages');
+  const tabCount = [...d.querySelectorAll('.tabs a')].find(a => a.getAttribute('href') === '#grab/messages');
+  check('messages tab shows 1 thread waiting for Grab', tabCount && txt(tabCount, '.count') === '1', tabCount && tabCount.textContent);
+  check('staff sees the organizer name on the reply', txt(d, '[data-thread="' + concert.id + '"] .msgs').includes('Riverside Live,'), txt(d, '[data-thread="' + concert.id + '"] .msgs'));
   w.close();
 
   const tech = db.requests.find(r => r.name === 'Campus Tech Fair');

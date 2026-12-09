@@ -81,9 +81,6 @@ legend{padding:0;margin-bottom:4px}
 .err{color:var(--red);font-size:14px;min-height:1.3em;margin:4px 0 8px}
 .formsec{border-top:1px solid var(--line);padding-top:18px;margin-top:6px}
 .formsec h2{font-size:18px;margin-bottom:12px}
-.sechead{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;margin-bottom:12px}
-.sechead h2{margin:0}
-.sechead .pts{font-size:14px;font-weight:700;color:var(--gt);white-space:nowrap}
 .formsec fieldset{margin-bottom:14px}
 .f textarea.short{min-height:64px}
 .onote{margin:6px 0}
@@ -278,3 +275,20 @@ html[lang=km] h2{font-size:22px}
 html[lang=km] .btn{white-space:normal;line-height:1.35;text-align:center;padding-block:6px}
 html[lang=km] .small,html[lang=km] .meta,html[lang=km] .hint,html[lang=km] .tl li,html[lang=km] .flow span,html[lang=km] .checks,html[lang=km] .br,html[lang=km] th,html[lang=km] .chip{font-size:14px}
 html[lang=km] .chip{line-height:1.7}
+
+/* Staff header: only the numbers a reviewer needs */
+.top.slim{padding-block:20px}
+.top.slim .kpis{grid-template-columns:max-content max-content minmax(0,1fr);align-items:center;gap:12px 40px}
+.top.slim .meter{grid-column:auto}
+@media(max-width:700px){.top.slim .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.top.slim .meter{grid-column:1/-1}}
+
+/* Chat between Grab and the organizer */
+.chat{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+.chat h4{margin:0 0 10px}
+.msgs{display:flex;flex-direction:column;gap:8px;max-height:320px;overflow:auto;margin-bottom:10px}
+.bub{max-width:80%;align-self:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:12px 12px 12px 4px;padding:8px 12px}
+.bub.me{align-self:flex-end;background:var(--gsoft);border-color:#BFE7D0;border-radius:12px 12px 4px 12px}
+.bub p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.bmeta{display:block;font-size:12px;color:var(--mute);margin-top:4px}
+.chatf{display:flex;gap:8px;align-items:flex-end}
+.chatf textarea{flex:1;min-height:44px;height:44px;resize:vertical;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}

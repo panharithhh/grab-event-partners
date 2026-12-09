@@ -8,12 +8,13 @@ Built for the Grab Cambodia event partnership challenge (Dichi Academy Techprene
 
 ## How it works
 
-1. **The organizer sends one short form**: event, crowd, transport need, proof, what Grab gets, and what they ask for (ride discounts, the booth fee, app promotion; never cash).
+1. **The organizer sends one short form**: the event, one section for each scored question with an optional free-text box, and what they ask for (ride discounts, the booth fee, app promotion; never cash). Organizers never see the score or the points.
 2. **Instant check.** Four must-pass rules: at least 4 weeks' notice, inside Grab's area, no rival ride app sponsor, enough people after Grab plans for half the promised crowd.
-3. **Score out of 100** from six weighted questions (who attends 30, transport need 20, proof 15, new users 15, visibility 10, promotion 10).
-4. **Level.** A score at or above the review line (70) goes to Grab's weekly review. Below it, the organizer gets the free kit (ride link, QR code, poster) and can buy vouchers. A failed check gets the free kit automatically.
+3. **Score out of 100** from four weighted questions: audience fit 30, likely mobility demand 25, measurable value 20, brand visibility 25. Only Grab staff see it.
+4. **Level.** A score at or above the review line (60) goes to Grab's weekly review. Below it, the organizer gets the free kit (ride link, QR code, poster) and can buy vouchers. A failed check gets the free kit automatically.
 5. **Grab decides.** Staff see a ranked queue with a suggested amount that follows the monthly budget. They approve, ask for details, or decline, and verify new organizers.
-6. **Share and measure.** Each request has a public ride link and QR code. After the event, staff enter rides, new users and spend, and the Results tab shows cost per new user above and below the review line.
+6. **Chat.** After Grab approves a request, Grab and the organizer can message each other on that request. New messages appear live.
+7. **Share and measure.** Each request has a public ride link and QR code. After the event, staff enter rides, new users and spend, and the Results tab shows cost per new user above and below the review line.
 
 ## Accounts
 

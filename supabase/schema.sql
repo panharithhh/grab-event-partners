@@ -254,6 +254,37 @@ create policy "Organizers withdraw open requests, staff delete" on public.reques
 
 revoke all on public.organizers, public.staff, public.rules, public.requests from anon;
 
+-- Chat between Grab staff and the organizer of an approved request.
+create table if not exists public.messages (
+  id uuid primary key default gen_random_uuid(),
+  request_id uuid not null references public.requests(id) on delete cascade,
+  sender_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  from_staff boolean not null default false,
+  body text not null check (char_length(btrim(body)) between 1 and 1000),
+  created_at timestamptz not null default now()
+);
+create index if not exists messages_request_time on public.messages (request_id, created_at);
+alter table public.messages enable row level security;
+revoke all on public.messages from anon;
+revoke update, delete, truncate on public.messages from authenticated;
+-- Staff read every thread. An organizer reads the threads of their own requests.
+create policy "messages read" on public.messages for select to authenticated using (
+  public.is_staff()
+  or exists (select 1 from public.requests r where r.id = request_id and r.organizer_id = auth.uid())
+);
+-- Only on an approved request. The sender is the signed-in user, and from_staff must match their role.
+create policy "messages send" on public.messages for insert to authenticated with check (
+  sender_id = auth.uid()
+  and from_staff = public.is_staff()
+  and exists (
+    select 1 from public.requests r
+    where r.id = request_id and r.status = 'approved'
+      and (public.is_staff() or r.organizer_id = auth.uid())
+  )
+);
+-- Live updates for the chat.
+alter publication supabase_realtime add table public.messages;
+
 -- To make an existing account Grab staff (run as admin in the SQL editor):
 --   insert into public.staff (user_id, display_name)
 --   select id, 'Grab partnerships reviewer' from auth.users where email = 'someone@example.com';

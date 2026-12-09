@@ -48,7 +48,7 @@
   }
   const sb = window.supabase.createClient(cfg.url, cfg.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
   const RIDE = new URLSearchParams(location.search).get('ride');
-  const S = { user: null, staff: null, me: null, role: null, rules: null, reqs: [], orgs: [], open: new Set(), loadedAt: 0, ready: false, loading: '', err: null };
+  const S = { user: null, staff: null, me: null, role: null, rules: null, reqs: [], orgs: [], msgs: [], chan: null, open: new Set(), loadedAt: 0, ready: false, loading: '', err: null };
 
   /* ---------- helpers ---------- */
   const $ = (s, el = document) => el.querySelector(s);
@@ -115,8 +115,8 @@
     [N('Share your QR'), N('Put it on tickets, posts and signs so guests ride with the discount.')],
     [N('See results'), N('After the event, see rides and new Grab users.')]
   ];
-  const TABS = ['queue', 'all', 'organizers', 'results', 'rules'];
-  const TAB_LABEL = { queue: N('Needs a decision'), all: N('All requests'), organizers: N('Organizers'), results: N('Results'), rules: N('Scoring rules') };
+  const TABS = ['queue', 'messages', 'all', 'organizers', 'results', 'rules'];
+  const TAB_LABEL = { queue: N('Needs a decision'), messages: N('Messages'), all: N('All requests'), organizers: N('Organizers'), results: N('Results'), rules: N('Scoring rules') };
   // The CSV export stays in English, so that sheets and other tools can read it the same way.
   const ST_WORD = { fund: 'Needs a decision', part: 'Needs a decision, part budget', wait: 'Needs a decision, no budget left', kit: 'Free kit and vouchers', fail: 'Free kit, failed a check', approved: 'Approved', declined: 'Declined' };
   const FIELD = {
@@ -206,7 +206,7 @@
     catch (e) { window.prompt(T('Copy this:'), t); }
   }
   const opt = (v, label, cur) => '<option value="' + esc(v) + '"' + (String(v) === String(cur) ? ' selected' : '') + '>' + esc(label) + '</option>';
-  const box = (name, i, o, list) => '<label class="ck"><input type="checkbox" name="' + name + '" value="' + i + '"' + ((list || []).map(Number).includes(i) ? ' checked' : '') + '> ' + esc(T(o[0])) + ' <em>+' + o[1] + '</em></label>';
+  const box = (name, i, o, list) => '<label class="ck"><input type="checkbox" name="' + name + '" value="' + i + '"' + ((list || []).map(Number).includes(i) ? ' checked' : '') + '> ' + esc(T(o[0])) + '</label>';
   const rideUrl = code => location.origin + location.pathname + '?ride=' + encodeURIComponent(code);
   function qrSvg(text) {
     if (typeof window.qrcode !== 'function') return '';
@@ -221,6 +221,38 @@
     }).join('');
     const ch = c.checks.map(k => '<li class="' + (k[1] ? 'ok' : 'no') + '"><b>' + (k[1] ? T('Pass') : T('Fail')) + '</b> ' + T('{a}. {b}', { a: esc(k[0]), b: esc(k[2]) }) + '</li>').join('');
     return '<div class="dgrid"><div><h4>' + T('Score: {n} of 100', { n: c.score }) + '</h4>' + bars + '</div><div><h4>' + T('Checks') + '</h4><ul class="checks">' + ch + '</ul></div></div>';
+  }
+  /* ---------- chat between Grab and the organizer, open after Grab approves ---------- */
+  const threadOf = id => S.msgs.filter(m => m.request_id === id);
+  function bubble(m) {
+    const mine = S.user && m.sender_id === S.user.id;
+    const r = S.reqs.find(x => x.id === m.request_id) || {};
+    const who = mine ? T('You') : m.from_staff ? 'Grab' : esc((S.role === 'staff' && orgOf(r.organizer_id).org_name) || T('Organizer'));
+    return '<div class="bub' + (mine ? ' me' : '') + '"><p>' + esc(m.body) + '</p><span class="bmeta">' + who + ', ' + esc(fstamp(m.created_at)) + '</span></div>';
+  }
+  function threadHtml(r) {
+    const ms = threadOf(r.id);
+    return '<section class="chat" data-thread="' + esc(r.id) + '"><h4>' + (S.role === 'staff' ? T('Messages') : T('Messages with Grab')) + '</h4>' +
+      '<div class="msgs">' + (ms.length ? ms.map(bubble).join('') : '<p class="none meta">' + T('No messages yet.') + '</p>') + '</div>' +
+      '<form class="chatf" data-req="' + esc(r.id) + '" novalidate><textarea id="m-' + esc(r.id) + '" name="body" maxlength="1000" aria-label="' + esc(T('Write a message')) + '" placeholder="' + esc(T('Write a message')) + '"></textarea>' +
+      '<button class="btn main" type="submit">' + T('Send') + '</button></form></section>';
+  }
+  // Show a new message in its open thread. Live updates and the sender's own send both come here.
+  function gotMsg(m) {
+    if (!m || !m.id || S.msgs.some(x => x.id === m.id)) return;
+    S.msgs.push(m);
+    const box = $('[data-thread="' + m.request_id + '"] .msgs');
+    if (box) { const none = $('.none', box); if (none) none.remove(); box.insertAdjacentHTML('beforeend', bubble(m)); box.scrollTop = box.scrollHeight; }
+    if (!S.user || m.sender_id !== S.user.id) toast(T('New message'));
+  }
+  // Live updates. If they fail, Refresh still loads new messages.
+  function listen() {
+    if (S.chan || typeof sb.channel !== 'function') return;
+    try {
+      S.chan = sb.channel('messages-' + S.user.id)
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, p => gotMsg(p && p.new))
+        .subscribe();
+    } catch (e) { S.chan = null; }
   }
   // The organizer's own words for each question. Staff read them in the review. They do not change the score.
   const notesHtml = r => QS.filter(x => r[x[3]]).map(x => '<p class="onote"><b>' + T('{q}:', { q: T(x[0]) }) + '</b> ' + esc(r[x[3]]) + '</p>').join('');
@@ -237,6 +269,8 @@
     // An old rules row has 6 weights. Use the defaults until the row has one weight per question.
     S.rules.weights = wts.length === QS.length ? wts : DEF.weights.slice();
     S.reqs = reqs || [];
+    // Chat messages. If they fail to load, the rest of the app still works.
+    try { S.msgs = (await q(sb.from('messages').select('*').order('created_at', { ascending: true }))) || []; } catch (e) { S.msgs = []; }
     if (S.role === 'staff') S.orgs = await q(sb.from('organizers').select('*').order('org_name'));
     if (S.role === 'organizer') S.me = await q(sb.from('organizers').select('*').eq('id', S.user.id).single());
     S.loadedAt = Date.now();
@@ -248,7 +282,8 @@
     let session = null;
     try { session = (await sb.auth.getSession()).data.session; } catch (e) { session = null; }
     S.user = session ? session.user : null;
-    S.staff = null; S.me = null; S.role = null; S.reqs = []; S.orgs = []; S.open.clear(); S.err = null;
+    S.staff = null; S.me = null; S.role = null; S.reqs = []; S.orgs = []; S.msgs = []; S.open.clear(); S.err = null;
+    if (S.chan) { try { sb.removeChannel(S.chan); } catch (e) { /* already closed */ } S.chan = null; }
     if (!S.user) { drawBar(); S.ready = true; return route(); }
     app.innerHTML = loadingHtml(N('Loading your workspace.'));
     try {
@@ -256,7 +291,7 @@
       if (!S.staff) S.me = await q(sb.from('organizers').select('*').eq('id', S.user.id).maybeSingle());
       const role = S.staff ? 'staff' : S.me ? 'organizer' : 'none';
       S.role = role;
-      if (role !== 'none') await loadAll();
+      if (role !== 'none') { await loadAll(); listen(); }
       drawBar();
       S.ready = true;
       route();
@@ -410,19 +445,18 @@
     }
     if (r.status === 'declined') return '<p class="level">' + T("Grab can't fund this event this time. Your free kit below still works.") + '</p>';
     if (c.fi >= 0) return '<p class="level">' + T('This request did not pass one check: <b>{c}</b>. You still get the free kit: a ride link, a QR code and a poster. You can also buy ride vouchers for your guests.', { c: esc(T(SHORT[c.fi])) }) + '</p>';
-    if (c.score < line) return '<p class="level">' + T("Fit score <b>{s}</b>, under Grab's review line of {l}. You get the free kit, and you can buy ride vouchers for your guests.", { s: c.score, l: line }) + '</p>';
+    // Organizers see the outcome, never the score or the points.
+    if (c.score < line) return '<p class="level">' + T('Not selected for Grab review this time. You get the free kit, and you can buy ride vouchers for your guests.') + '</p>';
     if (r.status === 'info') return '<p class="level">' + T('Grab needs more details. Edit your request to send it back for review.') + '</p>';
-    return '<p class="level">' + T('Fit score <b>{s}</b>. Grab reviews requests every week.', { s: c.score }) + '</p>';
+    return '<p class="level">' + T('Grab reviews requests every week.') + '</p>';
   }
+  // Advice for an open request, without points. Each tip shows only when that answer can still improve.
   function tipsHtml(c) {
-    const wt = wsum(), out = [];
-    // Points gained if one answer goes up to 5. Proof and QR sharing are each half of measurable value.
-    const gain = (have, i, part) => Math.round((5 - have) * part / 5 * num(S.rules.weights[i]) / wt * 100);
-    const gp = gain(c.proof, 2, 0.5), gv = gain(c.vis, 3, 1), gq = gain(c.qr, 2, 0.5);
-    if (gp > 0) out.push(T('Add ticket sales data or a registration list: up to +{n} points.', { n: gp }));
-    if (gv > 0) out.push(T('Give Grab more visibility, such as a booth on the main walking path or a stage mention: up to +{n} points.', { n: gv }));
-    if (gq > 0) out.push(T('Share the Grab QR code on tickets, posts and signs: up to +{n} points.', { n: gq }));
-    return out.length ? '<h4 style="margin:14px 0 0">' + T('How to raise your score') + '</h4><ul class="tips">' + out.map(t => '<li>' + t + '</li>').join('') + '</ul>' : '';
+    const out = [];
+    if (c.proof < 5) out.push(T('Add ticket sales data or a registration list.'));
+    if (c.vis < 5) out.push(T('Give Grab more visibility, such as a booth on the main walking path or a stage mention.'));
+    if (c.qr < 5) out.push(T('Share the Grab QR code on tickets, posts and signs.'));
+    return out.length ? '<details class="more"><summary>' + T('How to make your request stronger') + '</summary><ul class="tips">' + out.map(t => '<li>' + t + '</li>').join('') + '</ul></details>' : '';
   }
   function kitHtml(r) {
     const url = rideUrl(r.code), svg = qrSvg(url);
@@ -443,7 +477,8 @@
       (r.decision_note ? '<p class="msg"><b>' + T('Message from Grab:') + '</b> ' + esc(r.decision_note) + '</p>' : '') +
       levelHtml(r, c) + resultsHtml(r) +
       (c.dt >= 0 ? kitHtml(r) : '') +
-      '<details class="more"><summary>' + T('Score, checks and tips') + '</summary>' + scoreHtml(c) + (open ? tipsHtml(c) : '') + '</details>' +
+      (r.status === 'approved' ? threadHtml(r) : '') +
+      (open ? tipsHtml(c) : '') +
       (open ? '<div class="row-end"><a class="btn" href="#edit/' + esc(r.id) + '">' + T('Edit') + '</a><button class="btn danger" type="button" data-withdraw="' + esc(r.id) + '">' + T('Withdraw') + '</button></div>' : '') +
       '</article>';
   }
@@ -499,25 +534,18 @@
     });
   }
 
+  // While the organizer fills in the form: the must-pass checks only. No score and no points.
   function liveHtml(v, c) {
-    const line = num(S.rules.review_line);
-    const lvl = !v.event_date ? T('Pick the event date to see your result.')
-      : c.fi >= 0 ? T('Free kit: {c}.', { c: T(SHORT[c.fi]) })
-      : c.score < line ? T('Free kit and ride vouchers. The review line is {l}.', { l: line })
-      : T("Goes to Grab's weekly review.");
-    const cost = c.booth ? T('If Grab approves: about {r} in ride discounts plus {b} for the booth.', { r: money(c.rideCost), b: money(c.booth) }) : T('If Grab approves: about {r} in ride discounts.', { r: money(c.rideCost) });
-    return '<h2>' + T('Your result') + '</h2><b class="num">' + (v.event_date && c.fi >= 0 ? T('Kit') : c.score) + '</b><p class="lvl">' + esc(lvl) + '</p>' +
-      '<ul class="checks" style="margin-top:10px">' + c.checks.map(k => '<li class="' + (k[1] ? 'ok' : 'no') + '"><b>' + (k[1] ? T('Pass') : T('Fail')) + '</b> ' + esc(k[0]) + '</li>').join('') + '</ul>' +
-      '<p class="cost">' + cost + '</p>';
+    return '<h2>' + T('Instant check') + '</h2>' +
+      '<ul class="checks" style="margin-top:10px">' + c.checks.map(k => '<li class="' + (k[1] ? 'ok' : 'no') + '"><b>' + (k[1] ? T('Pass') : T('Fail')) + '</b> ' + esc(k[0]) + '</li>').join('') + '</ul>';
   }
   function renderForm(id) {
     const ex = id ? S.reqs.find(r => r.id === id) : null;
     if (id && (!ex || !['submitted', 'info'].includes(ex.status))) { toast(T('This request can no longer be edited.'), true); location.hash = ''; return; }
     const d = ex || { name: '', event_type: 0, event_date: inDays(42), venue: '', in_area: true, rival_sponsor: false, people: 1000, audience: 5, under25: 4, parking: 2, ends: 1, proof: 4, visibility: [0], promotion: [0, 1], ask_rides: true, booth_fee: 0, ask_app: false, proof_link: '', notes: '' };
     const sub = ex && ex.status === 'info' && ex.decision_note ? T('Grab asked: {q}', { q: esc(ex.decision_note) }) : T('About five minutes. Grab supports events with ride discounts, the booth fee or app promotion, never cash.');
-    // One form section per scored question: its title, its points and an optional free-text box.
-    const wt = wsum();
-    const secHead = i => '<div class="sechead"><h2>' + T(QS[i][0]) + '</h2><span class="pts">' + T('Up to {n} points', { n: Math.round(num(S.rules.weights[i]) / wt * 100) }) + '</span></div>';
+    // One form section per scored question: its title and an optional free-text box. Organizers never see the points.
+    const secHead = i => '<h2>' + T(QS[i][0]) + '</h2>';
     const noteBox = (i, label, ph) => '<div class="f"><label for="r-n' + i + '">' + label + '</label><textarea id="r-n' + i + '" class="short" maxlength="' + NOTE_MAX + '" placeholder="' + esc(ph) + '">' + esc(d[QS[i][3]] || '') + '</textarea></div>';
     app.innerHTML = `
 <section class="band head"><div class="wrap head-grid"><div><h1>${ex ? T('Edit your request') : T('Ask Grab to support your event')}</h1><p class="sub">${sub}</p></div><div class="head-actions"><a class="btn" href="#">${T('Cancel')}</a></div></div></section>
@@ -625,35 +653,26 @@
     const up = S.reqs.filter(r => daysTo(r.event_date) >= 0);
     const rk = ranked(up);
     const need = rk.pass.filter(x => ['fund', 'part', 'wait'].includes(x.st));
-    const auto = rk.pass.filter(x => x.st === 'kit').length + rk.fail.filter(x => x.st === 'fail').length;
-    const decided = rk.rows.filter(x => x.q.status === 'approved' || x.q.status === 'declined').length;
     const B = rk.budget || 1;
     const segs = rk.pass.concat(rk.fail).filter(x => (x.st === 'approved' && num(x.q.approved_amount) > 0) || x.sugg > 0);
-    const leftover = Math.max(0, rk.budget - rk.committed - rk.suggested);
-    const v = { a: need.length, b: up.length };
-    const findA = up.length === 1
-      ? (need.length === 1 ? T('{a} of {b} upcoming request needs a decision.', v) : T('{a} of {b} upcoming request need a decision.', v))
-      : (need.length === 1 ? T('{a} of {b} upcoming requests needs a decision.', v) : T('{a} of {b} upcoming requests need a decision.', v));
-    const findB = !decided ? T('The rules handled {n}.', { n: auto })
-      : decided === 1 ? T('The rules handled {n}, and {d} is already decided.', { n: auto, d: decided })
-      : T('The rules handled {n}, and {d} are already decided.', { n: auto, d: decided });
+    // Threads where the organizer wrote last, so Grab owes a reply.
+    const waiting = S.reqs.filter(r => { const ms = threadOf(r.id); return r.status === 'approved' && ms.length && !ms[ms.length - 1].from_staff; }).length;
+    const count = { queue: need.length, messages: waiting };
     app.innerHTML = `
-<section class="band top"><div class="wrap top-grid">
-  <div><h1>${T('Partnership review')}</h1>
-    <p class="find">${findA} ${findB}</p></div>
+<section class="band top slim"><div class="wrap">
+  <h1 class="sr">${T('Partnership review')}</h1>
   <div class="kpis">
-    <div class="kpi"><b class="num">${up.length}</b><span>${T('upcoming requests')}</span></div>
-    <div class="kpi"><b class="num">${auto}</b><span>${T('handled by the rules')}</span></div>
     <div class="kpi"><b class="num">${need.length}</b><span>${T('need a decision')}</span></div>
-    <div class="kpi"><b class="num">${money(rk.committed)}</b><span>${T('approved of the {b} budget', { b: money(rk.budget) })}</span></div>
+    <div class="kpi"><b class="num">${money(Math.max(0, rk.budget - rk.committed))}</b><span>${T('left of the {b} budget', { b: money(rk.budget) })}</span></div>
     <div class="meter"><div class="mbar" role="img" aria-label="${esc(T('{a} approved and {s} suggested, of {b}', { a: money(rk.committed), s: money(rk.suggested), b: money(rk.budget) }))}">${segs.map(x => '<span class="seg2' + (x.st === 'approved' ? '' : ' sug') + '" style="width:' + Math.min(100, (x.st === 'approved' ? num(x.q.approved_amount) : x.sugg) / B * 100) + '%" title="' + esc(x.q.name) + '"></span>').join('')}</div>
-      <ul class="legend"><li><i></i>${T('Approved {m}', { m: money(rk.committed) })}</li><li><i class="sug"></i>${T('Suggested for open requests {m}', { m: money(rk.suggested) })}</li><li>${T('Left {m}', { m: money(leftover) })}</li></ul></div>
+      <ul class="legend"><li><i></i>${T('Approved {m}', { m: money(rk.committed) })}</li><li><i class="sug"></i>${T('Suggested {m}', { m: money(rk.suggested) })}</li></ul></div>
   </div>
 </div></section>
-<nav class="tabs" aria-label="${esc(T('Sections'))}"><div class="wrap">${TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' : '') + '"' + (t === tab ? ' aria-current="page"' : '') + '>' + T(TAB_LABEL[t]) + (t === 'queue' && need.length ? ' <span class="count">' + need.length + '</span>' : '') + '</a>').join('')}</div></nav>
+<nav class="tabs" aria-label="${esc(T('Sections'))}"><div class="wrap">${TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' : '') + '"' + (t === tab ? ' aria-current="page"' : '') + '>' + T(TAB_LABEL[t]) + (count[t] ? ' <span class="count">' + count[t] + '</span>' : '') + '</a>').join('')}</div></nav>
 <section class="band"><div class="wrap" id="tab"></div></section>`;
     const el = $('#tab');
     if (tab === 'queue') tabQueue(el, rk, need);
+    else if (tab === 'messages') tabMessages(el);
     else if (tab === 'all') tabAll(el, rk);
     else if (tab === 'organizers') tabOrgs(el);
     else if (tab === 'results') tabResults(el);
@@ -699,6 +718,14 @@
     <p class="err" role="alert"></p>
   </form>
 </article>`;
+  }
+  // One thread per approved request. Threads with the newest message come first.
+  function tabMessages(el) {
+    const last = r => { const ms = threadOf(r.id); return ms.length ? ms[ms.length - 1].created_at : ''; };
+    const ok = S.reqs.filter(r => r.status === 'approved').sort((a, b) => String(last(b)).localeCompare(String(last(a))) || daysTo(a.event_date) - daysTo(b.event_date));
+    el.innerHTML = '<h2>' + T('Messages') + '</h2>' + (ok.length
+      ? '<div class="cards">' + ok.map(r => '<article class="card"><h3>' + esc(r.name) + '</h3><p class="meta">' + esc(orgOf(r.organizer_id).org_name || T('Unknown organizer')) + ', ' + esc(fdate(r.event_date)) + '</p>' + threadHtml(r) + '</article>').join('') + '</div>'
+      : '<div class="empty">' + T('No approved requests yet.') + '</div>');
   }
   function tabQueue(el, rk, need) {
     const recent = rk.rows.filter(x => x.q.status === 'approved' || x.q.status === 'declined').sort((a, b) => String(b.q.reviewed_at || '').localeCompare(String(a.q.reviewed_at || '')));
@@ -889,6 +916,21 @@ ${past.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e
   }
 
   /* ---------- one click handler for every view ---------- */
+  // Send a chat message. The database accepts it only for an approved request.
+  app.addEventListener('submit', async ev => {
+    const f = ev.target.closest('.chatf');
+    if (!f) return;
+    ev.preventDefault();
+    const ta = f.elements.body, body = ta.value.trim(), btn = $('button[type=submit]', f);
+    if (!body) { ta.focus(); return; }
+    busy(btn, true, T('Sending'));
+    try {
+      const m = await q(sb.from('messages').insert({ request_id: f.dataset.req, body: body.slice(0, 1000), from_staff: S.role === 'staff' }).select().single());
+      ta.value = '';
+      gotMsg(m);
+    } catch (e) { toast(friendly(e), true); }
+    busy(btn, false);
+  });
   app.addEventListener('click', async ev => {
     const t = ev.target;
     const cp = t.closest('[data-copy]');

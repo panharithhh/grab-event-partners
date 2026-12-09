@@ -12,7 +12,7 @@ let fails = 0;
 const check = (name, ok, extra) => { console.log((ok ? 'PASS ' : 'FAIL ') + name + (extra !== undefined ? '  -> ' + extra : '')); if (!ok) fails++; };
 
 function seed() {
-  const db = { users: [], staff: [], organizers: [], requests: [], rules: [{ id: 1, weights: [30,25,20,25], review_line: 60, budget: 2000, keep_pct: 50, take_pct: 15, rides_per_rider: 2, max_off: 1.5, min_people: 500, min_weeks: 4, updated_at: now }] };
+  const db = { users: [], staff: [], organizers: [], requests: [], messages: [], rules: [{ id: 1, weights: [30,25,20,25], review_line: 60, budget: 2000, keep_pct: 50, take_pct: 15, rides_per_rider: 2, max_off: 1.5, min_people: 500, min_weeks: 4, updated_at: now }] };
   const add = (email, org, verified) => { const id = crypto.randomUUID(); db.users.push({ id, email, password: 'EventDemo-7419' }); if (org) db.organizers.push({ id, email, org_name: org, contact_name: 'Contact ' + org, phone: '012 555 100', telegram: '@demo', verified, created_at: now }); return id; };
   const staffId = add('reviewer@example.com'); db.staff.push({ user_id: staffId, display_name: 'Grab partnerships reviewer' });
   const ids = {
@@ -37,6 +37,10 @@ function seed() {
   R('river','Riverside Rooftop Session',1,-60,'Rooftop',true,false,1500,4,4,3,2,5,[0,2],[0,1],0,false,'approved','Approved',500,310,62,465);
   R('founders','Startup Demo Day',2,-90,'Innovation hub',true,false,2000,4,4,2,1,4,[1,2],[0,1],0,false,'approved','Approved',600,420,95,590);
   R('market','Spring Food Market',4,-120,'Old market square',true,false,4000,3,2,2,1,1,[0,2],[1],0,false,'approved','Approved',400,150,18,225);
+  // Chat on Riverside Live's approved event, written in Khmer so the scan for English stays clean.
+  const roof = db.requests.find(r => r.name === 'Riverside Rooftop Session');
+  db.messages.push({ id: crypto.randomUUID(), request_id: roof.id, sender_id: staffId, from_staff: true, body: 'សួស្តី តើស្តង់គួរនៅទីណា?', created_at: now });
+  db.messages.push({ id: crypto.randomUUID(), request_id: roof.id, sender_id: ids.river, from_staff: false, body: 'នៅក្បែរច្រកចូលធំ។', created_at: now });
   return db;
 }
 
@@ -44,7 +48,7 @@ function makeFake(db) {
   let session = null; const listeners = [];
   const uid = () => session && session.user.id;
   const isStaff = () => db.staff.some(s => s.user_id === uid());
-  const visible = t => t === 'rules' ? db.rules : t === 'staff' ? db.staff.filter(r => r.user_id === uid()) : t === 'organizers' ? (isStaff() ? db.organizers : db.organizers.filter(r => r.id === uid())) : (isStaff() ? db.requests : db.requests.filter(r => r.organizer_id === uid()));
+  const visible = t => t === 'messages' ? (isStaff() ? db.messages : db.messages.filter(m => db.requests.some(r => r.id === m.request_id && r.organizer_id === uid()))) : t === 'rules' ? db.rules : t === 'staff' ? db.staff.filter(r => r.user_id === uid()) : t === 'organizers' ? (isStaff() ? db.organizers : db.organizers.filter(r => r.id === uid())) : (isStaff() ? db.requests : db.requests.filter(r => r.organizer_id === uid()));
   class B {
     constructor(t) { this.t = t; this.op = 'select'; this.f = []; this.ord = null; this.mode = null; }
     select() { return this; } eq(c, v) { this.f.push([c, v]); return this; } order(c, o) { this.ord = [c, o && o.ascending === false ? -1 : 1]; return this; }
@@ -83,6 +87,8 @@ function makeFake(db) {
   }
   return {
     from: t => new B(t),
+    channel: () => ({ on() { return this; }, subscribe() { return this; } }),
+    removeChannel: () => {},
     rpc: async (name, args) => { const r = db.requests.find(x => x.code === String(args.p_code).toUpperCase() && x.status !== 'declined'); if (!r) return { data: null, error: null }; const o = db.organizers.find(x => x.id === r.organizer_id), R = db.rules[0]; return { data: { name: r.name, event_date: r.event_date, venue: r.venue, org_name: o.org_name, approved: r.status === 'approved', ask_rides: r.ask_rides, max_off: R.max_off, rides: R.rides_per_rider }, error: null }; },
     functions: { invoke: async (name, { body }) => {
       if (db.users.some(u => u.email === body.email)) return { data: null, error: { message: 'non-2xx', context: { json: async () => ({ error: 'An account with this email already exists. Sign in instead.' }) } } };
@@ -190,7 +196,7 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   await go(w, '#new');
   setv(d, 'r-name', 'Test KM Night');
   await clickLang(w, 'en'); check('switch to English on the form keeps the name', d.getElementById('r-name').value === 'Test KM Night' && txt(d, 'h1') === 'Ask Grab to support your event');
-  await clickLang(w, 'km'); check('switch back to Khmer keeps the name', d.getElementById('r-name').value === 'Test KM Night' && txt(d, '#live h2') === KM['Your result'], txt(d, '#live h2'));
+  await clickLang(w, 'km'); check('switch back to Khmer keeps the name', d.getElementById('r-name').value === 'Test KM Night' && txt(d, '#live h2') === KM['Instant check'], txt(d, '#live h2'));
   left = leftovers(d, allow()); check('Khmer request form has no English left', !left.length, left.join(' '));
   await go(w, '#profile'); left = leftovers(d, allow()); check('Khmer profile page has no English left', !left.length, left.join(' '));
   const own = db.requests.find(r => r.organizer_id === db.organizers.find(o => o.email === 'riverside@example.com').id && r.status === 'submitted');
@@ -203,8 +209,8 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   check('Khmer stays after sign out', d.documentElement.lang === 'km' && txt(d, 'h1') === KM['Ask Grab to support your event']);
   setv(d, 'in-email', 'reviewer@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(150);
   check('Khmer: staff page', txt(d, 'h1') === KM['Partnership review'], txt(d, 'h1'));
-  check('Khmer: staff sentence', /^\d+ ក្នុងចំណោមសំណើ \d+ /.test(txt(d, '.find')), txt(d, '.find'));
-  for (const tab of ['queue', 'all', 'organizers', 'results', 'rules']) {
+  check('Khmer: staff header', txt(d, '.top .kpi span') === KM['need a decision'], txt(d, '.top .kpi span'));
+  for (const tab of ['queue', 'messages', 'all', 'organizers', 'results', 'rules']) {
     await go(w, '#grab/' + tab);
     if (tab === 'all') { d.querySelector('.q .rbtn').click(); await sleep(20); }
     left = leftovers(d, allow()); check('Khmer staff tab "' + tab + '" has no English left', !left.length, left.join(' '));
