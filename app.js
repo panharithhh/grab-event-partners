@@ -254,8 +254,10 @@
         .subscribe();
     } catch (e) { S.chan = null; }
   }
-  // The organizer's own words for each question. Staff read them in the review. They do not change the score.
-  const notesHtml = r => QS.filter(x => r[x[3]]).map(x => '<p class="onote"><b>' + T('{q}:', { q: T(x[0]) }) + '</b> ' + esc(r[x[3]]) + '</p>').join('');
+  // Facts about a request for Grab staff, as a two-column table of label and value. Values come in already escaped.
+  const kvHtml = rows => '<table class="kv"><tbody>' + rows.filter(Boolean).map(x => '<tr><th scope="row">' + x[0] + '</th><td>' + x[1] + '</td></tr>').join('') + '</tbody></table>';
+  // The organizer's own words for each question, one row each. They do not change the score.
+  const noteRows = r => QS.filter(x => r[x[3]]).map(x => [T(x[0]), esc(r[x[3]])]);
   const asks = r => joinList([r.ask_rides ? T('ride discounts') : '', num(r.booth_fee) > 0 ? T('booth fee {m}', { m: money(r.booth_fee) }) : '', r.ask_app ? T('promotion in the Grab app') : ''].filter(Boolean)) || T('nothing specific');
 
   /* ---------- data ---------- */
@@ -687,24 +689,31 @@
   }
   function qCard(x) {
     const r = x.q, c = x.c, org = orgOf(r.organizer_id);
-    const suggest = x.st === 'fund' ? T('Suggested: {m}, the full estimate.', { m: money(x.sugg) })
-      : x.st === 'part' ? T('Suggested: {m}, all the budget that is left.', { m: money(x.sugg) })
+    const suggest = x.st === 'fund' ? T('{m}, the full estimate', { m: money(x.sugg) })
+      : x.st === 'part' ? T('{m}, all the budget that is left', { m: money(x.sugg) })
       : T('The budget is used up. Approve a smaller amount or wait.');
-    const cost = c.booth ? T('Cost estimate: {r} in rides + {b} booth = <b>{t}</b>.', { r: money(c.rideCost), b: money(c.booth), t: money(c.cost) })
-      : T('Cost estimate: {r} in rides = <b>{t}</b>.', { r: money(c.rideCost), t: money(c.cost) });
+    const cost = c.booth ? T('{r} in rides + {b} booth = <b>{t}</b>', { r: money(c.rideCost), b: money(c.booth), t: money(c.cost) })
+      : T('{r} in rides = <b>{t}</b>', { r: money(c.rideCost), t: money(c.cost) });
+    const proof = !r.proof_link ? T('No proof link.') : isUrl(r.proof_link) ? '<a href="' + esc(r.proof_link) + '" target="_blank" rel="noopener noreferrer">' + esc(r.proof_link) + '</a>' : esc(r.proof_link);
+    const rows = [
+      [T('Organizer'), esc(org.org_name || T('Unknown organizer')) + ' ' + (org.verified ? '<span class="chip ok">' + T('Verified') + '</span>' : '<span class="chip warn">' + T('Not verified') + '</span>')],
+      [T('Date'), esc(fdate(r.event_date)) + ' (' + when(c.dt) + ')'],
+      [T('Venue'), esc(r.venue || T('Venue not given'))],
+      [T('People expected'), T('{n}, Grab plans for {p}', { n: fmt(r.people), p: fmt(c.plan) })],
+      [T('Asks for'), esc(asks(r))],
+      [T('Cost estimate'), cost],
+      [T('Suggested'), suggest],
+      r.status === 'info' ? [T('Waiting for the organizer'), esc(r.decision_note)] : null,
+      [T('Proof'), proof]
+    ].concat(noteRows(r), [
+      r.notes ? [T('Notes'), esc(r.notes)] : null,
+      [T('Contact'), [org.contact_name, org.phone || T('no phone'), org.telegram || T('no Telegram'), org.email].filter(Boolean).map(esc).join(', ')]
+    ]);
     return `<article class="card qcard">
   <div class="qscore"><b class="num">${c.score}</b><span>${T('score')}</span></div>
   <div class="qbody">
     <h3>${esc(r.name)}</h3>
-    <p class="meta">${esc(org.org_name || T('Unknown organizer'))} ${org.verified ? '<span class="chip ok">' + T('Verified') + '</span>' : '<span class="chip warn">' + T('Not verified') + '</span>'}</p>
-    <p>${T('{date} ({when}), {venue}. {people} expected, Grab plans for {plan}.', { date: esc(fdate(r.event_date)), when: when(c.dt), venue: esc(r.venue), people: fmt(r.people), plan: fmt(c.plan) })}</p>
-    <p>${T('Asks for: {a}.', { a: esc(asks(r)) })}</p>
-    <p>${cost} ${suggest}</p>
-    ${r.status === 'info' ? '<p class="msg"><b>' + T('Waiting for the organizer:') + '</b> ' + esc(r.decision_note) + '</p>' : ''}
-    ${r.proof_link ? '<p>' + T('Proof:') + ' ' + (isUrl(r.proof_link) ? '<a href="' + esc(r.proof_link) + '" target="_blank" rel="noopener noreferrer">' + esc(r.proof_link) + '</a>' : esc(r.proof_link)) + '</p>' : '<p class="meta">' + T('No proof link.') + '</p>'}
-    ${notesHtml(r)}
-    ${r.notes ? '<p>' + T('Notes:') + ' ' + esc(r.notes) + '</p>' : ''}
-    <p class="meta">${T('Contact:')} ${esc(org.contact_name || '')}, ${esc(org.phone || T('no phone'))}, ${esc(org.telegram || T('no Telegram'))}, ${esc(org.email || '')}</p>
+    ${kvHtml(rows)}
     <details class="more"><summary>${T('Score breakdown and checks')}</summary>${scoreHtml(c)}</details>
   </div>
   <form class="qact" data-id="${esc(r.id)}" data-org="${esc(r.organizer_id)}" data-verified="${org.verified ? 1 : 0}" novalidate>
@@ -770,7 +779,7 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll" s
       '<span class="chip ' + pill[0] + '">' + esc(pill[1]) + '</span>' +
       (f ? '' : '<span class="track" aria-hidden="true"><span class="fill' + (c.score < line ? ' low' : '') + '" style="width:' + c.score + '%"></span><span class="thr" style="left:' + line + '%"></span></span>') +
       '</span><span class="sc">' + (f ? '<span class="small">' + T('No score') + '</span>' : c.score) + '</span></button>' +
-      '<div class="det" id="d-' + id + '"' + (o ? '' : ' hidden') + '>' + scoreHtml(c) + notesHtml(r) + '<p class="meta" style="margin-top:10px">' + T('Cost estimate {m}. Asks for {a}.', { m: money(c.cost), a: esc(asks(r)) }) + (r.decision_note ? ' ' + T('Message:') + ' ' + esc(r.decision_note) : '') + '</p></div></li>';
+      '<div class="det" id="d-' + id + '"' + (o ? '' : ' hidden') + '>' + scoreHtml(c) + kvHtml([[T('Asks for'), esc(asks(r))], [T('Cost estimate'), money(c.cost)]].concat(noteRows(r), [r.decision_note ? [T('Message from Grab'), esc(r.decision_note)] : null])) + '</div></li>';
   }
   function tabAll(el, rk) {
     const line = num(S.rules.review_line), mark = '<li class="div" aria-hidden="true">' + T('Review line: score {l}', { l: line }) + '</li>';

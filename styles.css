@@ -83,7 +83,6 @@ legend{padding:0;margin-bottom:4px}
 .formsec h2{font-size:18px;margin-bottom:12px}
 .formsec fieldset{margin-bottom:14px}
 .f textarea.short{min-height:64px}
-.onote{margin:6px 0}
 @media(max-width:420px){.two{grid-template-columns:minmax(0,1fr)}}
 
 /* auth page */
@@ -292,3 +291,12 @@ html[lang=km] .chip{line-height:1.7}
 .bmeta{display:block;font-size:12px;color:var(--mute);margin-top:4px}
 .chatf{display:flex;gap:8px;align-items:flex-end}
 .chatf textarea{flex:1;min-height:44px;height:44px;resize:vertical;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+
+/* Request facts for Grab staff: label and value */
+.kv{margin:8px 0 4px}
+.kv th{width:34%;padding:8px 12px 8px 0;font-size:14px}
+.kv td{padding:8px 0;font-size:15px;color:var(--ink);overflow-wrap:anywhere}
+.kv tr:last-child th,.kv tr:last-child td{border-bottom:0}
+.kv .chip{margin-left:6px}
+.det .kv{margin-top:14px}
+@media(max-width:560px){.kv th{width:40%}}
