@@ -3,8 +3,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 const fs = require('fs');
 const crypto = require('crypto');
 const qrlib = require('qrcode-generator');
-const portalFake = require('./portal-fake');
-const { tmaFake, fakeTelegram } = portalFake;
+const { tmaFake, fakeTelegram } = require('./telegram-fake');
 const ROOT = require('path').join(__dirname, '..') + '/';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const pad = n => String(n).padStart(2, '0');
@@ -48,11 +47,11 @@ function seed() {
 function makeFake(db) {
   let session = db.presetSession || null; const listeners = [];
   db.presetSession = null;
-  const portal = portalFake(db), tma = tmaFake(db);
+  const tma = tmaFake(db);
   const uid = () => session && session.user.id;
   const isStaff = () => db.staff.some(s => s.user_id === uid());
   const ownReq = id => db.requests.some(r => r.id === id && r.organizer_id === uid());
-  const visible = t => t === 'app_settings' ? (db.app_settings || []) : t === 'devices' ? (db.devices || []).filter(x => x.organizer_id === uid()) : t === 'decisions' ? (isStaff() ? db.decisions : []) : t === 'messages' ? (isStaff() ? db.messages : db.messages.filter(m => ownReq(m.request_id))) : t === 'rules' ? db.rules : t === 'staff' ? db.staff.filter(r => r.user_id === uid()) : t === 'organizers' ? (isStaff() ? db.organizers : db.organizers.filter(r => r.id === uid())) : (isStaff() ? db.requests : db.requests.filter(r => r.organizer_id === uid()));
+  const visible = t => t === 'app_settings' ? (db.app_settings || []) : t === 'decisions' ? (isStaff() ? db.decisions : []) : t === 'messages' ? (isStaff() ? db.messages : db.messages.filter(m => ownReq(m.request_id))) : t === 'rules' ? db.rules : t === 'staff' ? db.staff.filter(r => r.user_id === uid()) : t === 'organizers' ? (isStaff() ? db.organizers : db.organizers.filter(r => r.id === uid())) : (isStaff() ? db.requests : db.requests.filter(r => r.organizer_id === uid()));
   class B {
     constructor(t) { this.t = t; this.op = 'select'; this.f = []; this.ord = null; this.mode = null; }
     select() { return this; } eq(c, v) { this.f.push([c, v]); return this; } order(c, o) { this.ord = [c, o && o.ascending === false ? -1 : 1]; return this; }
@@ -113,14 +112,13 @@ function makeFake(db) {
     rpc: async (name, args) => { const r = db.requests.find(x => x.code === String(args.p_code).toUpperCase() && x.status !== 'declined'); if (!r) return { data: null, error: null }; const o = db.organizers.find(x => x.id === r.organizer_id), R = db.rules[0]; return { data: { name: r.name, event_date: r.event_date, venue: r.venue, org_name: o.org_name, approved: r.status === 'approved', ask_rides: r.ask_rides, max_off: R.max_off, rides: R.rides_per_rider }, error: null }; },
     functions: { invoke: async (name, { body }) => {
       if (name === 'notify') { (db.notified = db.notified || []).push(body.message_id); return { data: { sent: false, reason: 'test' }, error: null }; }
-      if (name === 'portal') { (db.portalCalls = db.portalCalls || []).push(body.action); return { data: portal(body, uid(), session && session.id), error: null }; }
       if (name === 'tma') return { data: tma(body, uid()), error: null };
       return { data: null, error: { message: 'non-2xx', context: { json: async () => ({ error: 'Organizers join through our Telegram bot now.' }) } } };
     } },
     auth: {
       getSession: async () => ({ data: { session } }),
       signInWithPassword: async ({ email, password }) => { const u = db.users.find(x => x.email === email && x.password === password); if (!u) return { data: null, error: { message: 'Invalid login credentials' } }; session = { id: crypto.randomUUID(), user: { id: u.id, email } }; listeners.forEach(l => l('SIGNED_IN', session)); return { data: { session }, error: null }; },
-      // The one-time token from the portal function. It works once.
+      // The one-time token from the tma function. It works once.
       verifyOtp: async ({ token_hash, type }) => { const id = type === 'email' && db.tokens && db.tokens[token_hash]; if (!id) return { data: { user: null, session: null }, error: { message: 'Email link is invalid or has expired' } }; delete db.tokens[token_hash]; const u = db.users.find(x => x.id === id); session = { id: crypto.randomUUID(), user: { id, email: u.email } }; listeners.forEach(l => l('SIGNED_IN', session)); return { data: { session }, error: null }; },
       signOut: async () => { session = null; listeners.forEach(l => l('SIGNED_OUT', null)); return { error: null }; },
       onAuthStateChange: cb => { listeners.push(cb); return { data: { subscription: { unsubscribe() {} } } }; }
@@ -147,6 +145,16 @@ function open(url, db, before) {
   w.eval(fs.readFileSync(ROOT + 'app.js', 'utf8'));
   return { w, d: w.document, errors };
 }
+// Opens the Mini App as a Telegram user, the way Telegram opens it: launch data in the address, ?go= for the page.
+function openTg(db, user, go) {
+  const init = 'tg-init-' + user.id;
+  (db.tgInit = db.tgInit || {})[init] = user;
+  let tg = null;
+  const r = open('https://event-partner.onrender.com/' + (go ? '?go=' + go : '') + '#tgWebAppData=x', db, x => { tg = fakeTelegram(x, init, user); });
+  return Object.assign(r, { tg });
+}
+// The Telegram accounts of the people in the tests.
+const TGU = { river: { id: 3101, first_name: 'Riverside', language_code: 'en' }, staff: { id: 3102, first_name: 'Reviewer', language_code: 'en' }, eng: { id: 3103, first_name: 'Youth', language_code: 'en' } };
 const txt = (d, s) => { const e = d.querySelector(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : null; };
 const setv = (d, id, v) => { const e = d.getElementById(id); e.value = v; e.dispatchEvent(new e.ownerDocument.defaultView.Event('input', { bubbles: true })); };
 const submit = (w, form, btn) => { if (btn && form.requestSubmit) form.requestSubmit(btn); else form.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true })); };
@@ -155,24 +163,46 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
 (async () => {
   const db = seed();
   db.app_settings = [{ key: 'bot_username', value: 'EventPartnerBot' }];
+  // In a normal browser, Event Partner only points to the Telegram bot. The app runs inside Telegram.
   let { w, d, errors } = open('https://event-partner.onrender.com/', db);
+  let tg = null;
   await sleep(80);
   const botA = d.querySelector('.join a.btn');
-  check('signed-out home shows the Telegram join panel', txt(d, 'h1') === 'Ask Grab to support your event' && !!botA && botA.getAttribute('href') === 'https://t.me/EventPartnerBot?start=join' && !d.getElementById('fIn'), botA && botA.getAttribute('href'));
-  check('the home page has no web sign-up form', !d.getElementById('fUp') && txt(d, '.seg') === 'Organizers Sign in with email', txt(d, '.seg'));
+  check('a normal browser shows the page that opens the bot', txt(d, 'h1') === 'Ask Grab to support your event' && txt(d, '.join h2') === 'Event Partner opens in Telegram' && !!botA && botA.getAttribute('href') === 'https://t.me/EventPartnerBot', botA && botA.getAttribute('href'));
+  check('a normal browser has no sign-in or sign-up form', !d.getElementById('fIn') && !d.getElementById('fTg') && !d.getElementById('fUp'));
   await go(w, '#signin');
-  check('the email tab shows the sign-in form', !!d.getElementById('fIn'));
+  check('#signin in a browser shows the same page', !!d.querySelector('.join a.btn') && !d.getElementById('fIn'));
+  await go(w, '#grab/queue');
+  check('a link into the app shows the same page in a browser', !!d.querySelector('.join a.btn') && !d.querySelector('.tabs'));
+  check('no script errors outside Telegram', errors.length === 0, errors.join(' || '));
+  w.close();
+  db.presetSession = { id: crypto.randomUUID(), user: { id: db.staff[0].user_id, email: 'reviewer@example.com' } };
+  ({ w, d, errors } = open('https://event-partner.onrender.com/?p=an-old-browser-link#grab/queue', db));
+  await sleep(80);
+  check('an old session or browser link does not open the app outside Telegram', !!d.querySelector('.join a.btn') && !d.querySelector('.tabs') && txt(d, '#who') === '', txt(d, 'h1'));
+  w.close();
+
+  // An organizer who joined with email before opens the Mini App and signs in with email once.
+  ({ w, d, errors, tg } = openTg(db, TGU.river));
+  await sleep(150);
+  check('someone new in Telegram sees the sign-up form', !!d.getElementById('fTg'));
+  await go(w, '#signin');
+  check('the email link shows the sign-in form', !!d.getElementById('fIn'));
   setv(d, 'in-email', 'riverside@example.com'); setv(d, 'in-pw', 'wrong-password');
   submit(w, d.getElementById('fIn')); await sleep(60);
   check('wrong password shows an error', txt(d, '#err') === 'The email or password is not right.', txt(d, '#err'));
-  setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(120);
+  setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(250);
   check('organizer lands on dashboard', txt(d, 'h1') === 'Riverside Live', txt(d, 'h1'));
+  check('their Telegram is linked for next time', db.organizers.find(o => o.email === 'riverside@example.com').tg_chat_id === TGU.river.id);
   check('top bar shows organizer role', txt(d, '#who').includes('Organizer'), txt(d, '#who'));
   const cards = [...d.querySelectorAll('.card.req')];
   check('home shows tabs, not the how-it-works steps', [...d.querySelectorAll('.tabs a')].map(a => a.textContent).join(',') === 'Your requests,Messages,Past events' && !d.querySelector('.flow'), [...d.querySelectorAll('.tabs a')].map(a => a.textContent).join(','));
   check('home lists only the open request', cards.length === 1, cards.length);
   check('concert is in Grab review', cards[0].querySelector('.chip').textContent === 'In Grab review', cards[0].querySelector('.chip').textContent);
   check('kit QR code is drawn', !!cards[0].querySelector('.kit .qr svg'));
+  cards[0].querySelector('[data-poster]').click(); await sleep(20);
+  const concertCode = db.requests.find(r => r.name === 'Riverside Concert Night').code;
+  check('Print poster opens the ride page in the browser, where it prints', tg.opened === 'https://event-partner.onrender.com/?ride=' + concertCode + '&poster=1', tg.opened);
   check('no chat on a request Grab has not approved', !cards[0].querySelector('.chat') && !cards[0].querySelector('a[href^="#messages"]'));
   await go(w, '#past');
   check('past tab shows results', txt(d, '.res') !== null && txt(d, '.res').includes('62'), txt(d, '.res'));
@@ -203,12 +233,15 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   await go(w, '#profile');
   setv(d, 'p-tg', '@riverside_new'); submit(w, d.getElementById('fProf')); await sleep(150);
   check('profile saves', db.organizers.find(o => o.email === 'riverside@example.com').telegram === '@riverside_new', txt(d, '#toast'));
-  d.getElementById('out').click(); await sleep(150);
-  check('sign out returns to the home page', !!d.querySelector('.join') && !d.getElementById('fIn'));
-  await go(w, '#signup');
-  check('an old sign-up link shows the Telegram join panel', !!d.querySelector('.join') && !d.getElementById('fUp'));
+  check('there is no sign-out button: Telegram signs people in', !d.getElementById('out'));
+  check('no script errors in the organizer flow', errors.length === 0, errors.join(' || '));
+  w.close();
+
+  // Grab staff use the same Mini App. The first time they sign in with email.
+  ({ w, d, errors, tg } = openTg(db, TGU.staff));
+  await sleep(150);
   await go(w, '#signin');
-  setv(d, 'in-email', 'reviewer@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(150);
+  setv(d, 'in-email', 'reviewer@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(250);
   check('staff lands on review', txt(d, 'h1') === 'Partnership review', txt(d, 'h1'));
   const kpis = () => [...d.querySelectorAll('.top .kpi')].map(k => k.textContent.replace(/\s+/g, ' ').trim()).join(' / ');
   const month = new Date().toLocaleDateString('en-GB', { month: 'long' });
@@ -226,7 +259,7 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   const docRow = [...q1[0].querySelectorAll('.qbody > .kv tr')].find(tr => tr.querySelector('th').textContent === 'Document');
   check('staff see the PDF at first glance', !!docRow && docRow.textContent.includes('Concert plan.pdf'));
   docRow.querySelector('[data-doc]').click(); await sleep(60);
-  check('Open PDF opens a short-lived link', w.__opened && w.__opened.location.href === 'https://files.example/org/concert-plan.pdf?token=t', w.__opened && w.__opened.location.href);
+  check('Open PDF opens a short-lived link in the browser', tg.opened === 'https://files.example/org/concert-plan.pdf?token=t', tg.opened);
   check('score bars sit under More details', !!q1[0].querySelector('.more .bars4') && !q1[0].querySelector('.qbody > .bars4'));
   submit(w, q1[0].querySelector('.qact'), q1[0].querySelector('button[value=approve]')); await sleep(120);
   check('approve needs a short reason', txt(q1[0], '.qact .err') === 'Write a short reason for this decision.' && db.requests.find(r => r.name === 'Riverside Concert Night').status === 'submitted', txt(q1[0], '.qact .err'));
@@ -298,9 +331,9 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   w.close();
 
   // The organizer reads Grab's message on the approved concert and replies.
-  ({ w, d, errors } = open('https://event-partner.onrender.com/#signin', db));
-  await sleep(80);
-  setv(d, 'in-email', 'riverside@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(150);
+  ({ w, d, errors, tg } = openTg(db, TGU.river));
+  await sleep(200);
+  check('next time Telegram signs the organizer in by itself', txt(d, 'h1') === 'Riverside Live', txt(d, 'h1'));
   const mTab = [...d.querySelectorAll('.tabs a')].find(a => a.getAttribute('href') === '#messages');
   check('organizer messages tab shows 1 thread waiting for them', mTab && txt(mTab, '.count') === '1', mTab && mTab.textContent);
   check('approved request card links to its chat', !!d.querySelector('.card.req a[href="#messages/' + concert.id + '"]'));
@@ -319,10 +352,9 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   w.close();
 
   // Grab sees that the organizer is waiting for a reply.
-  ({ w, d, errors } = open('https://event-partner.onrender.com/#grab/messages', db));
-  await sleep(80);
-  setv(d, 'in-email', 'reviewer@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(150);
-  await go(w, '#grab/messages');
+  ({ w, d, errors, tg } = openTg(db, TGU.staff, 'grab/messages'));
+  await sleep(200);
+  check('a bot button opens the staff chat list', w.location.hash === '#grab/messages' && !!d.querySelector('.tabs a[aria-current="page"][href="#grab/messages"]'), w.location.hash);
   const tabCount = [...d.querySelectorAll('.tabs a')].find(a => a.getAttribute('href') === '#grab/messages');
   check('messages tab shows 1 thread waiting for Grab', tabCount && txt(tabCount, '.count') === '1', tabCount && tabCount.textContent);
   await go(w, '#grab/messages/' + concert.id);
@@ -330,9 +362,10 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   w.close();
 
   // The organizer Grab asked for details answers in the chat.
-  ({ w, d, errors } = open('https://event-partner.onrender.com/#signin', db));
-  await sleep(80);
-  setv(d, 'in-email', 'english@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(150);
+  ({ w, d, errors, tg } = openTg(db, TGU.eng));
+  await sleep(150);
+  await go(w, '#signin');
+  setv(d, 'in-email', 'english@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(250);
   check('the request Grab asked about links to its chat', !!d.querySelector('.card.req a[href="#messages/' + speech.id + '"]'));
   await go(w, '#messages/' + speech.id);
   const eThread = d.querySelector('[data-thread="' + speech.id + '"]');
@@ -343,87 +376,17 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   check('no script errors in the question chat', errors.length === 0, errors.join(' || '));
   w.close();
 
-  // Organizers who joined through the Telegram bot open their portal from a private link.
-  const robo = crypto.randomUUID(), CODE = 'kX9_tQ2-Lm4wZp7Rb1sV8cYd3nHa';
-  const days = n => new Date(Date.now() + n * 864e5).toISOString();
+  // An organizer who joined through the Telegram bot.
+  const robo = crypto.randomUUID();
   db.users.push({ id: robo, email: 'tg-777@telegram.example.com', password: null });
   db.organizers.push({ id: robo, email: '', org_name: 'Phnom Penh Robotics', contact_name: 'Dara', phone: '+855 12 345 678', telegram: '@pprobotics', tg_chat_id: 777, verified: false, created_at: now });
-  db.portal_links.push({ organizer_id: robo, code: CODE, created_at: now });
-  db.devices.push({ id: crypto.randomUUID(), organizer_id: robo, device_key: crypto.randomUUID(), label: 'Safari on iPhone', status: 'trusted', trusted_until: days(20), last_seen: days(-2), created_at: days(-10) });
-  db.devices.push({ id: crypto.randomUUID(), organizer_id: robo, device_key: crypto.randomUUID(), label: 'Firefox on Windows', status: 'blocked', trusted_until: null, last_seen: days(-1), created_at: days(-1) });
-  ({ w, d, errors } = open('https://event-partner.onrender.com/?p=' + CODE + '#messages', db));
-  await sleep(100);
-  check('the portal link leaves the address bar at once', w.location.search === '' && w.location.hash === '#messages', w.location.href);
-  check('a new device waits for Confirm in Telegram', txt(d, 'h1') === 'Confirm in Telegram' && /^[12]:\d\d$/.test(txt(d, '#pv-left') || ''), txt(d, 'h1') + ' / ' + txt(d, '#pv-left'));
-  check('the bot asks the owner and names the device', db.tg.length === 1 && db.tg[0].chat === 777 && / on |Browser/.test(db.tg[0].text), JSON.stringify(db.tg));
-  check('the page names this device and links the bot', txt(d, '.portal .dev').startsWith('This device:') && d.querySelector('.portal a.btn').getAttribute('href') === 'https://t.me/EventPartnerBot', txt(d, '.portal .dev'));
-  db.login_requests.find(r => r.id === db.tg[0].request).status = 'approved'; // the owner taps Confirm
-  await sleep(2400);
-  check('after Confirm the organizer is signed in', txt(d, 'h1') === 'Phnom Penh Robotics', txt(d, 'h1'));
-  check('the link opens the page it pointed to', w.location.hash === '#messages' && !!d.querySelector('.tabs a[aria-current="page"][href="#messages"]'), w.location.hash);
-  check('the confirmed device is trusted for 30 days', db.devices.filter(x => x.organizer_id === robo && x.status === 'trusted').length === 2, db.devices.map(x => x.status).join(','));
-  check('the code is gone from this tab', w.sessionStorage.getItem('ep-portal') === null);
-  check('the app checks this device after sign-in', (db.portalCalls || []).includes('check'), (db.portalCalls || []).join(','));
-  await go(w, '#profile'); await sleep(60);
-  check('the profile says the account signs in with Telegram', txt(d, '#fProf .meta').startsWith('You sign in with Telegram.'), txt(d, '#fProf .meta'));
-  const devRows = () => [...d.querySelectorAll('.devs li')].map(li => txt(li, '.dev-name'));
-  check('the profile lists trusted and blocked devices and marks this one', devRows().length === 3 && devRows().filter(x => x.endsWith('This device')).length === 1 && devRows().includes('Firefox on WindowsBlocked'), devRows().join(' | '));
-  const phone = db.devices.find(x => x.label === 'Safari on iPhone');
-  d.querySelector('[data-dev="' + phone.id + '"]').click(); await sleep(120);
-  check('removing another device signs it out and drops it from the list', phone.status === 'removed' && devRows().length === 2 && txt(d, '#toast') === 'Device removed. It is signed out.', txt(d, '#toast'));
-  const fox = db.devices.find(x => x.label === 'Firefox on Windows');
-  d.querySelector('[data-dev="' + fox.id + '"]').click(); await sleep(120);
-  check('unblocking lets that device ask again', fox.status === 'removed' && devRows().length === 1 && txt(d, '#toast') === 'Unblocked. That device can ask you again.', txt(d, '#toast'));
-  const here = db.devices.find(x => x.organizer_id === robo && x.status === 'trusted');
-  d.querySelector('[data-dev="' + here.id + '"]').click(); await sleep(200);
-  check('removing this device signs out here and says how to come back', here.status === 'removed' && !!d.querySelector('.join') && txt(d, '.notice') === 'You removed this device. Open your link from the bot to sign in again.', txt(d, '.notice'));
-  check('no script errors in the Telegram portal', errors.length === 0, errors.join(' || '));
-  w.close();
-
-  // A device the owner confirmed before goes straight in, without a new message in Telegram.
-  const mac = crypto.randomUUID();
-  db.devices.push({ id: crypto.randomUUID(), organizer_id: robo, device_key: mac, label: 'Chrome on Mac', status: 'trusted', trusted_until: days(12), last_seen: days(-3), created_at: days(-18) });
-  const sentBefore = db.tg.length;
-  ({ w, d, errors } = open('https://event-partner.onrender.com/?p=' + CODE, db, x => x.localStorage.setItem('ep-device', mac)));
-  await sleep(250);
-  check('a confirmed device opens the portal at once', txt(d, 'h1') === 'Phnom Penh Robotics' && db.tg.length === sentBefore, txt(d, 'h1'));
-  w.close();
-
-  // After 30 days the device is signed out the next time the app starts.
-  db.devices.find(x => x.device_key === mac).trusted_until = days(-1);
-  db.presetSession = { id: crypto.randomUUID(), user: { id: robo, email: 'tg-777@telegram.example.com' } };
-  ({ w, d, errors } = open('https://event-partner.onrender.com/', db, x => x.localStorage.setItem('ep-device', mac)));
-  await sleep(250);
-  check('a device past its 30 days is signed out with a note', !!d.querySelector('.join') && txt(d, '.notice') === 'Your 30 days on this device are over. Open your link from the bot to sign in again.', txt(d, '.notice'));
-  w.close();
-
-  // Nobody answers in time, then the owner taps Not me.
-  ({ w, d, errors } = open('https://event-partner.onrender.com/?p=' + CODE, db));
-  await sleep(100);
-  let ask4 = db.login_requests[db.login_requests.length - 1];
-  ask4.created_at = new Date(Date.now() - 150e3).toISOString(); // 2.5 minutes ago
-  await sleep(2400);
-  check('a request nobody confirmed ends with Try again', txt(d, 'h1') === 'Nobody confirmed' && !!d.getElementById('pv-again'), txt(d, 'h1'));
-  d.getElementById('pv-again').click(); await sleep(100);
-  check('Try again sends a new request', txt(d, 'h1') === 'Confirm in Telegram' && db.login_requests[db.login_requests.length - 1] !== ask4, txt(d, 'h1'));
-  db.login_requests[db.login_requests.length - 1].status = 'denied';
-  await sleep(2400);
-  check('Not me keeps the device out', txt(d, 'h1') === 'Not confirmed' && !d.getElementById('pv-again') && txt(d, '.portal .meta').includes('/newlink'), txt(d, 'h1'));
-  check('no script errors while waiting for Telegram', errors.length === 0, errors.join(' || '));
-  w.close();
-
-  ({ w, d, errors } = open('https://event-partner.onrender.com/?p=an-old-link-that-was-replaced-0000', db));
-  await sleep(100);
-  check('an old link says how to get the current one', txt(d, 'h1') === 'This link does not work' && txt(d, '.portal .meta').includes('/link'), txt(d, 'h1'));
-  w.close();
 
   // Inside the Telegram Mini App: Telegram says who the person is.
-  db.tgInit = {
+  Object.assign(db.tgInit, {
     'tg-init-555': { id: 555, first_name: 'Sok', last_name: 'Dara', username: 'sokdara', language_code: 'en' },
     'tg-init-777': { id: 777, first_name: 'Dara', language_code: 'en' },
     'tg-init-888': { id: 888, first_name: 'Vanna', language_code: 'en' }
-  };
-  let tg;
+  });
   ({ w, d, errors } = open('https://event-partner.onrender.com/?go=new#tgWebAppData=query_id%3DAAH%26user%3D555&tgWebAppVersion=8.0&tgWebAppPlatform=ios', db, x => { tg = fakeTelegram(x, 'tg-init-555', db.tgInit['tg-init-555']); }));
   await sleep(150);
   check('the Mini App takes Telegram launch data out of the address', !/tgWebApp|go=/.test(w.location.href) && w.location.hash === '#new', w.location.href);
@@ -444,11 +407,12 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   w.close();
 
   // An organizer who joined through the bot opens the app from a chat button: straight in, at that chat.
-  const callsBefore = (db.portalCalls || []).length;
   ({ w, d, errors } = open('https://event-partner.onrender.com/?go=messages#tgWebAppData=x', db, x => { tg = fakeTelegram(x, 'tg-init-777', db.tgInit['tg-init-777']); }));
   await sleep(200);
   check('a known organizer is signed in by Telegram', txt(d, 'h1') === 'Phnom Penh Robotics' && !!d.querySelector('.tabs a[aria-current="page"][href="#messages"]'), txt(d, 'h1'));
-  check('inside Telegram there is no device check', (db.portalCalls || []).length === callsBefore, (db.portalCalls || []).slice(callsBefore).join(','));
+  await go(w, '#profile'); await sleep(60);
+  check('the profile says the account signs in with Telegram', txt(d, '#fProf .meta').startsWith('You sign in with Telegram.') && !d.querySelector('.devs'), txt(d, '#fProf .meta'));
+  check('no script errors for an organizer from the bot', errors.length === 0, errors.join(' || '));
   w.close();
 
   // Grab staff link their Telegram once with email, then Telegram signs them in.
@@ -478,7 +442,11 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   ({ w, d, errors } = open('https://event-partner.onrender.com/?ride=' + tech.code, db));
   await sleep(120);
   check('ride page shows discount', txt(d, '.offer') !== null && txt(d, '.offer').startsWith('$1.50 off'), txt(d, '.offer'));
-  check('ride page has no account bar', txt(d, '#who') === '');
+  check('ride page has no account bar and no poster button', txt(d, '#who') === '' && !d.getElementById('ride-poster'));
+  ({ w, d, errors } = open('https://event-partner.onrender.com/?ride=' + tech.code + '&poster=1', db));
+  await sleep(120);
+  d.getElementById('ride-poster').click(); await sleep(20);
+  check('the poster prints from the ride page in a browser', w.__printed === true && txt(d, '#print h1') === 'Campus Tech Fair' && txt(d, '#print').includes('?ride=' + tech.code), txt(d, '#print h1'));
   ({ w, d, errors } = open('https://event-partner.onrender.com/?ride=NOPE1234', db));
   await sleep(120);
   check('bad ride link handled', txt(d, 'h1') === 'Link not found', txt(d, 'h1'));

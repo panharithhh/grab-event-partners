@@ -335,11 +335,10 @@ create policy "docs upload own folder" on storage.objects for insert to authenti
 create policy "docs read own or staff" on storage.objects for select to authenticated
   using (bucket_id = 'docs' and ((storage.foldername(name))[1] = (select auth.uid())::text or (select public.is_staff())));
 
--- Organizer access through Telegram (supabase/functions/tg-bot, tma and portal).
--- Inside the Telegram Mini App, the tma function signs people in from Telegram's signed launch data.
--- In a normal browser, organizers open their personal link from the bot instead.
--- The bot signs organizers up and sends each one a private portal link. A new browser that opens the link
--- waits until the owner taps Confirm in Telegram. Confirmed browsers stay trusted for 30 days.
+-- Access through Telegram (supabase/functions/tg-bot and tma).
+-- The whole app runs inside the Telegram Mini App. The tma function signs people in from Telegram's signed launch data.
+-- portal_links, devices and login_requests below were for opening the app in a normal browser with a link from the bot.
+-- That way in is closed now, and nothing uses these three tables. They can be dropped.
 
 -- One personal portal link per organizer. Only the server reads it.
 create table if not exists public.portal_links (

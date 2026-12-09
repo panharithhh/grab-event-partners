@@ -3,8 +3,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 const fs = require('fs');
 const crypto = require('crypto');
 const qrlib = require('qrcode-generator');
-const portalFake = require('./portal-fake');
-const { tmaFake, fakeTelegram } = portalFake;
+const { tmaFake, fakeTelegram } = require('./telegram-fake');
 const ROOT = require('path').join(__dirname, '..') + '/';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const pad = n => String(n).padStart(2, '0');
@@ -48,10 +47,10 @@ function seed() {
 
 function makeFake(db) {
   let session = null; const listeners = [];
-  const portal = portalFake(db), tma = tmaFake(db);
+  const tma = tmaFake(db);
   const uid = () => session && session.user.id;
   const isStaff = () => db.staff.some(s => s.user_id === uid());
-  const visible = t => t === 'app_settings' ? (db.app_settings || []) : t === 'devices' ? (db.devices || []).filter(x => x.organizer_id === uid()) : t === 'decisions' ? (isStaff() ? db.decisions : []) : t === 'messages' ? (isStaff() ? db.messages : db.messages.filter(m => db.requests.some(r => r.id === m.request_id && r.organizer_id === uid()))) : t === 'rules' ? db.rules : t === 'staff' ? db.staff.filter(r => r.user_id === uid()) : t === 'organizers' ? (isStaff() ? db.organizers : db.organizers.filter(r => r.id === uid())) : (isStaff() ? db.requests : db.requests.filter(r => r.organizer_id === uid()));
+  const visible = t => t === 'app_settings' ? (db.app_settings || []) : t === 'decisions' ? (isStaff() ? db.decisions : []) : t === 'messages' ? (isStaff() ? db.messages : db.messages.filter(m => db.requests.some(r => r.id === m.request_id && r.organizer_id === uid()))) : t === 'rules' ? db.rules : t === 'staff' ? db.staff.filter(r => r.user_id === uid()) : t === 'organizers' ? (isStaff() ? db.organizers : db.organizers.filter(r => r.id === uid())) : (isStaff() ? db.requests : db.requests.filter(r => r.organizer_id === uid()));
   class B {
     constructor(t) { this.t = t; this.op = 'select'; this.f = []; this.ord = null; this.mode = null; }
     select() { return this; } eq(c, v) { this.f.push([c, v]); return this; } order(c, o) { this.ord = [c, o && o.ascending === false ? -1 : 1]; return this; }
@@ -111,7 +110,6 @@ function makeFake(db) {
     rpc: async (name, args) => { const r = db.requests.find(x => x.code === String(args.p_code).toUpperCase() && x.status !== 'declined'); if (!r) return { data: null, error: null }; const o = db.organizers.find(x => x.id === r.organizer_id), R = db.rules[0]; return { data: { name: r.name, event_date: r.event_date, venue: r.venue, org_name: o.org_name, approved: r.status === 'approved', ask_rides: r.ask_rides, max_off: R.max_off, rides: R.rides_per_rider }, error: null }; },
     functions: { invoke: async (name, { body }) => {
       if (name === 'notify') return { data: { sent: false }, error: null };
-      if (name === 'portal') return { data: portal(body, uid(), session && session.id), error: null };
       if (name === 'tma') return { data: tma(body, uid()), error: null };
       return { data: null, error: { message: 'non-2xx', context: { json: async () => ({ error: 'Organizers join through our Telegram bot now.' }) } } };
     } },
@@ -171,7 +169,7 @@ function openWith(url, db, { lang, navLang, before } = {}) {
   w.eval(fs.readFileSync(ROOT + 'app.js', 'utf8'));
   return { w, d: w.document, errors };
 }
-const OK = /^(Grab|QR|CSV|PDF|MB|BookMe|Google|Maps|Telegram|Event|Partner|EN|English|http|https|yourname|link|newlink)$/; // bot commands are typed as they are
+const OK = /^(Grab|QR|CSV|PDF|MB|BookMe|Google|Maps|Telegram|Event|Partner|EN|English|http|https|yourname)$/;
 function allowList(db, extra) {
   const a = [];
   db.organizers.forEach(o => a.push(o.org_name, o.contact_name, o.email, o.phone, o.telegram));
@@ -187,31 +185,44 @@ function leftovers(d, allow) {
   for (let t of texts) { for (const a of allow) t = t.split(a).join(' '); (t.match(/[A-Za-z]{2,}/g) || []).forEach(x => { if (!OK.test(x)) out.add(x); }); }
   return [...out];
 }
+// Opens the Mini App as a Telegram user, the way Telegram opens it.
+function openTg(db, user, opts = {}) {
+  const init = 'tg-init-' + user.id;
+  (db.tgInit = db.tgInit || {})[init] = user;
+  return openWith('https://event-partner.onrender.com/#tgWebAppData=x', db, Object.assign({}, opts, { before: x => fakeTelegram(x, init, user) }));
+}
 const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="' + l + '"]').click(); await sleep(40); };
 
 (async () => {
   const db = seed();
   db.requests.forEach(r => { if (r.decision_note === 'Approved') r.decision_note = 'អនុម័ត'; });
   db.app_settings = [{ key: 'bot_username', value: 'EventPartnerBot' }];
-  const allow = () => allowList(db, ['Test KM Night', 'Please check the parking map.'].concat((db.devices || []).map(x => x.label)));
-  let { w, d, errors } = openWith('https://event-partner.onrender.com/#signin', db);
+  const allow = () => allowList(db, ['Test KM Night', 'Please check the parking map.']);
+  // Outside Telegram: the page that sends people to the bot.
+  let { w, d, errors } = openWith('https://event-partner.onrender.com/', db);
   await sleep(80);
   check('starts in English', d.documentElement.lang === 'en' && txt(d, 'h1') === 'Ask Grab to support your event');
   check('switch has EN and Khmer buttons', d.querySelectorAll('#lang button').length === 2 && d.querySelector('#lang [data-lang=en]').getAttribute('aria-pressed') === 'true');
   check('signed-out bar stays empty', txt(d, '#who') === '');
-  setv(d, 'in-email', 'riverside@example.com');
   await clickLang(w, 'km');
   check('Khmer: page language is km', d.documentElement.lang === 'km');
   check('Khmer: title translated', txt(d, 'h1') === KM['Ask Grab to support your event'], txt(d, 'h1'));
-  check('Khmer: typed email kept after switch', d.getElementById('in-email').value === 'riverside@example.com');
   check('Khmer: choice saved', w.localStorage.getItem('ep-lang') === 'km');
   check('Khmer: button state', d.querySelector('#lang [data-lang=km]').getAttribute('aria-pressed') === 'true');
-  let left = leftovers(d, allow()); check('Khmer sign-in page has no English left', !left.length, left.join(' '));
-  await go(w, '#join'); left = leftovers(d, allow()); check('Khmer Telegram join panel has no English left', !left.length && !!d.querySelector('.join a.btn'), left.join(' '));
+  let left = leftovers(d, allow()); check('Khmer page outside Telegram has no English left', !left.length && !!d.querySelector('.join a.btn'), left.join(' '));
+  w.close();
+
+  // The organizer, inside Telegram, in Khmer.
+  ({ w, d, errors } = openTg(db, { id: 3201, first_name: 'Riverside', language_code: 'en' }, { lang: 'km' }));
+  await sleep(150);
   await go(w, '#signin');
-  setv(d, 'in-email', 'riverside@example.com'); setv(d, 'in-pw', 'wrong-password'); submit(w, d.getElementById('fIn')); await sleep(60);
+  setv(d, 'in-email', 'riverside@example.com');
+  await clickLang(w, 'en'); await clickLang(w, 'km');
+  check('Khmer: typed email kept after switch', d.getElementById('in-email').value === 'riverside@example.com');
+  left = leftovers(d, allow()); check('Khmer sign-in page has no English left', !left.length && !!d.getElementById('fIn'), left.join(' '));
+  setv(d, 'in-pw', 'wrong-password'); submit(w, d.getElementById('fIn')); await sleep(60);
   check('Khmer: wrong password message', txt(d, '#err') === KM['The email or password is not right.'], txt(d, '#err'));
-  setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(120);
+  setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(250);
   check('Khmer: organizer dashboard', txt(d, 'h1') === 'Riverside Live' && txt(d, 'h2') === KM['Your requests'], txt(d, 'h2'));
   check('Khmer: role chip', txt(d, '#who .chip') === KM['Organizer'], txt(d, '#who .chip'));
   check('Khmer: dates use Khmer month names', /[ក-៿]/.test(txt(d, '.card.req .stub')), txt(d, '.card.req .stub'));
@@ -234,10 +245,14 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   d.querySelector('[data-withdraw]').click(); await sleep(60);
   check('Khmer: confirm dialog', w.__dlg && w.__dlg.t === KM['Withdraw this request?'] && w.__dlg.no === KM['Cancel'], JSON.stringify(w.__dlg));
   check('Khmer: toast after withdraw', txt(d, '#toast') === KM['Request withdrawn.'], txt(d, '#toast'));
-  d.getElementById('out').click(); await sleep(120);
-  check('Khmer stays after sign out', d.documentElement.lang === 'km' && txt(d, 'h1') === KM['Ask Grab to support your event']);
+  check('no script errors (Khmer organizer)', errors.length === 0, errors.join(' | '));
+  w.close();
+
+  // Grab staff, inside Telegram, in Khmer.
+  ({ w, d, errors } = openTg(db, { id: 3202, first_name: 'Reviewer', language_code: 'en' }, { lang: 'km' }));
+  await sleep(150);
   await go(w, '#signin');
-  setv(d, 'in-email', 'reviewer@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(150);
+  setv(d, 'in-email', 'reviewer@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(250);
   check('Khmer: staff page', txt(d, 'h1') === KM['Partnership review'], txt(d, 'h1'));
   check('Khmer: staff header', txt(d, '.top .kpi span') === KM['budget for {month}'].replace('{month}', KDATE.months[new Date().getMonth()]), txt(d, '.top .kpi span'));
   for (const tab of ['queue', 'messages', 'all', 'organizers', 'results', 'budget', 'rules']) {
@@ -257,32 +272,10 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   left = leftovers(d, allow()); check('Khmer staff page after a decision has no English left', !left.length, left.join(' '));
   check('no script errors (Khmer run)', errors.length === 0, errors.join(' | '));
 
-  // The page behind an organizer's Telegram link, and their devices, in Khmer.
-  const robo = crypto.randomUUID(), CODE = 'kX9_tQ2-Lm4wZp7Rb1sV8cYd3nHa';
-  db.users.push({ id: robo, email: 'tg-777@telegram.example.com', password: null });
-  db.organizers.push({ id: robo, email: '', org_name: 'Phnom Penh Robotics', contact_name: 'Dara', phone: '+855 12 345 678', telegram: '@pprobotics', tg_chat_id: 777, verified: false, created_at: now });
-  db.portal_links.push({ organizer_id: robo, code: CODE, created_at: now });
-  db.devices.push({ id: crypto.randomUUID(), organizer_id: robo, device_key: crypto.randomUUID(), label: 'Safari on iPhone', status: 'blocked', trusted_until: null, last_seen: now, created_at: now });
-  ({ w, d, errors } = openWith('https://event-partner.onrender.com/?p=' + CODE, db, { lang: 'km' }));
-  await sleep(100);
-  check('Khmer: waiting for Telegram', txt(d, 'h1') === KM['Confirm in Telegram'], txt(d, 'h1'));
-  left = leftovers(d, allow().concat(db.login_requests.map(x => x.label))); check('Khmer Telegram wait page has no English left', !left.length, left.join(' '));
-  db.login_requests[db.login_requests.length - 1].status = 'approved';
-  await sleep(2400);
-  await go(w, '#profile'); await sleep(60);
-  check('Khmer: device list', d.querySelectorAll('.devs li').length === 2 && txt(d, '.devs .chip.ok') === KM['This device'], d.querySelectorAll('.devs li').length);
-  left = leftovers(d, allow()); check('Khmer profile with devices has no English left', !left.length, left.join(' '));
-  check('no script errors (Khmer Telegram pages)', errors.length === 0, errors.join(' | '));
-  w.close();
-  ({ w, d, errors } = openWith('https://event-partner.onrender.com/?p=an-old-link-that-was-replaced-0000', db, { lang: 'km' }));
-  await sleep(100);
-  left = leftovers(d, allow()); check('Khmer old-link page has no English left', txt(d, 'h1') === KM['This link does not work'] && !left.length, left.join(' '));
   w.close();
 
   // The Mini App in Khmer: Telegram set to Khmer, and no language picked here yet.
-  db.tgInit = { 'tg-init-km': { id: 4242, first_name: 'សុខ', last_name: 'ដារា', language_code: 'km' } };
-  let tgw;
-  ({ w, d, errors } = openWith('https://event-partner.onrender.com/#tgWebAppData=x', db, { before: x => { tgw = fakeTelegram(x, 'tg-init-km', db.tgInit['tg-init-km']); } }));
+  ({ w, d, errors } = openTg(db, { id: 4242, first_name: 'សុខ', last_name: 'ដារា', language_code: 'km' }));
   await sleep(150);
   check('Khmer: the Mini App speaks the language Telegram uses', d.documentElement.lang === 'km' && txt(d, 'h1') === KM['Ask Grab to support your event'], txt(d, 'h1'));
   left = leftovers(d, allow()); check('Khmer Mini App sign-up form has no English left', !left.length && !!d.getElementById('fTg'), left.join(' '));
@@ -296,6 +289,9 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   await sleep(100);
   check('Khmer ride page', txt(d, 'h1') === ap.name && txt(d, '.offer .num').startsWith('បញ្ចុះ $'), txt(d, '.offer .num'));
   check('Khmer ride page has the switch and no account bar', d.querySelectorAll('#lang button').length === 2 && txt(d, '#who') === '');
+  ({ w, d, errors } = openWith('https://event-partner.onrender.com/?ride=' + ap.code + '&poster=1', db, { lang: 'km' }));
+  await sleep(100);
+  left = leftovers(d, allow()); check('Khmer ride page with the poster button has no English left', !left.length && txt(d, '#ride-poster') === KM['Print poster'], left.join(' '));
   left = leftovers(d, allow()); check('Khmer ride page has no English left', !left.length, left.join(' '));
   await clickLang(w, 'en'); check('ride page switches to English', txt(d, '.offer .num') === '$1.50 off', txt(d, '.offer .num'));
   ({ w, d, errors } = openWith('https://event-partner.onrender.com/?ride=NOPE1234', db, { lang: 'km' })); await sleep(80);
