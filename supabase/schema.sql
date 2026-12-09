@@ -261,7 +261,8 @@ create table if not exists public.messages (
   sender_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   from_staff boolean not null default false,
   body text not null check (char_length(btrim(body)) between 1 and 1000),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  emailed_at timestamptz -- set by the notify function after it emails the other side
 );
 create index if not exists messages_request_time on public.messages (request_id, created_at);
 alter table public.messages enable row level security;

@@ -91,6 +91,7 @@ function makeFake(db) {
     removeChannel: () => {},
     rpc: async (name, args) => { const r = db.requests.find(x => x.code === String(args.p_code).toUpperCase() && x.status !== 'declined'); if (!r) return { data: null, error: null }; const o = db.organizers.find(x => x.id === r.organizer_id), R = db.rules[0]; return { data: { name: r.name, event_date: r.event_date, venue: r.venue, org_name: o.org_name, approved: r.status === 'approved', ask_rides: r.ask_rides, max_off: R.max_off, rides: R.rides_per_rider }, error: null }; },
     functions: { invoke: async (name, { body }) => {
+      if (name === 'notify') return { data: { sent: false }, error: null };
       if (db.users.some(u => u.email === body.email)) return { data: null, error: { message: 'non-2xx', context: { json: async () => ({ error: 'An account with this email already exists. Sign in instead.' }) } } };
       const id = crypto.randomUUID(); db.users.push({ id, email: body.email, password: body.password });
       db.organizers.push({ id, email: body.email, org_name: body.org_name, contact_name: body.contact_name, phone: body.phone, telegram: body.telegram, verified: false, created_at: new Date().toISOString() });
@@ -194,7 +195,9 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   check('Khmer: dates use Khmer month names', /[ក-៿]/.test(txt(d, '.card.req .meta')), txt(d, '.card.req .meta'));
   left = leftovers(d, allow()); check('Khmer organizer dashboard has no English left', !left.length, left.join(' '));
   await go(w, '#messages'); left = leftovers(d, allow()); check('Khmer organizer tab "messages" has no English left', !left.length, left.join(' '));
-  check('Khmer: chat labels', d.querySelectorAll('.bub').length === 2 && txt(d, '.bub.me .bmeta').startsWith(KM['You']), txt(d, '.bub.me .bmeta'));
+  const roofId = db.requests.find(r => r.name === 'Riverside Rooftop Session').id;
+  await go(w, '#messages/' + roofId); left = leftovers(d, allow()); check('Khmer open chat has no English left', !left.length, left.join(' '));
+  check('Khmer: open chat shows both messages', d.querySelectorAll('.bub').length === 2 && d.querySelectorAll('.bub.me').length === 1, d.querySelectorAll('.bub').length);
   await go(w, '#past'); left = leftovers(d, allow()); check('Khmer organizer tab "past" has no English left', !left.length, left.join(' '));
   await go(w, '');
   await go(w, '#new');

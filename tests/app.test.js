@@ -96,6 +96,7 @@ function makeFake(db) {
     removeChannel: () => {},
     rpc: async (name, args) => { const r = db.requests.find(x => x.code === String(args.p_code).toUpperCase() && x.status !== 'declined'); if (!r) return { data: null, error: null }; const o = db.organizers.find(x => x.id === r.organizer_id), R = db.rules[0]; return { data: { name: r.name, event_date: r.event_date, venue: r.venue, org_name: o.org_name, approved: r.status === 'approved', ask_rides: r.ask_rides, max_off: R.max_off, rides: R.rides_per_rider }, error: null }; },
     functions: { invoke: async (name, { body }) => {
+      if (name === 'notify') { (db.notified = db.notified || []).push(body.message_id); return { data: { sent: false, reason: 'test' }, error: null }; }
       if (db.users.some(u => u.email === body.email)) return { data: null, error: { message: 'non-2xx', context: { json: async () => ({ error: 'An account with this email already exists. Sign in instead.' }) } } };
       const id = crypto.randomUUID(); db.users.push({ id, email: body.email, password: body.password });
       db.organizers.push({ id, email: body.email, org_name: body.org_name, contact_name: body.contact_name, phone: body.phone, telegram: body.telegram, verified: false, created_at: new Date().toISOString() });
@@ -149,12 +150,12 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   check('home lists only the open request', cards.length === 1, cards.length);
   check('concert is in Grab review', cards[0].querySelector('.chip').textContent === 'In Grab review', cards[0].querySelector('.chip').textContent);
   check('kit QR code is drawn', !!cards[0].querySelector('.kit .qr svg'));
-  check('no chat on a request Grab has not approved', !cards[0].querySelector('.chat') && !cards[0].querySelector('a[href="#messages"]'));
+  check('no chat on a request Grab has not approved', !cards[0].querySelector('.chat') && !cards[0].querySelector('a[href^="#messages"]'));
   await go(w, '#past');
   check('past tab shows results', txt(d, '.res') !== null && txt(d, '.res').includes('62'), txt(d, '.res'));
   check('organizer sees no score or points', !/score|points/i.test(cards[0].textContent + ' ' + txt(d, '#app .cards')), txt(d, '.card.req .level'));
   await go(w, '#messages');
-  check('messages tab lists the approved past event', d.querySelectorAll('[data-thread]').length === 1 && txt(d, '.sec-head h2') === 'Messages', d.querySelectorAll('[data-thread]').length);
+  check('chat list has the approved past event and no chat is open yet', d.querySelectorAll('.tg-item').length === 1 && txt(d, '.sec-head h2') === 'Messages' && !!d.querySelector('.tg-pick'), d.querySelectorAll('.tg-item').length);
   await go(w, '#new');
   check('new request form opens', !!d.getElementById('fReq') && txt(d, '#live h2') === 'Instant check', txt(d, '#live h2'));
   setv(d, 'r-name', 'Test Film Night'); setv(d, 'r-venue', 'Cinema hall, Phnom Penh'); setv(d, 'r-people', '2000'); setv(d, 'r-booth', '200');
@@ -208,12 +209,16 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   const speech = db.requests.find(r => r.name === 'English Speech Final');
   check('ask for details works (needs submitter support)', speech.status === 'info' && speech.decision_note === 'Please confirm the venue capacity.', speech.decision_note);
   await go(w, '#grab/messages');
+  check('staff chat list has the approved concert', [...d.querySelectorAll('.tg-item .tg-name')].map(x => x.textContent).includes('Riverside Concert Night') && txt(d, '#tab h2') === 'Messages', [...d.querySelectorAll('.tg-item .tg-name')].map(x => x.textContent).join(', '));
+  await go(w, '#grab/messages/' + concert.id);
   const thread = d.querySelector('[data-thread="' + concert.id + '"]');
-  check('staff messages tab has a thread for the approved concert', !!thread && txt(d, '#tab h2') === 'Messages', d.querySelectorAll('#tab .chat').length);
+  check('staff opens the concert chat', !!thread && txt(thread, '.tg-title b') === 'Riverside Concert Night' && txt(thread, '.tg-title .meta').startsWith('Riverside Live'), thread && txt(thread, '.tg-title'));
   thread.querySelector('textarea').value = 'Hi, where should our booth go?';
   submit(w, thread.querySelector('.chatf')); await sleep(150);
   check('staff message is sent and shown', db.messages.length === 1 && db.messages[0].from_staff === true && thread.querySelector('.bub.me') && thread.querySelector('.bub.me').textContent.includes('booth go?'), db.messages.length);
   check('message box is cleared after sending', thread.querySelector('textarea').value === '');
+  check('an email is sent for the new message', (db.notified || []).includes(db.messages[0].id), JSON.stringify(db.notified));
+  check('chat list shows the last message', txt(d, '.tg-item.on .tg-snip') === 'You: Hi, where should our booth go?', txt(d, '.tg-item.on .tg-snip'));
   await go(w, '#grab/all');
   const rows = [...d.querySelectorAll('#tab .q > li')].map(li => li.classList.contains('div') ? '---' + li.textContent : (li.querySelector('.rk').textContent + ' ' + li.querySelector('.nm').textContent + ' ' + li.querySelector('.sc').textContent));
   check('ranked list order', rows.join(' | ') === '1 Campus Tech Fair 87 | 2 Riverside Concert Night 80 | 3 English Speech Final 62 | ---Review line: score 60 | 4 City Food and Craft Market 56 | 5 Family Car Show 45 | ---Failed a must-pass check, so the free kit goes out |  Startup Pitch Night No score |  Campus Sports Day No score |  Seaside Music Festival No score', rows.join(' | '));
@@ -248,13 +253,16 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   setv(d, 'in-email', 'riverside@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(150);
   const mTab = [...d.querySelectorAll('.tabs a')].find(a => a.getAttribute('href') === '#messages');
   check('organizer messages tab shows 1 thread waiting for them', mTab && txt(mTab, '.count') === '1', mTab && mTab.textContent);
-  check('approved request card links to the chat', !!d.querySelector('.card.req a[href="#messages"]'));
-  await go(w, '#messages');
+  check('approved request card links to its chat', !!d.querySelector('.card.req a[href="#messages/' + concert.id + '"]'));
+  await go(w, '#messages/' + concert.id);
+  const mTab2 = [...d.querySelectorAll('.tabs a')].find(a => a.getAttribute('href') === '#messages');
+  check('opening the chat clears the unread count', mTab2 && !mTab2.querySelector('.count'), mTab2 && mTab2.textContent);
   const oThread = d.querySelector('[data-thread="' + concert.id + '"]');
   check('organizer sees the chat on the approved request', !!oThread && oThread.textContent.includes('Hi, where should our booth go?') && oThread.textContent.includes('Grab,'), oThread && txt(oThread, '.msgs'));
   oThread.querySelector('textarea').value = 'Next to the main gate, please.';
   submit(w, oThread.querySelector('.chatf')); await sleep(150);
   check('organizer reply is saved as the organizer', db.messages.length === 2 && db.messages[1].from_staff === false && oThread.querySelectorAll('.bub').length === 2, db.messages.map(m => m.from_staff).join(','));
+  check('an email is sent for the reply', (db.notified || []).includes(db.messages[1].id), JSON.stringify(db.notified));
   check('no script errors in organizer chat', errors.length === 0, errors.join(' || '));
   w.close();
 
@@ -265,7 +273,8 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   await go(w, '#grab/messages');
   const tabCount = [...d.querySelectorAll('.tabs a')].find(a => a.getAttribute('href') === '#grab/messages');
   check('messages tab shows 1 thread waiting for Grab', tabCount && txt(tabCount, '.count') === '1', tabCount && tabCount.textContent);
-  check('staff sees the organizer name on the reply', txt(d, '[data-thread="' + concert.id + '"] .msgs').includes('Riverside Live,'), txt(d, '[data-thread="' + concert.id + '"] .msgs'));
+  await go(w, '#grab/messages/' + concert.id);
+  check('staff sees the reply on the left', txt(d, '[data-thread="' + concert.id + '"] .bub:not(.me)') !== null && txt(d, '[data-thread="' + concert.id + '"] .bub:not(.me)').startsWith('Next to the main gate'), txt(d, '[data-thread="' + concert.id + '"] .msgs'));
   w.close();
 
   const tech = db.requests.find(r => r.name === 'Campus Tech Fair');

@@ -420,6 +420,10 @@ window.EP_KM = {
   "Message Grab": "ផ្ញើសារទៅ Grab",
   "Chat opens when Grab approves a request.": "ការជជែកបើកនៅពេល Grab អនុម័តសំណើ។",
   "No past events yet.": "មិនទាន់មានព្រឹត្តិការណ៍កន្លងមកនៅឡើយទេ។",
+  "Today": "ថ្ងៃនេះ",
+  "Yesterday": "ម្សិលមិញ",
+  "Back": "ត្រឡប់ក្រោយ",
+  "Select a chat": "ជ្រើសរើសការជជែក"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

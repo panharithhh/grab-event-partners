@@ -255,7 +255,7 @@ td input{width:6.5em;min-height:40px;padding:6px 8px;font-size:16px;border:1px s
 dialog{border:1px solid var(--line);border-radius:12px;padding:22px;max-width:min(440px,calc(100vw - 32px));background:var(--bg);color:var(--ink)}
 dialog::backdrop{background:rgba(30,32,38,.55)}
 dialog p{margin:10px 0 0}
-#toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:none;max-width:calc(100vw - 32px);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:10px;z-index:20;font-weight:600}
+#toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:none;max-width:calc(100vw - 32px);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:10px;z-index:80;font-weight:600}
 #toast.on{display:block}
 #toast.bad{background:var(--red);color:#fff}
 #print{display:none}
@@ -276,15 +276,46 @@ html[lang=km] .chip{line-height:1.7}
 .top.slim .meter{grid-column:auto}
 @media(max-width:700px){.top.slim .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.top.slim .meter{grid-column:1/-1}}
 
-/* Chat between Grab and the organizer */
-.chat{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
-.msgs{display:flex;flex-direction:column;gap:8px;max-height:320px;overflow:auto;margin-bottom:10px}
-.bub{max-width:80%;align-self:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:12px 12px 12px 4px;padding:8px 12px}
-.bub.me{align-self:flex-end;background:var(--gsoft);border-color:#BFE7D0;border-radius:12px 12px 4px 12px}
+/* Chat between Grab and the organizer, like Telegram: chat list on the left, open chat on the right */
+.tg{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);height:min(74vh,720px);border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg);margin-top:8px}
+.tg-list{border-right:1px solid var(--line);overflow:auto}
+.tg-item{display:flex;gap:10px;align-items:center;padding:10px 12px;color:inherit;text-decoration:none;border-bottom:1px solid var(--line)}
+.tg-item:hover{background:var(--panel)}
+.tg-item.on{background:var(--gsoft)}
+.tg-av{flex:none;width:42px;height:42px;border-radius:50%;background:var(--g);color:#fff;display:grid;place-items:center;font-weight:700;font-size:18px}
+.tg-main{min-width:0;flex:1;display:grid;gap:2px}
+.tg-top,.tg-bot{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
+.tg-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tg-top time{flex:none;font-size:12px;color:var(--mute)}
+.tg-snip{font-size:14px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tg-badge{flex:none;min-width:22px;height:22px;padding:0 7px;border-radius:11px;background:var(--g);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
+.tg-none{padding:16px;margin:0}
+.tg-chat{display:flex;flex-direction:column;min-width:0;min-height:0;background:#E7EEE9}
+.tg-pick{align-items:center;justify-content:center}
+.tg-head{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--bg);border-bottom:1px solid var(--line)}
+.tg-title{min-width:0}
+.tg-title b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tg-title .meta{display:block;font-size:13px}
+.tg-back{display:none;font-size:34px;line-height:1;color:var(--ink);text-decoration:none;padding:0 6px 4px 0}
+.msgs{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:14px}
+.none{margin:auto;text-align:center}
+.tg-day{align-self:center;margin:6px 0}
+.tg-day span{display:inline-block;font-size:12px;padding:3px 10px;border-radius:12px;background:rgba(28,28,28,.08);color:var(--ink)}
+.bub{max-width:78%;align-self:flex-start;background:#fff;border-radius:14px 14px 14px 4px;padding:7px 12px 6px;box-shadow:0 1px 1px rgba(0,0,0,.08)}
+.bub.me{align-self:flex-end;background:#DDF5E6;border-radius:14px 14px 4px 14px}
 .bub p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
-.bmeta{display:block;font-size:12px;color:var(--mute);margin-top:4px}
-.chatf{display:flex;gap:8px;align-items:flex-end}
-.chatf textarea{flex:1;min-height:44px;height:44px;resize:vertical;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.bmeta{display:block;text-align:right;font-size:11px;color:var(--mute);margin-top:2px}
+.chatf{display:flex;gap:8px;align-items:flex-end;padding:10px;background:var(--bg);border-top:1px solid var(--line)}
+.chatf textarea{flex:1;min-height:44px;max-height:140px;resize:none;font:inherit;line-height:1.4;padding:10px 14px;border:1px solid var(--line);border-radius:22px;background:var(--panel)}
+.chatf .btn{border-radius:22px}
+@media(max-width:760px){
+  .tg{grid-template-columns:minmax(0,1fr);height:auto;min-height:0}
+  .tg-list{border-right:0}
+  .tg-pick{display:none}
+  .tg.open .tg-list{display:none}
+  .tg.open .tg-chat{position:fixed;inset:0;z-index:60;height:100dvh}
+  .tg-back{display:block}
+}
 
 /* Request facts for Grab staff: label and value */
 .kv{margin:8px 0 4px}

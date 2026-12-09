@@ -216,33 +216,90 @@
     const ch = c.checks.map(k => '<li class="' + (k[1] ? 'ok' : 'no') + '"><b>' + (k[1] ? T('Pass') : T('Fail')) + '</b> ' + T('{a}. {b}', { a: esc(k[0]), b: esc(k[2]) }) + '</li>').join('');
     return '<div class="dgrid"><div><h4>' + T('Score: {n} of 100', { n: c.score }) + '</h4>' + bars + '</div><div><h4>' + T('Checks') + '</h4><ul class="checks">' + ch + '</ul></div></div>';
   }
-  /* ---------- chat between Grab and the organizer, open after Grab approves ---------- */
+  /* ---------- chat between Grab and the organizer, like Telegram: chat list on the left, open chat on the right ---------- */
   const threadOf = id => S.msgs.filter(m => m.request_id === id);
+  const chatList = () => byLastMessage(S.reqs.filter(r => r.status === 'approved'));
+  const chatHref = id => (S.role === 'staff' ? '#grab/messages' : '#messages') + (id ? '/' + id : '');
+  const initial = s => (String(s || '?').trim()[0] || '?').toUpperCase();
+  const hhmm = iso => { const d = new Date(iso); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+  const isToday = iso => ymd(new Date(iso)) === ymd(new Date());
+  const shortDay = iso => { const d = new Date(iso); return LANG === 'km' && KD ? d.getDate() + ' ' + KD.months[d.getMonth()] : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
+  const dayLabel = iso => { const d = ymd(new Date(iso)), y = new Date(); y.setDate(y.getDate() - 1); return d === ymd(new Date()) ? T('Today') : d === ymd(y) ? T('Yesterday') : fdate(d); };
+  // Chats with the newest message first. Chats with no messages: next event first, then the most recent past event.
+  const lastAt = r => { const ms = threadOf(r.id); return ms.length ? ms[ms.length - 1].created_at : ''; };
+  const soon = r => { const d = daysTo(r.event_date); return d >= 0 ? d : 100000 - d; };
+  const byLastMessage = list => list.slice().sort((a, b) => String(lastAt(b)).localeCompare(String(lastAt(a))) || soon(a) - soon(b));
+  // Read state lives in this browser: the time of the last message seen in each chat.
+  const seenKey = () => 'ep-seen-' + (S.user ? S.user.id : '');
+  const seenMap = () => { try { return JSON.parse(localStorage.getItem(seenKey()) || '{}') || {}; } catch (e) { return {}; } };
+  function markSeen(id) {
+    const ms = threadOf(id);
+    if (!ms.length) return;
+    try { const s = seenMap(); s[id] = ms[ms.length - 1].created_at; localStorage.setItem(seenKey(), JSON.stringify(s)); } catch (e) { /* storage is blocked: chats stay unread */ }
+  }
+  const unreadOf = id => { const seen = String(seenMap()[id] || ''); return threadOf(id).filter(m => (!S.user || m.sender_id !== S.user.id) && String(m.created_at) > seen).length; };
+  const unreadChats = () => S.reqs.filter(r => r.status === 'approved' && unreadOf(r.id) > 0).length;
   function bubble(m) {
     const mine = S.user && m.sender_id === S.user.id;
-    const r = S.reqs.find(x => x.id === m.request_id) || {};
-    const who = mine ? T('You') : m.from_staff ? 'Grab' : esc((S.role === 'staff' && orgOf(r.organizer_id).org_name) || T('Organizer'));
-    return '<div class="bub' + (mine ? ' me' : '') + '"><p>' + esc(m.body) + '</p><span class="bmeta">' + who + ', ' + esc(fstamp(m.created_at)) + '</span></div>';
+    const who = !mine && S.role === 'staff' && m.from_staff ? 'Grab, ' : '';
+    return '<div class="bub' + (mine ? ' me' : '') + '"><p>' + esc(m.body) + '</p><span class="bmeta">' + who + esc(hhmm(m.created_at)) + '</span></div>';
   }
-  function threadHtml(r) {
-    const ms = threadOf(r.id);
-    return '<section class="chat" data-thread="' + esc(r.id) + '" aria-label="' + esc(T('Messages')) + '">' +
-      '<div class="msgs">' + (ms.length ? ms.map(bubble).join('') : '<p class="none meta">' + T('No messages yet.') + '</p>') + '</div>' +
-      '<form class="chatf" data-req="' + esc(r.id) + '" novalidate><textarea id="m-' + esc(r.id) + '" name="body" maxlength="1000" aria-label="' + esc(T('Write a message')) + '" placeholder="' + esc(T('Write a message')) + '"></textarea>' +
+  function bubblesHtml(ms) {
+    if (!ms.length) return '<p class="none meta">' + T('No messages yet.') + '</p>';
+    let day = '';
+    return ms.map(m => { const d = dayLabel(m.created_at), sep = d !== day ? '<div class="tg-day"><span>' + esc(d) + '</span></div>' : ''; day = d; return sep + bubble(m); }).join('');
+  }
+  function chatItem(r, on) {
+    const ms = threadOf(r.id), last = ms[ms.length - 1], n = unreadOf(r.id);
+    const snip = last ? (S.user && last.sender_id === S.user.id ? T('You') + ': ' : '') + last.body : T('No messages yet.');
+    return '<a class="tg-item' + (on ? ' on' : '') + '" href="' + chatHref(r.id) + '"' + (on ? ' aria-current="true"' : '') + '><span class="tg-av" aria-hidden="true">' + esc(initial(r.name)) + '</span>' +
+      '<span class="tg-main"><span class="tg-top"><b class="tg-name">' + esc(r.name) + '</b>' + (last ? '<time>' + esc(isToday(last.created_at) ? hhmm(last.created_at) : shortDay(last.created_at)) + '</time>' : '') + '</span>' +
+      '<span class="tg-bot"><span class="tg-snip">' + esc(snip) + '</span>' + (n ? '<span class="tg-badge" aria-label="' + esc(T('New message')) + '">' + n + '</span>' : '') + '</span></span></a>';
+  }
+  // The open chat: who it is with, the messages, and the box to write in.
+  function chatPane(r) {
+    const sub = S.role === 'staff' ? esc(orgOf(r.organizer_id).org_name || T('Unknown organizer')) : 'Grab';
+    return '<section class="tg-chat" data-thread="' + esc(r.id) + '" aria-label="' + esc(r.name) + '">' +
+      '<header class="tg-head"><a class="tg-back" href="' + chatHref() + '" aria-label="' + esc(T('Back')) + '">&#8249;</a><span class="tg-av" aria-hidden="true">' + esc(initial(r.name)) + '</span>' +
+      '<div class="tg-title"><b>' + esc(r.name) + '</b><span class="meta">' + sub + ', ' + esc(fdate(r.event_date)) + '</span></div></header>' +
+      '<div class="msgs">' + bubblesHtml(threadOf(r.id)) + '</div>' +
+      '<form class="chatf" data-req="' + esc(r.id) + '" novalidate><textarea id="m-' + esc(r.id) + '" name="body" rows="1" maxlength="1000" aria-label="' + esc(T('Write a message')) + '" placeholder="' + esc(T('Write a message')) + '"></textarea>' +
       '<button class="btn main" type="submit">' + T('Send') + '</button></form></section>';
   }
-  // A card with one request's chat. Staff and organizers see the same card.
-  const threadCard = (r, sub) => '<article class="card"><h3>' + esc(r.name) + '</h3><p class="meta">' + sub + '</p>' + threadHtml(r) + '</article>';
-  // Requests with the newest message first, then by event date.
-  const lastAt = r => { const ms = threadOf(r.id); return ms.length ? ms[ms.length - 1].created_at : ''; };
-  const byLastMessage = list => list.slice().sort((a, b) => String(lastAt(b)).localeCompare(String(lastAt(a))) || daysTo(a.event_date) - daysTo(b.event_date));
-  // Show a new message in its open thread. Live updates and the sender's own send both come here.
+  // The whole chat screen. Opening a chat marks it as seen before the list and the tab count are drawn.
+  function chatsHtml(openId, empty) {
+    const list = chatList(), open = list.find(r => r.id === openId);
+    if (open) markSeen(open.id);
+    return '<div class="tg' + (open ? ' open' : '') + '"><nav class="tg-list" aria-label="' + esc(T('Messages')) + '">' +
+      (list.length ? list.map(r => chatItem(r, open && r.id === open.id)).join('') : '<p class="meta tg-none">' + empty + '</p>') + '</nav>' +
+      (open ? chatPane(open) : '<div class="tg-chat tg-pick"><p class="meta">' + T('Select a chat') + '</p></div>') + '</div>';
+  }
+  // After the chat screen is drawn: show the newest message and, on a computer, put the cursor in the box.
+  function chatReady() {
+    const box = $('.tg-chat .msgs');
+    if (box) box.scrollTop = box.scrollHeight;
+    const ta = $('.tg-chat textarea');
+    if (ta && window.matchMedia && matchMedia('(pointer: fine)').matches) ta.focus();
+  }
+  function updateChatBadge() {
+    const a = $('.tabs a[href="' + chatHref() + '"]');
+    if (!a) return;
+    const n = unreadChats();
+    let c = $('.count', a);
+    if (!n) { if (c) c.remove(); return; }
+    if (!c) { a.insertAdjacentHTML('beforeend', ' <span class="count"></span>'); c = $('.count', a); }
+    c.textContent = n;
+  }
+  // A new message, from live updates or from this user's own send.
   function gotMsg(m) {
     if (!m || !m.id || S.msgs.some(x => x.id === m.id)) return;
     S.msgs.push(m);
-    const box = $('[data-thread="' + m.request_id + '"] .msgs');
-    if (box) { const none = $('.none', box); if (none) none.remove(); box.insertAdjacentHTML('beforeend', bubble(m)); box.scrollTop = box.scrollHeight; }
-    if (!S.user || m.sender_id !== S.user.id) toast(T('New message'));
+    const box = $('.tg-chat[data-thread="' + m.request_id + '"] .msgs');
+    if (box) { box.innerHTML = bubblesHtml(threadOf(m.request_id)); box.scrollTop = box.scrollHeight; if (!document.hidden) markSeen(m.request_id); }
+    const list = $('.tg-list');
+    if (list) { const openId = box ? m.request_id : null; list.innerHTML = chatList().map(r => chatItem(r, r.id === openId)).join(''); }
+    updateChatBadge();
+    if ((!S.user || m.sender_id !== S.user.id) && (!box || document.hidden)) toast(T('New message'));
   }
   // Live updates. If they fail, Refresh still loads new messages.
   function listen() {
@@ -322,12 +379,13 @@
     const h = decodeURIComponent(location.hash.slice(1));
     if (!S.user) return renderAuth(h === 'signup' ? 'signup' : 'signin');
     if (!S.role || S.role === 'error') return;
-    if (S.role === 'staff') { const t = h.startsWith('grab/') ? h.slice(5) : 'queue'; return renderStaff(TABS.includes(t) ? t : 'queue'); }
+    if (S.role === 'staff') { const p = (h.startsWith('grab/') ? h.slice(5) : 'queue').split('/'); return renderStaff(TABS.includes(p[0]) ? p[0] : 'queue', p[1] || null); }
     if (S.role === 'organizer') {
       if (h === 'new') return renderForm(null);
       if (h.startsWith('edit/')) return renderForm(h.slice(5));
       if (h === 'profile') return renderProfile();
-      return renderOrganizer(h === 'messages' || h === 'past' ? h : 'requests');
+      const p = h.split('/');
+      return renderOrganizer(p[0] === 'messages' || p[0] === 'past' ? p[0] : 'requests', p[0] === 'messages' ? p[1] || null : null);
     }
     app.innerHTML = '<section class="band"><div class="wrap narrow"><h1>' + T('No organizer profile') + '</h1><p class="meta">' + T('This account has no organizer profile. Sign out and create an organizer account, or ask Grab staff for access.') + '</p></div></section>';
   }
@@ -480,23 +538,21 @@
       (c.dt >= 0 ? kitHtml(r) : '') +
       (open ? tipsHtml(c) : '') +
       (open ? '<div class="row-end"><a class="btn" href="#edit/' + esc(r.id) + '">' + T('Edit') + '</a><button class="btn danger" type="button" data-withdraw="' + esc(r.id) + '">' + T('Withdraw') + '</button></div>' : '') +
-      (r.status === 'approved' ? '<div class="row-end"><a class="btn" href="#messages">' + T('Message Grab') + '</a></div>' : '') +
+      (r.status === 'approved' ? '<div class="row-end"><a class="btn" href="#messages/' + esc(r.id) + '">' + T('Message Grab') + '</a></div>' : '') +
       '</article>';
   }
-  function renderOrganizer(tab) {
+  function renderOrganizer(tab, chatId) {
     const me = S.me;
     const rows = S.reqs.map(r => ({ q: r, c: calc(r) }));
     const upcoming = rows.filter(x => x.c.dt >= 0).sort((a, b) => a.c.dt - b.c.dt);
     const past = rows.filter(x => x.c.dt < 0).sort((a, b) => b.c.dt - a.c.dt);
-    const chats = byLastMessage(S.reqs.filter(r => r.status === 'approved'));
-    // Threads where Grab wrote last, so the organizer owes a reply.
-    const waiting = chats.filter(r => { const ms = threadOf(r.id); return ms.length && ms[ms.length - 1].from_staff; }).length;
     const head = h => '<div class="sec-head"><h2>' + h + '</h2><button class="btn small" id="refresh" type="button">' + T('Refresh') + '</button></div>';
     const body = tab === 'messages'
-      ? head(T('Messages')) + (chats.length ? '<div class="cards">' + chats.map(r => threadCard(r, esc(fdate(r.event_date)))).join('') + '</div>' : '<div class="empty">' + T('Chat opens when Grab approves a request.') + '</div>')
+      ? head(T('Messages')) + chatsHtml(chatId, T('Chat opens when Grab approves a request.'))
       : tab === 'past'
       ? head(T('Past events')) + (past.length ? '<div class="cards">' + past.map(orgCard).join('') + '</div>' : '<div class="empty">' + T('No past events yet.') + '</div>')
       : head(T('Your requests')) + (upcoming.length ? '<div class="cards">' + upcoming.map(orgCard).join('') + '</div>' : '<div class="empty">' + T('No upcoming requests yet. <a href="#new">Send your first event</a>.') + '</div>');
+    const waiting = unreadChats();
     app.innerHTML = `
 <section class="band head"><div class="wrap head-grid">
   <div><h1>${esc(me.org_name)}</h1>
@@ -505,6 +561,7 @@
 </div></section>
 <nav class="tabs" aria-label="${esc(T('Sections'))}"><div class="wrap">${OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' : '') + '"' + (t[0] === tab ? ' aria-current="page"' : '') + '>' + T(t[2]) + (t[0] === 'messages' && waiting ? ' <span class="count">' + waiting + '</span>' : '') + '</a>').join('')}</div></nav>
 <section class="band"><div class="wrap">${body}</div></section>`;
+    if (tab === 'messages') chatReady();
   }
 
   function renderProfile() {
@@ -652,15 +709,13 @@
   }
 
   /* ---------- Grab staff ---------- */
-  function renderStaff(tab) {
+  function renderStaff(tab, chatId) {
     const up = S.reqs.filter(r => daysTo(r.event_date) >= 0);
     const rk = ranked(up);
     const need = rk.pass.filter(x => ['fund', 'part', 'wait'].includes(x.st));
     const B = rk.budget || 1;
     const segs = rk.pass.concat(rk.fail).filter(x => (x.st === 'approved' && num(x.q.approved_amount) > 0) || x.sugg > 0);
-    // Threads where the organizer wrote last, so Grab owes a reply.
-    const waiting = S.reqs.filter(r => { const ms = threadOf(r.id); return r.status === 'approved' && ms.length && !ms[ms.length - 1].from_staff; }).length;
-    const count = { queue: need.length, messages: waiting };
+    const count = { queue: need.length, messages: unreadChats() };
     app.innerHTML = `
 <section class="band top slim"><div class="wrap">
   <h1 class="sr">${T('Partnership review')}</h1>
@@ -675,7 +730,7 @@
 <section class="band"><div class="wrap" id="tab"></div></section>`;
     const el = $('#tab');
     if (tab === 'queue') tabQueue(el, rk, need);
-    else if (tab === 'messages') tabMessages(el);
+    else if (tab === 'messages') { tabMessages(el, chatId); updateChatBadge(); chatReady(); }
     else if (tab === 'all') tabAll(el, rk);
     else if (tab === 'organizers') tabOrgs(el);
     else if (tab === 'results') tabResults(el);
@@ -729,12 +784,9 @@
   </form>
 </article>`;
   }
-  // One thread per approved request. Threads with the newest message come first.
-  function tabMessages(el) {
-    const ok = byLastMessage(S.reqs.filter(r => r.status === 'approved'));
-    el.innerHTML = '<h2>' + T('Messages') + '</h2>' + (ok.length
-      ? '<div class="cards">' + ok.map(r => threadCard(r, esc(orgOf(r.organizer_id).org_name || T('Unknown organizer')) + ', ' + esc(fdate(r.event_date)))).join('') + '</div>'
-      : '<div class="empty">' + T('No approved requests yet.') + '</div>');
+  // The staff chat screen: one chat per approved request, newest message first.
+  function tabMessages(el, chatId) {
+    el.innerHTML = '<h2>' + T('Messages') + '</h2>' + chatsHtml(chatId, T('No approved requests yet.'));
   }
   function tabQueue(el, rk, need) {
     const recent = rk.rows.filter(x => x.q.status === 'approved' || x.q.status === 'declined').sort((a, b) => String(b.q.reviewed_at || '').localeCompare(String(a.q.reviewed_at || '')));
@@ -935,10 +987,29 @@ ${past.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e
     busy(btn, true, T('Sending'));
     try {
       const m = await q(sb.from('messages').insert({ request_id: f.dataset.req, body: body.slice(0, 1000), from_staff: S.role === 'staff' }).select().single());
-      ta.value = '';
+      ta.value = ''; ta.style.height = '';
       gotMsg(m);
+      // Email the other side. The chat still works if the email fails.
+      sb.functions.invoke('notify', { body: { message_id: m.id } }).catch(() => {});
     } catch (e) { toast(friendly(e), true); }
     busy(btn, false);
+    if (document.activeElement === btn || document.activeElement === document.body) ta.focus();
+  });
+  // Enter sends on a computer, Shift+Enter makes a new line. On a phone, Enter makes a new line and the button sends.
+  app.addEventListener('keydown', ev => {
+    const ta = ev.target.closest ? ev.target.closest('.chatf textarea') : null;
+    if (!ta || ev.key !== 'Enter' || ev.shiftKey || ev.isComposing) return;
+    if (!(window.matchMedia && matchMedia('(pointer: fine)').matches)) return;
+    ev.preventDefault();
+    const f = ta.form;
+    if (f.requestSubmit) f.requestSubmit(); else f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  });
+  // The message box grows with the text, up to a few lines.
+  app.addEventListener('input', ev => {
+    const ta = ev.target.closest ? ev.target.closest('.chatf textarea') : null;
+    if (!ta) return;
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(140, ta.scrollHeight) + 'px';
   });
   app.addEventListener('click', async ev => {
     const t = ev.target;

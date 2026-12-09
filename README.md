@@ -13,7 +13,7 @@ Built for the Grab Cambodia event partnership challenge (Dichi Academy Techprene
 3. **Score out of 100** from four weighted questions: audience fit 30, likely mobility demand 25, measurable value 20, brand visibility 25. Only Grab staff see it.
 4. **Level.** A score at or above the review line (60) goes to Grab's weekly review. Below it, the organizer gets the free kit (ride link, QR code, poster) and can buy vouchers. A failed check gets the free kit automatically.
 5. **Grab decides.** Staff see a ranked queue with a suggested amount that follows the monthly budget. They approve, ask for details, or decline, and verify new organizers.
-6. **Chat.** After Grab approves a request, Grab and the organizer can message each other on that request. New messages appear live.
+6. **Chat.** After Grab approves a request, Grab and the organizer can message each other on that request, in a Telegram-style chat screen. New messages appear live, and the other side gets an email (at most one per chat every 10 minutes).
 7. **Share and measure.** Each request has a public ride link and QR code. After the event, staff enter rides, new users and spend, and the Results tab shows cost per new user above and below the review line.
 
 ## Accounts
@@ -38,10 +38,11 @@ Built for the Grab Cambodia event partnership challenge (Dichi Academy Techprene
 ## Set it up from scratch
 
 1. Create a Supabase project. Run `supabase/schema.sql` in the SQL editor.
-2. Deploy the function: `supabase functions deploy register --no-verify-jwt`.
+2. Deploy the functions: `supabase functions deploy register --no-verify-jwt` and `supabase functions deploy notify`.
 3. Put your project URL and anon key in `config.js`.
 4. Deploy the folder as a static site. On Render: New Static Site, build command `echo "No build step"`, publish directory `.` (or use `render.yaml`).
 5. Optional: in Supabase Authentication settings, turn on leaked password protection.
+6. Optional, for chat emails: add an Edge Function secret `RESEND_API_KEY` (or `BREVO_API_KEY`), and `MAIL_FROM` if you have your own sender. Without a key, the chat works but sends no email. Resend without your own domain only delivers to the email you signed up with.
 
 ## Working as a team
 
