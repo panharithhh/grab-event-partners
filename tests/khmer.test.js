@@ -90,6 +90,10 @@ function makeFake(db) {
   }
   return {
     from: t => new B(t),
+    storage: { from: () => ({
+      upload: async (path, file) => { (db.files = db.files || {})[path] = file.name || 'file'; return { data: { path }, error: null }; },
+      createSignedUrl: async (path) => ({ data: { signedUrl: 'https://files.example/' + path + '?token=t' }, error: null })
+    }) },
     channel: () => ({ on() { return this; }, subscribe() { return this; } }),
     removeChannel: () => {},
     rpc: async (name, args) => { const r = db.requests.find(x => x.code === String(args.p_code).toUpperCase() && x.status !== 'declined'); if (!r) return { data: null, error: null }; const o = db.organizers.find(x => x.id === r.organizer_id), R = db.rules[0]; return { data: { name: r.name, event_date: r.event_date, venue: r.venue, org_name: o.org_name, approved: r.status === 'approved', ask_rides: r.ask_rides, max_off: R.max_off, rides: R.rides_per_rider }, error: null }; },
@@ -153,7 +157,7 @@ function openWith(url, db, { lang, navLang } = {}) {
   w.eval(fs.readFileSync(ROOT + 'app.js', 'utf8'));
   return { w, d: w.document, errors };
 }
-const OK = /^(Grab|QR|CSV|BookMe|Google|Maps|Telegram|Event|Partner|EN|English|http|https|yourname)$/;
+const OK = /^(Grab|QR|CSV|PDF|MB|BookMe|Google|Maps|Telegram|Event|Partner|EN|English|http|https|yourname)$/;
 function allowList(db, extra) {
   const a = [];
   db.organizers.forEach(o => a.push(o.org_name, o.contact_name, o.email, o.phone, o.telegram));

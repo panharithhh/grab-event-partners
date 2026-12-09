@@ -433,7 +433,15 @@ window.EP_KM = {
   "Why this decision? Only Grab sees this.": "ហេតុអ្វីសម្រេចបែបនេះ? មានតែ Grab ទេដែលឃើញ។",
   "For example, strong student crowd and late finish, so many rides.": "ឧទាហរណ៍៖ មានសិស្សនិស្សិតច្រើន ហើយបញ្ចប់យឺត ដូច្នេះមានការជិះច្រើន។",
   "Write a short reason for this decision.": "សរសេរមូលហេតុខ្លីសម្រាប់ការសម្រេចនេះ។",
-  "Why this decision": "មូលហេតុនៃការសម្រេច"
+  "Why this decision": "មូលហេតុនៃការសម្រេច",
+  "Open PDF": "បើក PDF",
+  "Attached: {f}": "បានភ្ជាប់៖ {f}",
+  "Attach a PDF (optional)": "ភ្ជាប់ឯកសារ PDF (មិនចាំបាច់)",
+  "Attached: {f}. Choose a new file to replace it.": "បានភ្ជាប់៖ {f}។ ជ្រើសរើសឯកសារថ្មីដើម្បីជំនួស។",
+  "For example, a proposal, ticket report or site map. Up to 10 MB.": "ឧទាហរណ៍៖ សំណើ របាយការណ៍សំបុត្រ ឬប្លង់ទីតាំង។ មិនលើស 10 MB។",
+  "The file must be a PDF.": "ឯកសារត្រូវតែជា PDF។",
+  "The PDF must be 10 MB or smaller.": "PDF ត្រូវមានទំហំមិនលើស 10 MB។",
+  "Document": "ឯកសារ"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

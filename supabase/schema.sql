@@ -300,6 +300,18 @@ create policy "decisions staff read" on public.decisions for select to authentic
 create policy "decisions staff write" on public.decisions for insert to authenticated with check (public.is_staff() and decided_by = auth.uid());
 create policy "decisions staff change" on public.decisions for update to authenticated using (public.is_staff()) with check (public.is_staff() and decided_by = auth.uid());
 
+-- A PDF the organizer attaches to a request, in a private bucket.
+alter table public.requests
+  add column if not exists doc_path text not null default '' check (char_length(doc_path) <= 300),
+  add column if not exists doc_name text not null default '' check (char_length(doc_name) <= 200);
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('docs', 'docs', false, 10485760, '{application/pdf}') on conflict (id) do nothing;
+-- Organizers upload only into their own folder (named by their user id). Staff read every file.
+create policy "docs upload own folder" on storage.objects for insert to authenticated
+  with check (bucket_id = 'docs' and (storage.foldername(name))[1] = (select auth.uid())::text);
+create policy "docs read own or staff" on storage.objects for select to authenticated
+  using (bucket_id = 'docs' and ((storage.foldername(name))[1] = (select auth.uid())::text or (select public.is_staff())));
+
 -- To make an existing account Grab staff (run as admin in the SQL editor):
 --   insert into public.staff (user_id, display_name)
 --   select id, 'Grab partnerships reviewer' from auth.users where email = 'someone@example.com';

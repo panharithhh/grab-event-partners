@@ -29,6 +29,7 @@ function seed() {
   R('tech','Campus Tech Fair',0,42,'Campus Hall A',true,false,3000,5,4,3,1,5,[0,1,2],[0,1,2,3],300,false,'approved','Approved',975,null,null,null);
   R('river','Riverside Concert Night',1,56,'Riverside Park stage',true,false,6000,4,4,3,2,5,[0,2],[0,1],0,true,'submitted','',null,null,null,null);
   db.requests[db.requests.length - 1].travel_note = 'The last bus leaves before the show ends.';
+  Object.assign(db.requests[db.requests.length - 1], { doc_path: 'org/concert-plan.pdf', doc_name: 'Concert plan.pdf' });
   R('eng','English Speech Final',0,45,'Youth Center',true,false,1200,5,5,2,0,4,[1,2],[1,3],0,false,'info','Please share your registration list.',null,null,null,null);
   R('market','City Food and Craft Market',4,49,'Old market square',true,false,5000,3,2,2,1,1,[0,2,3],[1,2],150,false,'submitted','',null,null,null,null);
   R('cars','Family Car Show',5,35,'Exhibition ground',true,false,4000,0,1,0,1,3,[0,1,2,3],[1,2,3],500,true,'submitted','',null,null,null,null);
@@ -96,6 +97,10 @@ function makeFake(db) {
   }
   return {
     from: t => new B(t),
+    storage: { from: () => ({
+      upload: async (path, file) => { (db.files = db.files || {})[path] = file.name || 'file'; return { data: { path }, error: null }; },
+      createSignedUrl: async (path) => ({ data: { signedUrl: 'https://files.example/' + path + '?token=t' }, error: null })
+    }) },
     channel: () => ({ on() { return this; }, subscribe() { return this; } }),
     removeChannel: () => {},
     rpc: async (name, args) => { const r = db.requests.find(x => x.code === String(args.p_code).toUpperCase() && x.status !== 'declined'); if (!r) return { data: null, error: null }; const o = db.organizers.find(x => x.id === r.organizer_id), R = db.rules[0]; return { data: { name: r.name, event_date: r.event_date, venue: r.venue, org_name: o.org_name, approved: r.status === 'approved', ask_rides: r.ask_rides, max_off: R.max_off, rides: R.rides_per_rider }, error: null }; },
@@ -123,7 +128,7 @@ function open(url, db) {
   vc.on('error', e => errors.push(String(e)));
   const dom = new JSDOM(html, { url, runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc });
   const w = dom.window;
-  w.scrollTo = () => {}; w.print = () => { w.__printed = true; }; w.prompt = () => null;
+  w.scrollTo = () => {}; w.open = () => { const t = { location: { href: '' }, close() {} }; w.__opened = t; return t; }; w.print = () => { w.__printed = true; }; w.prompt = () => null;
   w.HTMLDialogElement.prototype.showModal = function () { this.open = true; setTimeout(() => { this.returnValue = 'ok'; this.open = false; this.dispatchEvent(new w.Event('close')); }, 5); };
   Object.defineProperty(w.navigator, 'clipboard', { value: { writeText: async t => { w.__clip = t; } } });
   w.supabase = { createClient: () => makeFake(db) };
@@ -166,11 +171,13 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   const heads = [...d.querySelectorAll('#fReq .formsec h2')].map(x => x.textContent);
   check('form has the 4 questions and no points', heads.slice(1, 5).join(' | ') === 'Audience fit | Likely mobility demand | Measurable value | Brand visibility' && !/points|\+\d/.test(d.getElementById('fReq').textContent), heads.join(' | '));
   setv(d, 'r-n3', 'A Grab photo booth at the entrance.');
+  Object.defineProperty(d.getElementById('r-doc'), 'files', { value: [new w.File(['%PDF-1.4'], 'film-night-plan.pdf', { type: 'application/pdf' })] });
   check('instant check shows the 4 checks and no score', d.querySelectorAll('#live .checks li').length === 4 && !d.querySelector('#live .num') && !/score|points/i.test(txt(d, '#live')), txt(d, '#live'));
   submit(w, d.getElementById('fReq')); await sleep(150);
   check('new request saved and listed', d.querySelectorAll('.card.req').length === 2 && txt(d, '#toast').startsWith('Sent'), d.querySelectorAll('.card.req').length + ' / ' + txt(d, '#toast'));
   const mine = db.requests.find(r => r.name === 'Test Film Night');
   check('stored with booth fee and owner', mine && mine.booth_fee === 200 && mine.organizer_id === db.organizers.find(o => o.email === 'riverside@example.com').id && mine.status === 'submitted');
+  check('PDF is uploaded into the organizer folder', mine && mine.doc_name === 'film-night-plan.pdf' && mine.doc_path.startsWith(mine.organizer_id + '/') && (db.files || {})[mine.doc_path] === 'film-night-plan.pdf', mine && mine.doc_path);
   check('free-text note is stored', mine && mine.brand_note === 'A Grab photo booth at the entrance.' && mine.audience_note === '', mine && mine.brand_note);
   await go(w, '#edit/' + mine.id);
   setv(d, 'r-notes', 'Updated note'); submit(w, d.getElementById('fReq')); await sleep(150);
@@ -199,11 +206,15 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   check('queue has 2 cards, concert first', q1.length === 2 && q1[0].querySelector('h3').textContent === 'Riverside Concert Night', q1.map(x => x.querySelector('h3').textContent).join(', '));
   const factRows = [...q1[0].querySelectorAll('.kv tr')].map(tr => tr.querySelector('th').textContent + ' = ' + tr.querySelector('td').textContent.replace(/\s+/g, ' ').trim());
   const topRows = [...q1[0].querySelectorAll('.qbody > .kv tr')].map(tr => tr.querySelector('th').textContent);
-  check('review card shows only key facts first', topRows.join(',') === 'Organizer,Date,Cost estimate,Suggested' && q1[0].querySelectorAll('.bars4 .br').length === 4 && factRows.includes('Cost estimate = $1,350 in rides = $1,350'), topRows.join(','));
+  check('review card shows only key facts first', topRows.join(',') === 'Organizer,Date,Cost estimate,Suggested,Document' && q1[0].querySelectorAll('.bars4 .br').length === 4 && factRows.includes('Cost estimate = $1,350 in rides = $1,350'), topRows.join(','));
   check('review card shows past work with Grab', factRows[0].includes('Worked with Grab once') && factRows.some(x => x.startsWith('Riverside Rooftop Session') && x.includes('310 rides, 62 new Grab users')), factRows.join(' | '));
   check('staff see the organizer note', factRows.includes('Likely mobility demand = The last bus leaves before the show ends.'), factRows.join(' | '));
   check('concert suggestion is the budget left', q1[0].querySelector('[name=amount]').value === '1025', q1[0].querySelector('[name=amount]').value);
   check('speech waits for budget', q1[1].textContent.includes('The budget is used up'));
+  const docRow = [...q1[0].querySelectorAll('.qbody > .kv tr')].find(tr => tr.querySelector('th').textContent === 'Document');
+  check('staff see the PDF at first glance', !!docRow && docRow.textContent.includes('Concert plan.pdf'));
+  docRow.querySelector('[data-doc]').click(); await sleep(60);
+  check('Open PDF opens a short-lived link', w.__opened && w.__opened.location.href === 'https://files.example/org/concert-plan.pdf?token=t', w.__opened && w.__opened.location.href);
   check('score bars sit under More details', !!q1[0].querySelector('.more .bars4') && !q1[0].querySelector('.qbody > .bars4'));
   submit(w, q1[0].querySelector('.qact'), q1[0].querySelector('button[value=approve]')); await sleep(120);
   check('approve needs a short reason', txt(q1[0], '.qact .err') === 'Write a short reason for this decision.' && db.requests.find(r => r.name === 'Riverside Concert Night').status === 'submitted', txt(q1[0], '.qact .err'));

@@ -218,6 +218,8 @@
   }
   // The four scored questions as bars: what the ranking is based on, for a first look.
   const barsHtml = c => { const wt = wsum(); return '<div class="bars4">' + QS.map((x, i) => { const m = num(S.rules.weights[i]) / wt * 100; return '<div class="br"><span>' + T(x[0]) + '</span><span class="mt8"><span style="width:' + (m ? c.p[i] / m * 100 : 0) + '%"></span></span><span class="v">' + T('{a} of {b}', { a: Math.round(c.p[i]), b: Math.round(m) }) + '</span></div>'; }).join('') + '</div>'; };
+  // A button that opens the organizer's PDF through a link that works for 10 minutes.
+  const docBtn = r => '<button class="btn small" type="button" data-doc="' + esc(r.doc_path) + '">' + T('Open PDF') + '</button> <span class="meta">' + esc(r.doc_name) + '</span>';
   // Why staff approved or declined a request (staff only).
   const reasonOf = id => { const d = S.dec.find(x => x.request_id === id); return d ? d.reason : ''; };
   // This organizer's earlier requests that Grab approved, newest first.
@@ -545,6 +547,7 @@
       timeline(sg) +
       (r.decision_note ? '<p class="msg"><b>' + T('Message from Grab:') + '</b> ' + esc(r.decision_note) + '</p>' : '') +
       levelHtml(r, c) + resultsHtml(r) +
+      (r.doc_path ? '<p class="meta">' + T('Attached: {f}', { f: esc(r.doc_name) }) + ' <button class="btn small" type="button" data-doc="' + esc(r.doc_path) + '">' + T('Open PDF') + '</button></p>' : '') +
       (c.dt >= 0 ? kitHtml(r) : '') +
       (open ? tipsHtml(c) : '') +
       (open ? '<div class="row-end"><a class="btn" href="#edit/' + esc(r.id) + '">' + T('Edit') + '</a><button class="btn danger" type="button" data-withdraw="' + esc(r.id) + '">' + T('Withdraw') + '</button></div>' : '') +
@@ -649,6 +652,7 @@
     <div class="formsec">${secHead(2)}
       <div class="f"><label for="r-proof">${T('What can you show?')}</label><select id="r-proof">${PRF.map(o => opt(o[1], T(o[0]), d.proof)).join('')}</select></div>
       <div class="f"><label for="r-plink">${T('Link to the proof')}</label><input id="r-plink" type="url" maxlength="300" placeholder="https://" value="${esc(d.proof_link)}"><span class="hint">${T('A shared folder or screenshot link, for example ticket sales from BookMe+.')}</span></div>
+      <div class="f"><label for="r-doc">${T('Attach a PDF (optional)')}</label><input id="r-doc" type="file" accept="application/pdf,.pdf"><span class="hint">${d.doc_name ? T('Attached: {f}. Choose a new file to replace it.', { f: esc(d.doc_name) }) : T('For example, a proposal, ticket report or site map. Up to 10 MB.')}</span></div>
       <fieldset id="r-pro"><legend>${T('How you will share the Grab QR code')}</legend>${PRO.map((o, i) => box('pro', i, o, d.promotion)).join('')}</fieldset>
       ${noteBox(2, T('Other ways Grab can measure results (optional)'), T('For example, we can share the guest list or a survey after the event.'))}
     </div>
@@ -697,11 +701,21 @@
         : v.people < 1 ? ['r-people', T('Add how many people you expect.')]
         : v.proof_link && !isUrl(v.proof_link) ? ['r-plink', T('The proof link must start with http:// or https://.')] : null;
       if (bad) { err.textContent = bad[1]; $('#' + bad[0]).focus(); return; }
+      const file = $('#r-doc').files && $('#r-doc').files[0];
+      if (file && !/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { err.textContent = T('The file must be a PDF.'); $('#r-doc').focus(); return; }
+      if (file && file.size > 10 * 1024 * 1024) { err.textContent = T('The PDF must be 10 MB or smaller.'); $('#r-doc').focus(); return; }
       err.textContent = '';
       const row = Object.assign({}, v);
       delete row.created_at;
       busy(btn, true, ex ? T('Saving') : T('Sending'));
       try {
+        // The PDF goes into the organizer's own folder in private storage. Only they and Grab staff can open it.
+        if (file) {
+          const path = S.user.id + '/' + (crypto.randomUUID ? crypto.randomUUID() : Date.now()) + '.pdf';
+          const up = await sb.storage.from('docs').upload(path, file, { contentType: 'application/pdf', upsert: false });
+          if (up.error) throw up.error;
+          row.doc_path = path; row.doc_name = file.name.slice(0, 200);
+        }
         if (ex) await q(sb.from('requests').update(row).eq('id', ex.id).select().single());
         else await q(sb.from('requests').insert(row).select().single());
         await loadAll();
@@ -769,7 +783,8 @@
       [T('Date'), esc(fdate(r.event_date)) + ' (' + when(c.dt) + ')'],
       [T('Cost estimate'), cost],
       [T('Suggested'), suggest],
-      r.status === 'info' ? [T('Waiting for the organizer'), esc(r.decision_note)] : null
+      r.status === 'info' ? [T('Waiting for the organizer'), esc(r.decision_note)] : null,
+      r.doc_path ? [T('Document'), docBtn(r)] : null
     ];
     const more = [
       [T('Venue'), esc(r.venue || T('Venue not given'))],
@@ -851,7 +866,7 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll" s
       '<span class="chip ' + pill[0] + '">' + esc(pill[1]) + '</span>' +
       (f ? '' : '<span class="track" aria-hidden="true"><span class="fill' + (c.score < line ? ' low' : '') + '" style="width:' + c.score + '%"></span><span class="thr" style="left:' + line + '%"></span></span>') +
       '</span><span class="sc">' + (f ? '<span class="small">' + T('No score') + '</span>' : c.score) + '</span></button>' +
-      '<div class="det" id="d-' + id + '"' + (o ? '' : ' hidden') + '>' + scoreHtml(c) + kvHtml([[T('Asks for'), esc(asks(r))], [T('Cost estimate'), money(c.cost)]].concat(noteRows(r), [reasonOf(r.id) ? [T('Why this decision'), esc(reasonOf(r.id))] : null, r.decision_note ? [T('Message from Grab'), esc(r.decision_note)] : null])) + '</div></li>';
+      '<div class="det" id="d-' + id + '"' + (o ? '' : ' hidden') + '>' + scoreHtml(c) + kvHtml([[T('Asks for'), esc(asks(r))], [T('Cost estimate'), money(c.cost)]].concat(noteRows(r), [r.doc_path ? [T('Document'), docBtn(r)] : null, reasonOf(r.id) ? [T('Why this decision'), esc(reasonOf(r.id))] : null, r.decision_note ? [T('Message from Grab'), esc(r.decision_note)] : null])) + '</div></li>';
   }
   function tabAll(el, rk) {
     const line = num(S.rules.review_line), mark = '<li class="div" aria-hidden="true">' + T('Review line: score {l}', { l: line }) + '</li>';
@@ -1035,6 +1050,17 @@ ${past.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e
     const t = ev.target;
     const cp = t.closest('[data-copy]');
     if (cp) return copyText(cp.dataset.copy, T('Link copied.'));
+    const dc = t.closest('[data-doc]');
+    if (dc) {
+      // Open the tab first, so the browser does not block it, then send it to the short-lived link.
+      const tab = window.open('', '_blank');
+      try {
+        const { data, error } = await sb.storage.from('docs').createSignedUrl(dc.dataset.doc, 600);
+        if (error) throw error;
+        if (tab) tab.location.href = data.signedUrl; else location.href = data.signedUrl;
+      } catch (e) { if (tab) tab.close(); toast(friendly(e), true); }
+      return;
+    }
     const ps = t.closest('[data-poster]');
     if (ps) { const r = S.reqs.find(x => x.id === ps.dataset.poster); if (r) printPoster(r); return; }
     const wd = t.closest('[data-withdraw]');
