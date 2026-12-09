@@ -438,7 +438,19 @@ window.EP_KM = {
   "No chats yet.": "មិនទាន់មានការជជែកនៅឡើយទេ។",
   "Grab needs more details. Reply in Messages, or edit your request and send it again.": "Grab ត្រូវការព័ត៌មានបន្ថែម។ សូមឆ្លើយតបក្នុងផ្ទាំងសារ ឬកែសំណើរបស់អ្នក ហើយផ្ញើម្តងទៀត។",
   "Goes to the chat. Needed when you ask for details.": "សារនេះនឹងបង្ហាញក្នុងការជជែក។ ត្រូវតែសរសេរ នៅពេលអ្នកស្នើសុំព័ត៌មានបន្ថែម។",
-  "Sent {d}": "បានផ្ញើ {d}"
+  "Sent {d}": "បានផ្ញើ {d}",
+  "Budget": "ថវិកា",
+  "Approved on": "អនុម័តនៅ",
+  "Set how much Grab gives each month and how the cost of each event is estimated.": "កំណត់ចំនួនថវិកាដែល Grab ផ្តល់ជារៀងរាល់ខែ និងរបៀបប៉ាន់ស្មានថ្លៃនៃព្រឹត្តិការណ៍នីមួយៗ។",
+  "over the budget": "លើសថវិកា",
+  "left in {month}": "នៅសល់ក្នុងខែ{month}",
+  "Approved in {month}": "បានអនុម័តក្នុងខែ{month}",
+  "Nothing approved this month yet.": "មិនទាន់មានការអនុម័តក្នុងខែនេះនៅឡើយទេ។",
+  "Budget settings": "ការកំណត់ថវិកា",
+  "Save budget": "រក្សាទុកថវិកា",
+  "Budget saved. Cost estimates are updated.": "បានរក្សាទុកថវិកា។ ការប៉ាន់ស្មានថ្លៃត្រូវបានធ្វើបច្ចុប្បន្នភាពហើយ។",
+  "Example: at an event of 1,000 people, about {n} guests use the link and take {r} rides, so Grab pays up to {c}.": "ឧទាហរណ៍៖ នៅព្រឹត្តិការណ៍ដែលមានមនុស្ស 1,000 នាក់ ភ្ញៀវប្រហែល {n} នាក់ប្រើតំណ ហើយជិះ {r} ដង ដូច្នេះ Grab ចំណាយមិនលើស {c}។",
+  "The monthly budget and ride costs are set in the <a href=\"#grab/budget\">Budget</a> tab.": "ថវិកាប្រចាំខែ និងថ្លៃជិះ ត្រូវបានកំណត់នៅក្នុងផ្ទាំង <a href=\"#grab/budget\">ថវិកា</a>។"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

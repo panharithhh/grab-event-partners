@@ -234,7 +234,7 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   setv(d, 'in-email', 'reviewer@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(150);
   check('Khmer: staff page', txt(d, 'h1') === KM['Partnership review'], txt(d, 'h1'));
   check('Khmer: staff header', txt(d, '.top .kpi span') === KM['budget for {month}'].replace('{month}', KDATE.months[new Date().getMonth()]), txt(d, '.top .kpi span'));
-  for (const tab of ['queue', 'messages', 'all', 'organizers', 'results', 'rules']) {
+  for (const tab of ['queue', 'messages', 'all', 'organizers', 'results', 'budget', 'rules']) {
     await go(w, '#grab/' + tab);
     if (tab === 'all') { d.querySelector('.q .rbtn').click(); await sleep(20); }
     left = leftovers(d, allow()); check('Khmer staff tab "' + tab + '" has no English left', !left.length, left.join(' '));

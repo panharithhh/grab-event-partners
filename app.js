@@ -112,8 +112,8 @@
   const REFRESH_ICON = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3.5v3.6h-3.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const tabBar = links => '<div class="tabs"><div class="wrap"><nav aria-label="' + esc(T('Sections')) + '">' + links + '</nav><button class="btn small ghost" id="refresh" type="button" aria-label="' + esc(T('Refresh')) + '">' + REFRESH_ICON + '<span class="lbl">' + T('Refresh') + '</span></button></div></div>';
   const OTABS = [['requests', '#', N('Your requests')], ['messages', '#messages', N('Messages')], ['past', '#past', N('Past events')]];
-  const TABS = ['queue', 'messages', 'all', 'organizers', 'results', 'rules'];
-  const TAB_LABEL = { queue: N('Needs a decision'), messages: N('Messages'), all: N('All requests'), organizers: N('Organizers'), results: N('Results'), rules: N('Scoring rules') };
+  const TABS = ['queue', 'messages', 'all', 'organizers', 'results', 'budget', 'rules'];
+  const TAB_LABEL = { queue: N('Needs a decision'), messages: N('Messages'), all: N('All requests'), organizers: N('Organizers'), results: N('Results'), budget: N('Budget'), rules: N('Scoring rules') };
   // The CSV export stays in English, so that sheets and other tools can read it the same way.
   const ST_WORD = { fund: 'Needs a decision', part: 'Needs a decision, part budget', wait: 'Needs a decision, no budget left', kit: 'Free kit and vouchers', fail: 'Free kit, failed a check', approved: 'Approved', declined: 'Declined' };
   const FIELD = {
@@ -794,6 +794,7 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
     else if (tab === 'all') tabAll(el, rk);
     else if (tab === 'organizers') tabOrgs(el);
     else if (tab === 'results') tabResults(el);
+    else if (tab === 'budget') tabBudget(el);
     else tabRules(el);
   }
   const orgOf = id => S.orgs.find(o => o.id === id) || {};
@@ -985,11 +986,8 @@ ${past.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e
     <ul><li>${T('<b>On or above the review line:</b> a person decides in the weekly review. Grab pays a capped discount per ride, from the top of the list until the budget runs out.')}</li><li>${T('<b>Below the line:</b> the free kit (ride link, QR code, poster). The organizer can buy vouchers.')}</li><li>${T('<b>Failed a check:</b> the free kit, sent automatically.')}</li></ul>
     <div class="set">
       <label>${T(FIELD.review_line)}<input name="review_line" type="number" min="0" max="100" value="${num(R.review_line)}"></label>
-      <label>${T(FIELD.budget)}<input name="budget" type="number" min="0" step="100" value="${num(R.budget)}"></label>
-      <label>${T(FIELD.max_off)}<input name="max_off" type="number" min="0" step="0.25" value="${num(R.max_off)}"></label>
-      <label>${T(FIELD.take_pct)}<input name="take_pct" type="number" min="0" max="100" value="${num(R.take_pct)}"></label>
-      <label>${T(FIELD.rides_per_rider)}<input name="rides_per_rider" type="number" min="1" max="10" step="1" value="${num(R.rides_per_rider)}"></label>
-    </div></div>
+    </div>
+    <p class="small">${T('The monthly budget and ride costs are set in the <a href="#grab/budget">Budget</a> tab.')}</p></div>
 </div>
 <p class="err" id="err" role="alert"></p>
 <div class="row-end"><button class="btn" type="button" id="rDefaults">${T('Fill in the defaults')}</button><button class="btn main" type="submit">${T('Save rules')}</button></div></form>`;
@@ -998,7 +996,7 @@ ${past.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e
     f.addEventListener('input', sumNow);
     $('#rDefaults').addEventListener('click', () => {
       DEF.weights.forEach((w, i) => { f.elements['w' + i].value = w; });
-      ['review_line', 'budget', 'keep_pct', 'take_pct', 'rides_per_rider', 'max_off', 'min_people', 'min_weeks'].forEach(k => { f.elements[k].value = DEF[k]; });
+      ['review_line', 'keep_pct', 'min_people', 'min_weeks'].forEach(k => { f.elements[k].value = DEF[k]; });
       sumNow();
       toast(T('Defaults filled in. Save to apply them.'));
     });
@@ -1008,8 +1006,7 @@ ${past.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e
       const g = k => Number(f.elements[k].value);
       const patch = {
         weights: QS.map((x, i) => Math.max(0, Math.round(g('w' + i)) || 0)),
-        review_line: Math.round(g('review_line')), budget: g('budget'), keep_pct: Math.round(g('keep_pct')), take_pct: Math.round(g('take_pct')),
-        rides_per_rider: g('rides_per_rider'), max_off: g('max_off'), min_people: Math.round(g('min_people')), min_weeks: Math.round(g('min_weeks'))
+        review_line: Math.round(g('review_line')), keep_pct: Math.round(g('keep_pct')), min_people: Math.round(g('min_people')), min_weeks: Math.round(g('min_weeks'))
       };
       const bad = Object.entries(patch).find(([k, v]) => k !== 'weights' && (!isFinite(v) || v < 0));
       if (bad) { err.textContent = T('Check the value for {f}.', { f: T(FIELD[bad[0]]) }); return; }
@@ -1021,6 +1018,69 @@ ${past.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e
         await loadAll();
         toast(T('Rules saved. Every request has a new score.'));
         renderStaff('rules');
+      } catch (e) { busy(btn, false); err.textContent = friendly(e); }
+    });
+  }
+
+  // Budget: the money Grab gives each month, what was approved this month, and the numbers behind each cost estimate.
+  function tabBudget(el) {
+    const R = S.rules, month = esc(monthName()), spent = spentThisMonth(), left = num(R.budget) - spent;
+    const done = S.reqs.filter(r => r.status === 'approved' && r.reviewed_at && new Date(r.reviewed_at) >= monthStart())
+      .sort((a, b) => new Date(b.reviewed_at) - new Date(a.reviewed_at));
+    const H = { e: T('Event'), o: T('Organizer'), d: T('Approved on'), a: T('Amount') };
+    el.innerHTML = `<div class="sec-head"><h2 class="sr">${T('Budget')}</h2><p class="meta">${T('Set how much Grab gives each month and how the cost of each event is estimated.')}</p></div>
+<div class="budget">
+  <div>
+    <div class="insight">
+      <div class="card"><b>${money(R.budget)}</b>${T('budget for {month}', { month })}</div>
+      <div class="card"><b>${money(spent)}</b>${T('spent in {month}', { month })}</div>
+      <div class="card${left < 0 ? ' over' : ''}"><b>${money(Math.abs(left))}</b>${left < 0 ? T('over the budget') : T('left in {month}', { month })}</div>
+    </div>
+    <h3>${T('Approved in {month}', { month })}</h3>
+    ${done.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e + '</th><th>' + H.o + '</th><th>' + H.d + '</th><th class="n">' + H.a + '</th></tr></thead><tbody>' +
+      done.map(r => '<tr><td data-l="' + esc(H.e) + '"><b>' + esc(r.name) + '</b></td><td data-l="' + esc(H.o) + '">' + esc(orgOf(r.organizer_id).org_name || '') + '</td><td data-l="' + esc(H.d) + '">' + esc(shortDay(r.reviewed_at)) + '</td><td class="n" data-l="' + esc(H.a) + '">' + money(r.approved_amount) + '</td></tr>').join('') +
+      '</tbody><tfoot><tr><td data-l="">' + T('Total') + '</td><td></td><td></td><td class="n" data-l="' + esc(T('Total')) + '">' + money(spent) + '</td></tr></tfoot></table></div>'
+      : '<div class="empty">' + T('Nothing approved this month yet.') + '</div>'}
+  </div>
+  <form id="fBudget" class="card" novalidate>
+    <h3>${T('Budget settings')}</h3>
+    <div class="set">
+      <label class="wide">${T(FIELD.budget)}<input name="budget" type="number" min="0" step="100" value="${num(R.budget)}"></label>
+      <label>${T(FIELD.max_off)}<input name="max_off" type="number" min="0" step="0.25" value="${num(R.max_off)}"></label>
+      <label>${T(FIELD.take_pct)}<input name="take_pct" type="number" min="0" max="100" value="${num(R.take_pct)}"></label>
+      <label>${T(FIELD.rides_per_rider)}<input name="rides_per_rider" type="number" min="1" max="10" step="1" value="${num(R.rides_per_rider)}"></label>
+    </div>
+    <p class="small" id="bEx"></p>
+    <p class="err" id="err" role="alert"></p>
+    <div class="row-end"><button class="btn" type="button" id="bDefaults">${T('Fill in the defaults')}</button><button class="btn main" type="submit">${T('Save budget')}</button></div>
+  </form>
+</div>`;
+    const f = $('#fBudget'), g = k => Number(f.elements[k].value);
+    // A worked example, so the settings read as money: what one event of 1,000 people would cost.
+    const example = () => {
+      const riders = Math.round(1000 * num(R.keep_pct) / 100 * (g('take_pct') || 0) / 100), rides = riders * (g('rides_per_rider') || 0);
+      $('#bEx').textContent = T('Example: at an event of 1,000 people, about {n} guests use the link and take {r} rides, so Grab pays up to {c}.', { n: fmt(riders), r: fmt(rides), c: money(rides * (g('max_off') || 0)) });
+    };
+    example();
+    f.addEventListener('input', example);
+    $('#bDefaults').addEventListener('click', () => {
+      ['budget', 'max_off', 'take_pct', 'rides_per_rider'].forEach(k => { f.elements[k].value = DEF[k]; });
+      example();
+      toast(T('Defaults filled in. Save to apply them.'));
+    });
+    f.addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const btn = $('button[type=submit]', f), err = $('#err');
+      const patch = { budget: g('budget'), max_off: g('max_off'), take_pct: Math.round(g('take_pct')), rides_per_rider: g('rides_per_rider') };
+      const bad = Object.entries(patch).find(([k, v]) => !isFinite(v) || v < 0 || f.elements[k].value === '');
+      if (bad) { err.textContent = T('Check the value for {f}.', { f: T(FIELD[bad[0]]) }); return; }
+      err.textContent = '';
+      busy(btn, true, T('Saving'));
+      try {
+        await q(sb.from('rules').update(patch).eq('id', 1).select().single());
+        await loadAll();
+        toast(T('Budget saved. Cost estimates are updated.'));
+        renderStaff('budget');
       } catch (e) { busy(btn, false); err.textContent = friendly(e); }
     });
   }
