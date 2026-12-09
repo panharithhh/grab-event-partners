@@ -411,6 +411,18 @@ tfoot td{font-weight:700;border-bottom:0}
 .devs .meta{margin-top:0}
 @media(max-width:480px){.devs li{flex-wrap:wrap}.portal .offer .num{font-size:34px}}
 
+/* Inside the Telegram Mini App. Telegram is the sign-in, and printing and file downloads happen in a browser. */
+.tma #out,.tma [data-poster],.tma #csvDown{display:none}
+.tma-join .wrap{max-width:520px}
+.tma-join h1{font-size:clamp(30px,8.6vw,40px)}
+.tma-join .lede{margin:12px 0 22px;font-size:16px}
+.phone-row{display:flex;gap:8px;align-items:center}
+.phone-row input{flex:1;min-width:0}
+.phone-row .btn{flex:none;min-height:44px}
+.tma-alt{margin-top:18px;text-align:center}
+.tma-alt a{font-weight:600}
+@media(max-width:400px){.phone-row{flex-wrap:wrap}.phone-row .btn{width:100%}}
+
 /* ---------- chat, like Telegram ---------- */
 .tg{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);height:min(72vh,700px);border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--paper)}
 .tg-list{border-right:1px solid var(--line);overflow:auto}

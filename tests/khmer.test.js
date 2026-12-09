@@ -4,6 +4,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const qrlib = require('qrcode-generator');
 const portalFake = require('./portal-fake');
+const { tmaFake, fakeTelegram } = portalFake;
 const ROOT = require('path').join(__dirname, '..') + '/';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const pad = n => String(n).padStart(2, '0');
@@ -47,7 +48,7 @@ function seed() {
 
 function makeFake(db) {
   let session = null; const listeners = [];
-  const portal = portalFake(db);
+  const portal = portalFake(db), tma = tmaFake(db);
   const uid = () => session && session.user.id;
   const isStaff = () => db.staff.some(s => s.user_id === uid());
   const visible = t => t === 'app_settings' ? (db.app_settings || []) : t === 'devices' ? (db.devices || []).filter(x => x.organizer_id === uid()) : t === 'decisions' ? (isStaff() ? db.decisions : []) : t === 'messages' ? (isStaff() ? db.messages : db.messages.filter(m => db.requests.some(r => r.id === m.request_id && r.organizer_id === uid()))) : t === 'rules' ? db.rules : t === 'staff' ? db.staff.filter(r => r.user_id === uid()) : t === 'organizers' ? (isStaff() ? db.organizers : db.organizers.filter(r => r.id === uid())) : (isStaff() ? db.requests : db.requests.filter(r => r.organizer_id === uid()));
@@ -111,6 +112,7 @@ function makeFake(db) {
     functions: { invoke: async (name, { body }) => {
       if (name === 'notify') return { data: { sent: false }, error: null };
       if (name === 'portal') return { data: portal(body, uid(), session && session.id), error: null };
+      if (name === 'tma') return { data: tma(body, uid()), error: null };
       return { data: null, error: { message: 'non-2xx', context: { json: async () => ({ error: 'Organizers join through our Telegram bot now.' }) } } };
     } },
     auth: {
@@ -151,7 +153,7 @@ const vm = require('vm');
 const ictx = { window: {} }; vm.runInNewContext(fs.readFileSync(ROOT + 'i18n.js', 'utf8'), ictx);
 const KM = ictx.window.EP_KM;
 const KDATE = ictx.window.EP_KM_DATE;
-function openWith(url, db, { lang, navLang } = {}) {
+function openWith(url, db, { lang, navLang, before } = {}) {
   const html = fs.readFileSync(ROOT + 'index.html', 'utf8').replace(/<script[^>]*src=[^>]*><\/script>/g, '').replace(/<link[^>]+fonts[^>]*>/g, '');
   const vc = new VirtualConsole(); const errors = [];
   vc.on('jsdomError', e => errors.push(e.message)); vc.on('error', e => errors.push(String(e)));
@@ -162,6 +164,7 @@ function openWith(url, db, { lang, navLang } = {}) {
   Object.defineProperty(w.navigator, 'clipboard', { value: { writeText: async t => { w.__clip = t; } } });
   if (navLang) Object.defineProperty(w.navigator, 'language', { value: navLang });
   if (lang) w.localStorage.setItem('ep-lang', lang);
+  if (before) before(w);
   w.supabase = { createClient: () => makeFake(db) }; w.qrcode = qrlib;
   w.eval(fs.readFileSync(ROOT + 'config.js', 'utf8'));
   w.eval(fs.readFileSync(ROOT + 'i18n.js', 'utf8'));
@@ -274,6 +277,18 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   ({ w, d, errors } = openWith('https://event-partner.onrender.com/?p=an-old-link-that-was-replaced-0000', db, { lang: 'km' }));
   await sleep(100);
   left = leftovers(d, allow()); check('Khmer old-link page has no English left', txt(d, 'h1') === KM['This link does not work'] && !left.length, left.join(' '));
+  w.close();
+
+  // The Mini App in Khmer: Telegram set to Khmer, and no language picked here yet.
+  db.tgInit = { 'tg-init-km': { id: 4242, first_name: 'សុខ', last_name: 'ដារា', language_code: 'km' } };
+  let tgw;
+  ({ w, d, errors } = openWith('https://event-partner.onrender.com/#tgWebAppData=x', db, { before: x => { tgw = fakeTelegram(x, 'tg-init-km', db.tgInit['tg-init-km']); } }));
+  await sleep(150);
+  check('Khmer: the Mini App speaks the language Telegram uses', d.documentElement.lang === 'km' && txt(d, 'h1') === KM['Ask Grab to support your event'], txt(d, 'h1'));
+  left = leftovers(d, allow()); check('Khmer Mini App sign-up form has no English left', !left.length && !!d.getElementById('fTg'), left.join(' '));
+  await go(w, '#signin');
+  left = leftovers(d, allow()); check('Khmer Mini App email sign-in has no English left', !left.length && !!d.getElementById('fIn'), left.join(' '));
+  check('no script errors (Khmer Mini App)', errors.length === 0, errors.join(' | '));
   w.close();
 
   const ap = db.requests.find(r => r.status === 'approved' && r.event_date >= day(0));

@@ -4,6 +4,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const qrlib = require('qrcode-generator');
 const portalFake = require('./portal-fake');
+const { tmaFake, fakeTelegram } = portalFake;
 const ROOT = require('path').join(__dirname, '..') + '/';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const pad = n => String(n).padStart(2, '0');
@@ -47,7 +48,7 @@ function seed() {
 function makeFake(db) {
   let session = db.presetSession || null; const listeners = [];
   db.presetSession = null;
-  const portal = portalFake(db);
+  const portal = portalFake(db), tma = tmaFake(db);
   const uid = () => session && session.user.id;
   const isStaff = () => db.staff.some(s => s.user_id === uid());
   const ownReq = id => db.requests.some(r => r.id === id && r.organizer_id === uid());
@@ -113,6 +114,7 @@ function makeFake(db) {
     functions: { invoke: async (name, { body }) => {
       if (name === 'notify') { (db.notified = db.notified || []).push(body.message_id); return { data: { sent: false, reason: 'test' }, error: null }; }
       if (name === 'portal') { (db.portalCalls = db.portalCalls || []).push(body.action); return { data: portal(body, uid(), session && session.id), error: null }; }
+      if (name === 'tma') return { data: tma(body, uid()), error: null };
       return { data: null, error: { message: 'non-2xx', context: { json: async () => ({ error: 'Organizers join through our Telegram bot now.' }) } } };
     } },
     auth: {
@@ -413,6 +415,63 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   ({ w, d, errors } = open('https://event-partner.onrender.com/?p=an-old-link-that-was-replaced-0000', db));
   await sleep(100);
   check('an old link says how to get the current one', txt(d, 'h1') === 'This link does not work' && txt(d, '.portal .meta').includes('/link'), txt(d, 'h1'));
+  w.close();
+
+  // Inside the Telegram Mini App: Telegram says who the person is.
+  db.tgInit = {
+    'tg-init-555': { id: 555, first_name: 'Sok', last_name: 'Dara', username: 'sokdara', language_code: 'en' },
+    'tg-init-777': { id: 777, first_name: 'Dara', language_code: 'en' },
+    'tg-init-888': { id: 888, first_name: 'Vanna', language_code: 'en' }
+  };
+  let tg;
+  ({ w, d, errors } = open('https://event-partner.onrender.com/?go=new#tgWebAppData=query_id%3DAAH%26user%3D555&tgWebAppVersion=8.0&tgWebAppPlatform=ios', db, x => { tg = fakeTelegram(x, 'tg-init-555', db.tgInit['tg-init-555']); }));
+  await sleep(150);
+  check('the Mini App takes Telegram launch data out of the address', !/tgWebApp|go=/.test(w.location.href) && w.location.hash === '#new', w.location.href);
+  check('the Mini App sets white Telegram colors and keeps swipes for scrolling', tg.readied && tg.header === '#FFFFFF' && tg.noSwipe && d.documentElement.classList.contains('tma'));
+  check('someone new in Telegram gets the sign-up form with their Telegram name', !!d.getElementById('fTg') && d.getElementById('tg-name').value === 'Sok Dara', d.getElementById('tg-name') && d.getElementById('tg-name').value);
+  d.getElementById('tg-share').click(); await sleep(20);
+  check('Use my Telegram number fills in the phone', d.getElementById('tg-phone').value === '+85512345678', d.getElementById('tg-phone').value);
+  submit(w, d.getElementById('fTg')); await sleep(60);
+  check('the form asks for the organization first', txt(d, '#err') === 'Enter the name of your organization.', txt(d, '#err'));
+  setv(d, 'tg-org', 'Sok Dara Events'); submit(w, d.getElementById('fTg')); await sleep(250);
+  const sok = db.organizers.find(o => o.org_name === 'Sok Dara Events');
+  check('the account is made with Telegram, without an email', !!sok && sok.tg_chat_id === 555 && sok.email === '' && sok.phone === '+85512345678', JSON.stringify(sok));
+  check('after sign-up the Mini App opens the page from the bot button', !!d.getElementById('fReq') && txt(d, '#who .whoname') === 'Sok Dara Events', txt(d, 'h1'));
+  check('a success feels like one (haptics)', tg.haptic === 'success', tg.haptic);
+  check('Telegram back button shows on the form and asks before closing', tg.BackButton.isVisible && tg.askClose === true);
+  tg.BackButton.cb(); await sleep(80);
+  check('the back button goes up to the requests', w.location.hash === '' && !!d.querySelector('.tabs') && !tg.BackButton.isVisible && tg.askClose === false, w.location.hash);
+  w.close();
+
+  // An organizer who joined through the bot opens the app from a chat button: straight in, at that chat.
+  const callsBefore = (db.portalCalls || []).length;
+  ({ w, d, errors } = open('https://event-partner.onrender.com/?go=messages#tgWebAppData=x', db, x => { tg = fakeTelegram(x, 'tg-init-777', db.tgInit['tg-init-777']); }));
+  await sleep(200);
+  check('a known organizer is signed in by Telegram', txt(d, 'h1') === 'Phnom Penh Robotics' && !!d.querySelector('.tabs a[aria-current="page"][href="#messages"]'), txt(d, 'h1'));
+  check('inside Telegram there is no device check', (db.portalCalls || []).length === callsBefore, (db.portalCalls || []).slice(callsBefore).join(','));
+  w.close();
+
+  // Grab staff link their Telegram once with email, then Telegram signs them in.
+  ({ w, d, errors } = open('https://event-partner.onrender.com/#tgWebAppData=x', db, x => { tg = fakeTelegram(x, 'tg-init-888', db.tgInit['tg-init-888']); }));
+  await sleep(150);
+  check('staff see the sign-up form first, with a way to sign in with email', !!d.getElementById('fTg') && !!d.querySelector('.tma-alt a[href="#signin"]'));
+  await go(w, '#signin');
+  check('email sign-in inside Telegram is a short card', !!d.getElementById('fIn') && !d.querySelector('.hero') && tg.BackButton.isVisible);
+  setv(d, 'in-email', 'reviewer@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(250);
+  check('staff sign in and their Telegram is linked', txt(d, 'h1') === 'Partnership review' && db.staff[0].tg_user_id === 888, txt(d, 'h1'));
+  await go(w, '#grab/all');
+  const docBtn2 = d.querySelector('[data-doc="org/concert-plan.pdf"]');
+  docBtn2.click(); await sleep(60);
+  check('a PDF opens in the browser through Telegram', tg.opened === 'https://files.example/org/concert-plan.pdf?token=t', tg.opened);
+  check('no script errors in the Mini App', errors.length === 0, errors.join(' || '));
+  w.close();
+  ({ w, d, errors } = open('https://event-partner.onrender.com/#tgWebAppData=x', db, x => { tg = fakeTelegram(x, 'tg-init-888', db.tgInit['tg-init-888']); }));
+  await sleep(200);
+  check('next time Telegram signs staff in by itself', txt(d, 'h1') === 'Partnership review', txt(d, 'h1'));
+  w.close();
+  ({ w, d, errors } = open('https://event-partner.onrender.com/#tgWebAppData=x', db, x => { tg = fakeTelegram(x, 'tg-init-forged', { id: 1 }); }));
+  await sleep(150);
+  check('launch data Telegram did not sign is refused', txt(d, 'h1') === 'Something went wrong' && txt(d, '.band .meta').includes('open it again from the bot'), txt(d, '.band .meta'));
   w.close();
 
   const tech = db.requests.find(r => r.name === 'Campus Tech Fair');

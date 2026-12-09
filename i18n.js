@@ -489,7 +489,22 @@ window.EP_KM = {
   "You removed this device. Open your link from the bot to sign in again.": "អ្នកបានដកឧបករណ៍នេះចេញ។ សូមបើកតំណរបស់អ្នកពីបូត ដើម្បីចូលគណនីម្តងទៀត។",
   "Unblocked. That device can ask you again.": "បានឈប់រារាំង។ ឧបករណ៍នោះអាចស្នើសុំពីអ្នកម្តងទៀតបាន។",
   "Device removed. It is signed out.": "បានដកឧបករណ៍ចេញ។ វាត្រូវបានចាកចេញពីគណនីហើយ។",
-  "Joined with Telegram": "ចុះឈ្មោះតាម Telegram"
+  "Joined with Telegram": "ចុះឈ្មោះតាម Telegram",
+  "Opening Event Partner.": "កំពុងបើក Event Partner។",
+  "Event Partner could not sign you in. Close it and open it again from the bot.": "Event Partner មិនអាចឱ្យអ្នកចូលគណនីបានទេ។ សូមបិទវា ហើយបើកម្តងទៀតពីបូត។",
+  "Use my Telegram number": "ប្រើលេខ Telegram របស់ខ្ញុំ",
+  "Set up your organizer account. You only do this once.": "រៀបចំគណនីអ្នករៀបចំរបស់អ្នក។ អ្នកធ្វើវាតែម្តងប៉ុណ្ណោះ។",
+  "Create my account": "បង្កើតគណនីរបស់ខ្ញុំ",
+  "Grab staff, or joined with email before? Sign in with email.": "បុគ្គលិក Grab ឬបានចុះឈ្មោះដោយអ៊ីមែលពីមុន? ចូលគណនីដោយអ៊ីមែល។",
+  "Enter the name of your organization.": "សូមបញ្ចូលឈ្មោះស្ថាប័នរបស់អ្នក។",
+  "Enter the name of the contact person.": "សូមបញ្ចូលឈ្មោះអ្នកទំនាក់ទំនង។",
+  "Enter your phone number.": "សូមបញ្ចូលលេខទូរស័ព្ទរបស់អ្នក។",
+  "Creating your account": "កំពុងបង្កើតគណនីរបស់អ្នក",
+  "Welcome. Your organizer account is ready.": "សូមស្វាគមន៍។ គណនីអ្នករៀបចំរបស់អ្នករួចរាល់ហើយ។",
+  "Check your answers and try again.": "សូមពិនិត្យចម្លើយរបស់អ្នក ហើយសាកល្បងម្តងទៀត។",
+  "The account could not be created. Try again.": "មិនអាចបង្កើតគណនីបានទេ។ សូមសាកល្បងម្តងទៀត។",
+  "For Grab staff, and organizers who joined with email. You do this once: next time, Telegram signs you in.": "សម្រាប់បុគ្គលិក Grab និងអ្នករៀបចំដែលបានចុះឈ្មោះដោយអ៊ីមែល។ អ្នកធ្វើវាតែម្តង៖ លើកក្រោយ Telegram នឹងឱ្យអ្នកចូលគណនីដោយស្វ័យប្រវត្តិ។",
+  "New organizer? Set up your account.": "អ្នករៀបចំថ្មី? រៀបចំគណនីរបស់អ្នក។"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

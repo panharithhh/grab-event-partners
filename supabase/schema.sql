@@ -19,6 +19,7 @@ create table public.organizers (
 create table public.staff (
   user_id uuid primary key references auth.users(id) on delete cascade,
   display_name text not null check (char_length(display_name) between 2 and 120),
+  tg_user_id bigint unique, -- set by the server when they link their Telegram in the Mini App
   created_at timestamptz not null default now()
 );
 
@@ -334,7 +335,9 @@ create policy "docs upload own folder" on storage.objects for insert to authenti
 create policy "docs read own or staff" on storage.objects for select to authenticated
   using (bucket_id = 'docs' and ((storage.foldername(name))[1] = (select auth.uid())::text or (select public.is_staff())));
 
--- Organizer access through Telegram (supabase/functions/tg-bot and portal).
+-- Organizer access through Telegram (supabase/functions/tg-bot, tma and portal).
+-- Inside the Telegram Mini App, the tma function signs people in from Telegram's signed launch data.
+-- In a normal browser, organizers open their personal link from the bot instead.
 -- The bot signs organizers up and sends each one a private portal link. A new browser that opens the link
 -- waits until the owner taps Confirm in Telegram. Confirmed browsers stay trusted for 30 days.
 

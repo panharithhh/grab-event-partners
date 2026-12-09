@@ -1,6 +1,7 @@
 // Tells the other side of a chat when someone sends a message:
 // the organizer when Grab writes, and every Grab staff member when the organizer writes.
-// Organizers who joined through Telegram get a message from the bot. Everyone else gets an email.
+// People who use the Telegram Mini App get a message from the bot, with a button that opens the chat.
+// Everyone else gets an email.
 // The app calls it right after it saves a message. JWT verification stays on.
 //
 // Telegram uses TELEGRAM_BOT_TOKEN, the same secret as the tg-bot function.
@@ -23,7 +24,7 @@ const reply = (body: unknown, status = 200) =>
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 
-// One email per chat and per side in this time, so a burst of messages sends one email.
+// The quiet time for email: one email per chat and per side in this time.
 const QUIET_MINUTES = 10;
 
 Deno.serve(async (req: Request) => {
@@ -53,77 +54,77 @@ Deno.serve(async (req: Request) => {
   if (!r) return reply({ error: "Request not found." }, 404);
   const { data: org } = await admin.from("organizers").select("org_name, email, tg_chat_id").eq("id", r.organizer_id).single();
   const app = (Deno.env.get("APP_URL") || req.headers.get("origin") || "").replace(/\/$/, "");
+  const site = /^https:\/\//.test(app) ? app : "https://grab-event-partners.onrender.com";
+  const sender = m.from_staff ? "Grab" : (org?.org_name || "The organizer");
 
-  // An organizer who joined through Telegram gets every message from Grab there.
-  if (m.from_staff && org?.tg_chat_id) {
-    const result = await telegram(admin, org.tg_chat_id, r, m, app);
-    if (result.sent) await admin.from("messages").update({ emailed_at: new Date().toISOString() }).eq("id", m.id);
-    return reply(result);
-  }
-
-  const since = new Date(Date.now() - QUIET_MINUTES * 60_000).toISOString();
-  const { count } = await admin.from("messages").select("id", { count: "exact", head: true })
-    .eq("request_id", m.request_id).eq("from_staff", m.from_staff).gte("emailed_at", since);
-  if (count) return reply({ sent: false, reason: "emailed less than 10 minutes ago" });
-
-  const to: string[] = [];
+  // People who use the Mini App get every message in Telegram. Everyone else gets an email.
+  let telegramSent = 0;
+  const emailTo: string[] = [];
   if (m.from_staff) {
-    if (org?.email) to.push(org.email);
+    if (org?.tg_chat_id) telegramSent += await telegram(org.tg_chat_id, headFor(m, r.name), m.body, site + "/?go=messages/" + r.id);
+    else if (org?.email) emailTo.push(org.email);
   } else {
-    const { data: staff } = await admin.from("staff").select("user_id");
+    const { data: staff } = await admin.from("staff").select("user_id, tg_user_id");
     for (const s of staff ?? []) {
-      const { data } = await admin.auth.admin.getUserById(s.user_id);
-      if (data?.user?.email) to.push(data.user.email);
+      if (s.tg_user_id) {
+        telegramSent += await telegram(s.tg_user_id, `<b>${esc(sender)}</b> wrote about <b>${esc(r.name)}</b>:`, m.body, site + "/?go=grab/messages/" + r.id);
+      } else {
+        const { data } = await admin.auth.admin.getUserById(s.user_id);
+        if (data?.user?.email) emailTo.push(data.user.email);
+      }
     }
   }
-  if (!to.length) return reply({ sent: false, reason: "no one to email" });
 
-  const link = app + (m.from_staff ? "/#messages/" : "/#grab/messages/") + r.id;
-  const sender = m.from_staff ? "Grab" : (org?.org_name || "The organizer");
-  const subject = `New message from ${sender} about ${r.name}`;
-  const text = `${sender} wrote about ${r.name}:\n\n${m.body}\n\nOpen the chat: ${link}`;
-  const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#1C1C1C">` +
-    `<p><b>${esc(sender)}</b> wrote about <b>${esc(r.name)}</b>:</p>` +
-    `<p style="margin:0 0 16px;padding:10px 14px;background:#F6F7F8;border-left:3px solid #00B14F;border-radius:6px">${esc(m.body).replace(/\n/g, "<br>")}</p>` +
-    `<p><a href="${esc(link)}" style="display:inline-block;background:#00B14F;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:bold">Open the chat</a></p></div>`;
-
-  const result = await send(to, subject, text, html);
-  if (result.sent) await admin.from("messages").update({ emailed_at: new Date().toISOString() }).eq("id", m.id);
-  return reply(result);
+  let email: Record<string, unknown> = { sent: false, reason: "no one to email" };
+  if (emailTo.length) {
+    // One email per chat and per side in the quiet time, so a burst of messages sends one email.
+    const since = new Date(Date.now() - QUIET_MINUTES * 60_000).toISOString();
+    const { count } = await admin.from("messages").select("id", { count: "exact", head: true })
+      .eq("request_id", m.request_id).eq("from_staff", m.from_staff).gte("emailed_at", since);
+    if (count) email = { sent: false, reason: "emailed less than 10 minutes ago" };
+    else {
+      const link = app + (m.from_staff ? "/#messages/" : "/#grab/messages/") + r.id;
+      const subject = `New message from ${sender} about ${r.name}`;
+      const text = `${sender} wrote about ${r.name}:\n\n${m.body}\n\nOpen the chat: ${link}`;
+      const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#1C1C1C">` +
+        `<p><b>${esc(sender)}</b> wrote about <b>${esc(r.name)}</b>:</p>` +
+        `<p style="margin:0 0 16px;padding:10px 14px;background:#F6F7F8;border-left:3px solid #00B14F;border-radius:6px">${esc(m.body).replace(/\n/g, "<br>")}</p>` +
+        `<p><a href="${esc(link)}" style="display:inline-block;background:#00B14F;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:bold">Open the chat</a></p></div>`;
+      email = await send(emailTo, subject, text, html);
+    }
+  }
+  if (telegramSent || email.sent) await admin.from("messages").update({ emailed_at: new Date().toISOString() }).eq("id", m.id);
+  return reply({ sent: !!(telegramSent || email.sent), telegram: telegramSent, email });
 });
 
-// The bot's message, with a button that opens the chat through the organizer's portal link.
-async function telegram(
-  // deno-lint-ignore no-explicit-any
-  admin: any,
-  chat: number,
-  r: { id: string; name: string; organizer_id: string },
-  m: { body: string; kind: string | null },
-  app: string,
-) {
-  const token = Deno.env.get("TELEGRAM_BOT_TOKEN");
-  if (!token) return { sent: false, reason: "no bot token set" };
-  const site = /^https:\/\//.test(app) ? app : "https://grab-event-partners.onrender.com";
-  const { data: link } = await admin.from("portal_links").select("code").eq("organizer_id", r.organizer_id).maybeSingle();
-  const url = site + (link ? "/?p=" + link.code : "/") + "#messages/" + r.id;
-  const name = `<b>${esc(r.name)}</b>`;
-  const head = m.kind === "approve" ? `Grab approved ${name}.`
+// The first line of the bot's message to an organizer: what Grab decided, or that Grab wrote.
+function headFor(m: { kind: string | null }, event: string) {
+  const name = `<b>${esc(event)}</b>`;
+  return m.kind === "approve" ? `Grab approved ${name}.`
     : m.kind === "decline" ? `Grab declined ${name}.`
     : m.kind === "info" ? `Grab needs more details about ${name}.`
     : `New message from Grab about ${name}:`;
+}
+
+// One message from the bot, with a button that opens the chat in the Mini App. Returns 1 when Telegram took it.
+async function telegram(chat: number, head: string, body: string, url: string) {
+  const token = Deno.env.get("TELEGRAM_BOT_TOKEN");
+  if (!token) return 0;
   try {
     const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        chat_id: chat, parse_mode: "HTML", text: `${head}\n\n${esc(m.body)}`, link_preview_options: { is_disabled: true },
-        reply_markup: { inline_keyboard: [[{ text: "Open the chat", url }]] },
+        chat_id: chat, parse_mode: "HTML", text: `${head}\n\n${esc(body)}`, link_preview_options: { is_disabled: true },
+        reply_markup: { inline_keyboard: [[{ text: "Open the chat", web_app: { url } }]] },
       }),
     });
     const j = await res.json();
-    return j.ok ? { sent: true } : { sent: false, reason: `telegram: ${String(j.description ?? res.status).slice(0, 200)}` };
+    if (!j.ok) console.error("telegram", j.description ?? res.status);
+    return j.ok ? 1 : 0;
   } catch (e) {
-    return { sent: false, reason: String(e).slice(0, 200) };
+    console.error("telegram", e);
+    return 0;
   }
 }
 

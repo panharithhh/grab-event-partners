@@ -18,16 +18,19 @@ Built for the Grab Cambodia event partnership challenge (Dichi Academy Techprene
 
 ## Accounts
 
-- **Organizers** join through the Telegram bot. It asks three questions (organization, contact name, phone), creates the account, and sends a private portal link: `<site>/?p=<code>`.
-- **Opening the link on a new device** sends the owner a message in Telegram with Confirm and Not me. Confirm signs that device in. It stays trusted for 30 days, and the owner can remove it in their profile. Not me blocks that device.
-- **If the link leaks:** after 3 tries in an hour that nobody confirmed, the link pauses for an hour. `/newlink` in the bot makes a new link at once, and the old one stops working. `/link` sends the current link again.
+- **The app runs inside Telegram as a Mini App.** Organizers open the bot, tap Open, and fill in a short form once (organization, contact name, phone). After that, Telegram signs them in every time. Telegram signs the launch data with the bot token, and the `tma` function checks that signature.
+- **On a computer,** organizers send `/link` to the bot and open their private link in a browser: `<site>/?p=<code>`. A new device needs Confirm in Telegram. It then stays trusted for 30 days, and the owner can remove it in their profile. Not me blocks that device.
+- **If the link leaks:** after 3 tries in an hour that nobody confirmed, the link pauses for an hour. `/newlink` in the bot makes a new link at once, and the old one stops working.
+- **Grab staff** sign in with email on the website. In the Mini App they sign in with email once, and their Telegram is linked, so Telegram signs them in after that.
 - **Grab staff** accounts are added by an admin (see the end of `supabase/schema.sql`).
+- Messages in a chat reach people who use the Mini App through the bot, with a button that opens that chat.
 - Demo accounts use `@example.com` emails: `reviewer@example.com` (Grab staff) and `riverside@example.com`, `techclub@example.com`, `english@example.com` and others (organizers). The demo password is shared privately. Change it before you show the app in public.
 
 ## Tech
 
 - Static site: `index.html`, `styles.css`, `app.js`, `config.js`. No build step.
-- Supabase: Postgres with row-level security, and four Edge Functions: `tg-bot` (the Telegram bot), `portal` (opens an organizer's portal from their link and checks their devices), `notify` (chat messages by Telegram or email) and `register` (old web sign-up, now closed). Grab staff sign in with email and password.
+- Supabase: Postgres with row-level security, and five Edge Functions: `tg-bot` (the Telegram bot), `tma` (sign-in inside the Mini App), `portal` (opens an organizer's portal from their link in a browser and checks their devices), `notify` (chat messages by Telegram or email) and `register` (old web sign-up, now closed). Grab staff sign in with email and password.
+- The same site is the Mini App. When Telegram opens it, the app loads `telegram-web-app.js` from telegram.org and uses Telegram's back button, haptics and colors.
 - Libraries from jsDelivr: `@supabase/supabase-js` 2.45.4 and `qrcode-generator` 1.4.4.
 
 ## Security in short
@@ -40,10 +43,10 @@ Built for the Grab Cambodia event partnership challenge (Dichi Academy Techprene
 ## Set it up from scratch
 
 1. Create a Supabase project. Run `supabase/schema.sql` in the SQL editor.
-2. Deploy the functions: `supabase functions deploy tg-bot --no-verify-jwt`, `supabase functions deploy portal --no-verify-jwt`, `supabase functions deploy register --no-verify-jwt` and `supabase functions deploy notify`.
+2. Deploy the functions: `supabase functions deploy tg-bot --no-verify-jwt`, `supabase functions deploy tma --no-verify-jwt`, `supabase functions deploy portal --no-verify-jwt`, `supabase functions deploy register --no-verify-jwt` and `supabase functions deploy notify`.
 3. Put your project URL and anon key in `config.js`.
 4. Deploy the folder as a static site. On Render: New Static Site, build command `echo "No build step"`, publish directory `.` (or use `render.yaml`).
-5. The Telegram bot: create it with @BotFather and copy its token. Add it as the Edge Function secret `TELEGRAM_BOT_TOKEN`. Then open `<project URL>/functions/v1/tg-bot?setup=1` once in a browser. It connects the bot and shows its name on the sign-in page.
+5. The Telegram bot: create it with @BotFather and copy its token. Add it as the Edge Function secret `TELEGRAM_BOT_TOKEN`. Then open `<project URL>/functions/v1/tg-bot?setup=1` once in a browser. It connects the bot, sets the Open button that starts the Mini App, and shows the bot's name on the sign-in page. Run it again after you change `APP_URL` or the bot.
 6. Optional: in Supabase Authentication settings, turn on leaked password protection.
 7. Optional, for chat emails: add an Edge Function secret `RESEND_API_KEY` (or `BREVO_API_KEY`), and `MAIL_FROM` if you have your own sender. Without a key, the chat works but sends no email. Resend without your own domain only delivers to the email you signed up with.
 

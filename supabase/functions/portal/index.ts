@@ -214,8 +214,9 @@ function claimsOf(jwt: string): Record<string, any> | null {
 async function check(req: Request, b: Record<string, unknown>) {
   const who = await caller(req);
   if (!who.user) return who.ended ? reply({ ok: false, reason: "ended" }) : reply({ error: "Sign in first." }, 401);
-  const { data: o } = await admin.from("organizers").select("tg_chat_id").eq("id", who.user.id).maybeSingle();
-  if (!o?.tg_chat_id) return reply({ ok: true }); // Grab staff and email accounts don't use confirmed browsers
+  // Only accounts made through Telegram use confirmed devices. Grab staff and email accounts sign in with a password,
+  // even when they linked their Telegram for the Mini App.
+  if (!/@telegram\.example\.com$/.test(who.user.email ?? "")) return reply({ ok: true });
 
   const key = String(b.device_key ?? "");
   const { data: dev } = UUID.test(key)
