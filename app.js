@@ -108,6 +108,9 @@
   const SHORT = [N('short notice'), N('outside the service area'), N('rival ride app sponsor'), N('too few people')];
   const DEF = { weights: [30, 25, 20, 25], review_line: 60, budget: 2000, keep_pct: 50, take_pct: 15, rides_per_rider: 2, max_off: 1.5, min_people: 500, min_weeks: 4 };
   // The organizer's home: one tab each for open requests, chats with Grab and past events.
+  // The tab bar: section links, and Refresh on the right. The page has one Refresh, so it lives here.
+  const REFRESH_ICON = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3.5v3.6h-3.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const tabBar = links => '<div class="tabs"><div class="wrap"><nav aria-label="' + esc(T('Sections')) + '">' + links + '</nav><button class="btn small ghost" id="refresh" type="button" aria-label="' + esc(T('Refresh')) + '">' + REFRESH_ICON + '<span class="lbl">' + T('Refresh') + '</span></button></div></div>';
   const OTABS = [['requests', '#', N('Your requests')], ['messages', '#messages', N('Messages')], ['past', '#past', N('Past events')]];
   const TABS = ['queue', 'messages', 'all', 'organizers', 'results', 'rules'];
   const TAB_LABEL = { queue: N('Needs a decision'), messages: N('Messages'), all: N('All requests'), organizers: N('Organizers'), results: N('Results'), rules: N('Scoring rules') };
@@ -206,6 +209,16 @@
     if (typeof window.qrcode !== 'function') return '';
     try { const qr = window.qrcode(0, 'M'); qr.addData(text); qr.make(); return qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }
     catch (e) { return ''; }
+  }
+  // The tear-off stub of an event ticket: weekday, day, month and year, and how far away the date is.
+  // Screen readers get the full date once. With no date yet, the stub shows a question mark.
+  function stubHtml(s, dt) {
+    if (!s) return '<div class="stub"><b class="dd" aria-hidden="true">?</b></div>';
+    const d = parse(s), km = LANG === 'km' && KD;
+    const wd = km ? KD.days[d.getDay()] : d.toLocaleDateString('en-GB', { weekday: 'short' });
+    const mo = (km ? KD.months[d.getMonth()] : d.toLocaleDateString('en-GB', { month: 'short' })) + ' ' + d.getFullYear();
+    return '<div class="stub"><span class="sr">' + esc(fdate(s)) + '</span><span class="wd" aria-hidden="true">' + esc(wd) + '</span><b class="dd" aria-hidden="true">' + d.getDate() + '</b>' +
+      '<span class="mo" aria-hidden="true">' + esc(mo) + '</span>' + (dt == null ? '' : '<span class="when">' + esc(when(dt)) + '</span>') + '</div>';
   }
   function scoreHtml(c) {
     const wt = wsum();
@@ -423,13 +436,19 @@
         <div class="f"><label for="in-pw">${T('Password')}</label><input id="in-pw" type="password" autocomplete="current-password" required></div>
         <p class="err" id="err" role="alert"></p>
         <button class="btn main big" type="submit">${T('Sign in')}</button>
-        <p class="small" style="margin-top:12px">${T('Grab staff accounts are set up by an admin.')}</p>
+        <p class="small">${T('Grab staff accounts are set up by an admin.')}</p>
       </form>`;
+    // A sample ticket shows what organizers get: their event, where it stands, and the steps ahead.
+    const sample = '<div class="card ticket sample" data-tone="warn" aria-hidden="true">' + stubHtml(inDays(42), 42) + '<div class="tbody"><div class="req-top"><h3>' + T('Your event') + '</h3><span class="chip warn">' + T('In Grab review') + '</span></div>' +
+      timeline({ step: 2 }) + '</div></div>';
     app.innerHTML = `
 <section class="band hero"><div class="wrap hero-grid">
-  <div>
+  <div class="hero-copy">
     <h1>${T('Ask Grab to support your event')}</h1>
-    <p class="lede">${T("Send your event once and get an answer right away. The events that fit best go to Grab's weekly review for ride discounts and booth support.")}</p>
+    <p class="lede">${T("Send your event once. You get an answer right away, and the best fits go to Grab's weekly review.")}</p>
+  </div>
+  <div class="hero-more">
+    ${sample}
     <ol class="mini-steps">
       <li><span>${T('<b>Send your event</b> in about five minutes.')}</span></li>
       <li><span>${T('<b>See your result at once:</b> the free kit, ride vouchers, or Grab review.')}</span></li>
@@ -440,7 +459,7 @@
   <div class="card auth">
     <nav class="seg" aria-label="${esc(T('Account'))}">
       <a href="#signin" class="${up ? '' : 'on'}"${up ? '' : ' aria-current="page"'}>${T('Sign in')}</a>
-      <a href="#signup" class="${up ? 'on' : ''}"${up ? ' aria-current="page"' : ''}>${T('Create organizer account')}</a>
+      <a href="#signup" class="${up ? 'on' : ''}"${up ? ' aria-current="page"' : ''}>${T('Create account')}</a>
     </nav>
     ${form}
   </div>
@@ -540,48 +559,51 @@
     if (r.result_rides == null) return '';
     return '<div class="res"><div><b>' + fmt(r.result_rides) + '</b><span>' + T('rides') + '</span></div><div><b>' + fmt(r.result_new_users) + '</b><span>' + T('new Grab users') + '</span></div><div><b>' + money(r.result_spent) + '</b><span>' + T('Grab spent') + '</span></div></div>';
   }
+  // One request as a ticket: the date on the stub, then the name, where it stands, and what the organizer can do.
   function orgCard(x) {
     const r = x.q, c = x.c, sg = stage(r, c), open = ['submitted', 'info'].includes(r.status);
-    return '<article class="card req">' +
-      '<div class="req-top"><div><h3>' + esc(r.name) + '</h3><p class="meta">' + T('{date} ({when}). {venue}. Code {code}', { date: esc(fdate(r.event_date)), when: when(c.dt), venue: esc(r.venue || T('Venue not given')), code: esc(r.code) }) + '</p></div><span class="chip ' + sg.tone + '">' + esc(sg.label) + '</span></div>' +
+    const acts = (open ? '<a class="btn" href="#edit/' + esc(r.id) + '">' + T('Edit') + '</a><button class="btn danger" type="button" data-withdraw="' + esc(r.id) + '">' + T('Withdraw') + '</button>' : '') +
+      (r.status === 'approved' ? '<a class="btn soft" href="#messages/' + esc(r.id) + '">' + T('Message Grab') + '</a>' : '');
+    return '<article class="card req ticket" data-tone="' + sg.tone + '">' + stubHtml(r.event_date, c.dt) + '<div class="tbody">' +
+      '<div class="req-top"><div><h3>' + esc(r.name) + '</h3><p class="meta">' + esc(r.venue || T('Venue not given')) + '</p></div><span class="chip ' + sg.tone + '">' + esc(sg.label) + '</span></div>' +
       timeline(sg) +
       (r.decision_note ? '<p class="msg"><b>' + T('Message from Grab:') + '</b> ' + esc(r.decision_note) + '</p>' : '') +
       levelHtml(r, c) + resultsHtml(r) +
-      (r.doc_path ? '<p class="meta">' + T('Attached: {f}', { f: esc(r.doc_name) }) + ' <button class="btn small" type="button" data-doc="' + esc(r.doc_path) + '">' + T('Open PDF') + '</button></p>' : '') +
+      (r.doc_path ? '<div class="doc"><span>' + T('Attached: {f}', { f: esc(r.doc_name) }) + '</span><button class="btn small" type="button" data-doc="' + esc(r.doc_path) + '">' + T('Open PDF') + '</button></div>' : '') +
       (c.dt >= 0 ? kitHtml(r) : '') +
       (open ? tipsHtml(c) : '') +
-      (open ? '<div class="row-end"><a class="btn" href="#edit/' + esc(r.id) + '">' + T('Edit') + '</a><button class="btn danger" type="button" data-withdraw="' + esc(r.id) + '">' + T('Withdraw') + '</button></div>' : '') +
-      (r.status === 'approved' ? '<div class="row-end"><a class="btn" href="#messages/' + esc(r.id) + '">' + T('Message Grab') + '</a></div>' : '') +
-      '</article>';
+      (acts ? '<div class="row-end">' + acts + '</div>' : '') +
+      '</div></article>';
   }
   function renderOrganizer(tab, chatId) {
     const me = S.me;
     const rows = S.reqs.map(r => ({ q: r, c: calc(r) }));
     const upcoming = rows.filter(x => x.c.dt >= 0).sort((a, b) => a.c.dt - b.c.dt);
     const past = rows.filter(x => x.c.dt < 0).sort((a, b) => b.c.dt - a.c.dt);
-    const head = h => '<div class="sec-head"><h2>' + h + '</h2><button class="btn small" id="refresh" type="button">' + T('Refresh') + '</button></div>';
+    // The tab already names the list, so the heading is for screen readers only.
+    const head = h => '<h2 class="sr">' + h + '</h2>';
     const body = tab === 'messages'
       ? head(T('Messages')) + chatsHtml(chatId, T('Chat opens when Grab approves a request.'))
       : tab === 'past'
       ? head(T('Past events')) + (past.length ? '<div class="cards">' + past.map(orgCard).join('') + '</div>' : '<div class="empty">' + T('No past events yet.') + '</div>')
       : head(T('Your requests')) + (upcoming.length ? '<div class="cards">' + upcoming.map(orgCard).join('') + '</div>' : '<div class="empty">' + T('No upcoming requests yet. <a href="#new">Send your first event</a>.') + '</div>');
     const waiting = unreadChats();
-    app.innerHTML = `
+    app.innerHTML = `<div class="org-page">
 <section class="band head"><div class="wrap head-grid">
   <div><h1>${esc(me.org_name)}</h1>
     <p class="sub">${me.verified ? '<span class="chip ok">' + T('Verified by Grab') + '</span>' : '<span class="chip warn">' + T('Not verified yet') + '</span> ' + T('Grab checks your details at your first review.')}</p></div>
-  <div class="head-actions"><a class="btn main" href="#new">${T('New request')}</a><a class="btn" href="#profile">${T('Edit profile')}</a></div>
+  <div class="head-actions stretch"><a class="btn main" href="#new">${T('New request')}</a><a class="btn" href="#profile">${T('Edit profile')}</a></div>
 </div></section>
-<nav class="tabs" aria-label="${esc(T('Sections'))}"><div class="wrap">${OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' : '') + '"' + (t[0] === tab ? ' aria-current="page"' : '') + '>' + T(t[2]) + (t[0] === 'messages' && waiting ? ' <span class="count">' + waiting + '</span>' : '') + '</a>').join('')}</div></nav>
-<section class="band"><div class="wrap">${body}</div></section>`;
+${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' : '') + '"' + (t[0] === tab ? ' aria-current="page"' : '') + '>' + T(t[2]) + (t[0] === 'messages' && waiting ? ' <span class="count">' + waiting + '</span>' : '') + '</a>').join(''))}
+<section class="band"><div class="wrap">${body}</div></section></div>`;
     if (tab === 'messages') chatReady();
   }
 
   function renderProfile() {
     const me = S.me;
     app.innerHTML = `
-<section class="band head"><div class="wrap head-grid"><div><h1>${T('Your profile')}</h1><p class="sub">${T('Grab uses these details to contact you about your requests.')}</p></div><div class="head-actions"><a class="btn" href="#">${T('Back to requests')}</a></div></div></section>
-<section class="band"><div class="wrap narrow"><form id="fProf" class="card" novalidate>
+<div class="org-page"><section class="band head"><div class="wrap head-grid"><div><h1>${T('Your profile')}</h1><p class="sub">${T('Grab uses these details to contact you about your requests.')}</p></div><div class="head-actions"><a class="btn" href="#">${T('Back to requests')}</a></div></div></section>
+<section class="band"><div class="wrap"><form id="fProf" class="card profile" novalidate>
   <div class="f"><label for="p-org">${T('Organization name')}</label><input id="p-org" maxlength="120" value="${esc(me.org_name)}"></div>
   <div class="f"><label for="p-name">${T('Contact person')}</label><input id="p-name" maxlength="120" value="${esc(me.contact_name)}"></div>
   <div class="two">
@@ -591,7 +613,7 @@
   <p class="meta">${T('Email: {e}. Status: {s}.', { e: esc(me.email || S.user.email), s: me.verified ? T('verified by Grab') : T('not verified yet') })}</p>
   <p class="err" id="err" role="alert"></p>
   <div class="row-end"><a class="btn" href="#">${T('Cancel')}</a><button class="btn main" type="submit">${T('Save profile')}</button></div>
-</form></div></section>`;
+</form></div></section></div>`;
     $('#fProf').addEventListener('submit', async ev => {
       ev.preventDefault();
       const btn = $('button[type=submit]', ev.currentTarget), err = $('#err');
@@ -607,24 +629,25 @@
     });
   }
 
-  // While the organizer fills in the form: the must-pass checks only. No score and no points.
+  // While the organizer fills in the form: their ticket takes shape, and the must-pass checks update. No score and no points.
   function liveHtml(v, c) {
-    return '<h2>' + T('Instant check') + '</h2>' +
-      '<ul class="checks" style="margin-top:10px">' + c.checks.map(k => '<li class="' + (k[1] ? 'ok' : 'no') + '"><b>' + (k[1] ? T('Pass') : T('Fail')) + '</b> ' + esc(k[0]) + '</li>').join('') + '</ul>';
+    const name = v.name ? esc(v.name) : '<span class="empty-name">' + T('Event name') + '</span>';
+    return '<div class="card ticket mini" aria-hidden="true">' + stubHtml(v.event_date, v.event_date ? c.dt : null) + '<div class="tbody"><h3>' + name + '</h3><p class="meta">' + esc(v.venue || T('Venue')) + '</p></div></div>' +
+      '<div class="live-checks"><h2>' + T('Instant check') + '</h2><ul class="checks">' + c.checks.map(k => '<li class="' + (k[1] ? 'ok' : 'no') + '"><b>' + (k[1] ? T('Pass') : T('Fail')) + '</b> ' + esc(k[0]) + '</li>').join('') + '</ul></div>';
   }
   function renderForm(id) {
     const ex = id ? S.reqs.find(r => r.id === id) : null;
     if (id && (!ex || !['submitted', 'info'].includes(ex.status))) { toast(T('This request can no longer be edited.'), true); location.hash = ''; return; }
     const d = ex || { name: '', event_type: 0, event_date: inDays(42), venue: '', in_area: true, rival_sponsor: false, people: 1000, audience: 5, under25: 4, parking: 2, ends: 1, proof: 4, visibility: [0], promotion: [0, 1], ask_rides: true, booth_fee: 0, ask_app: false, proof_link: '', notes: '' };
-    const sub = ex && ex.status === 'info' && ex.decision_note ? T('Grab asked: {q}', { q: esc(ex.decision_note) }) : T('About five minutes. Grab supports events with ride discounts, the booth fee or app promotion, never cash.');
+    const sub = ex && ex.status === 'info' && ex.decision_note ? T('Grab asked: {q}', { q: esc(ex.decision_note) }) : T('Takes about five minutes.');
     // One form section per scored question: its title and an optional free-text box. Organizers never see the points.
     const secHead = i => '<h2>' + T(QS[i][0]) + '</h2>';
     const noteBox = (i, label, ph) => '<div class="f"><label for="r-n' + i + '">' + label + '</label><textarea id="r-n' + i + '" class="short" maxlength="' + NOTE_MAX + '" placeholder="' + esc(ph) + '">' + esc(d[QS[i][3]] || '') + '</textarea></div>';
     app.innerHTML = `
-<section class="band head"><div class="wrap head-grid"><div><h1>${ex ? T('Edit your request') : T('Ask Grab to support your event')}</h1><p class="sub">${sub}</p></div><div class="head-actions"><a class="btn" href="#">${T('Cancel')}</a></div></div></section>
+<div class="form-page"><section class="band head"><div class="wrap head-grid"><div><h1>${ex ? T('Edit your request') : T('Ask Grab to support your event')}</h1><p class="sub">${sub}</p></div><div class="head-actions"><a class="btn" href="#">${T('Cancel')}</a></div></div></section>
 <section class="band"><div class="wrap formgrid">
   <form id="fReq" novalidate>
-    <div class="formsec" style="border-top:0;padding-top:0"><h2>${T('About the event')}</h2>
+    <div class="formsec"><h2>${T('About the event')}</h2>
       <div class="f"><label for="r-name">${T('Event name')}</label><input id="r-name" maxlength="140" value="${esc(d.name)}"></div>
       <div class="two">
         <div class="f"><label for="r-type">${T('Event type')}</label><select id="r-type">${TYPES.map((t, i) => opt(i, T(t), d.event_type)).join('')}</select></div>
@@ -661,10 +684,10 @@
       ${noteBox(3, T("Other ideas for Grab's brand (optional)"), T('For example, a Grab photo booth or Grab colors on the stage.'))}
     </div>
     <div class="formsec"><h2>${T('What you ask from Grab')}</h2>
-      <p class="meta" style="margin:0 0 10px">${T('Grab supports events in kind. It does not give cash.')}</p>
+      <p class="meta">${T('Grab supports events in kind. It does not give cash.')}</p>
       <label class="ck"><input type="checkbox" id="r-rides"${d.ask_rides ? ' checked' : ''}> ${T('Ride discounts for your guests')}</label>
       <label class="ck"><input type="checkbox" id="r-app"${d.ask_app ? ' checked' : ''}> ${T('Promotion of your event in the Grab app')}</label>
-      <div class="f" style="margin-top:8px"><label for="r-booth">${T('Booth fee for Grab to pay ($)')}</label><input id="r-booth" type="number" min="0" step="10" value="${esc(num(d.booth_fee))}"><span class="hint">${T("Leave 0 if you don't need it. Grab pays for the space directly.")}</span></div>
+      <div class="f"><label for="r-booth">${T('Booth fee for Grab to pay ($)')}</label><input id="r-booth" type="number" min="0" step="10" value="${esc(num(d.booth_fee))}"><span class="hint">${T("Leave 0 if you don't need it. Grab pays for the space directly.")}</span></div>
     </div>
     <div class="formsec"><h2>${T('Anything else')}</h2>
       <div class="f"><label for="r-notes">${T('Notes for Grab')}</label><textarea id="r-notes" maxlength="1000" placeholder="${esc(T('For example, other support you want from Grab.'))}">${esc(d.notes)}</textarea></div>
@@ -673,7 +696,7 @@
     <div class="row-end"><a class="btn" href="#">${T('Cancel')}</a><button class="btn main" type="submit">${ex ? T('Save and send') : T('Send request')}</button></div>
   </form>
   <aside class="live" id="live" aria-live="polite"></aside>
-</div></section>`;
+</div></section></div>`;
     const val = k => $('#' + k).value;
     const read = () => {
       const v = {
@@ -750,7 +773,7 @@
       <ul class="legend"><li><i></i>${T('Approved {m}', { m: money(rk.committed) })}</li><li><i class="sug"></i>${T('Suggested {m}', { m: money(rk.suggested) })}</li></ul></div>
   </div>
 </div></section>
-<nav class="tabs" aria-label="${esc(T('Sections'))}"><div class="wrap">${TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' : '') + '"' + (t === tab ? ' aria-current="page"' : '') + '>' + T(TAB_LABEL[t]) + (count[t] ? ' <span class="count">' + count[t] + '</span>' : '') + '</a>').join('')}</div></nav>
+${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' : '') + '"' + (t === tab ? ' aria-current="page"' : '') + '>' + T(TAB_LABEL[t]) + (count[t] ? ' <span class="count">' + count[t] + '</span>' : '') + '</a>').join(''))}
 <section class="band"><div class="wrap" id="tab"></div></section>`;
     const el = $('#tab');
     if (tab === 'queue') tabQueue(el, rk, need);
@@ -796,8 +819,8 @@
       [T('Contact'), [org.contact_name, org.phone || T('no phone'), org.telegram || T('no Telegram'), org.email].filter(Boolean).map(esc).join(', ')]
     ]);
     const past = prev.length ? '<h4>' + T('Past work with Grab') + '</h4>' + kvHtml(prev.map(p => [esc(p.name) + '<span class="meta"> ' + esc(fdate(p.event_date)) + '</span>', T('Approved, {m}', { m: money(p.approved_amount) }) + (p.result_rides != null ? '. ' + T('{r} rides, {u} new Grab users', { r: fmt(p.result_rides), u: fmt(p.result_new_users) }) : '') + (reasonOf(p.id) ? '<span class="meta why">' + T('Why: {w}', { w: esc(reasonOf(p.id)) }) + '</span>' : '')])) : '';
-    return `<article class="card qcard">
-  <div class="qscore"><b class="num">${c.score}</b><span>${T('score')}</span></div>
+    return `<article class="card qcard ticket">
+  <div class="stub qscore"><b class="num">${c.score}</b><span>${T('score')}</span></div>
   <div class="qbody">
     <h3>${esc(r.name)}</h3>
     ${kvHtml(top)}
@@ -818,15 +841,15 @@
   }
   // The staff chat screen: one chat per approved request, newest message first.
   function tabMessages(el, chatId) {
-    el.innerHTML = '<h2>' + T('Messages') + '</h2>' + chatsHtml(chatId, T('No approved requests yet.'));
+    el.innerHTML = '<h2 class="sr">' + T('Messages') + '</h2>' + chatsHtml(chatId, T('No approved requests yet.'));
   }
   function tabQueue(el, rk, need) {
     const recent = rk.rows.filter(x => x.q.status === 'approved' || x.q.status === 'declined').sort((a, b) => String(b.q.reviewed_at || '').localeCompare(String(a.q.reviewed_at || '')));
     const H = { e: T('Event'), o: T('Organizer'), d: T('Date'), k: T('Decision'), a: T('Amount') };
     el.innerHTML = `
-<div class="sec-head"><div><h2>${T('Needs a decision')}</h2><p class="meta">${T('Only requests that passed every check and scored {l} or more. Highest score first. The suggested amount follows the budget.', { l: num(S.rules.review_line) })}</p></div><button class="btn small" id="refresh" type="button">${T('Refresh')}</button></div>
+<div class="sec-head"><h2 class="sr">${T('Needs a decision')}</h2><p class="meta">${T('Passed every check and scored {l} or more. Highest score first.', { l: num(S.rules.review_line) })}</p></div>
 ${need.length ? '<div class="cards">' + need.map(qCard).join('') + '</div>' : '<div class="empty">' + T('Nothing needs a decision right now. New requests that pass the rules will appear here.') + '</div>'}
-${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll" style="margin-top:12px"><table class="stack"><thead><tr><th>' + H.e + '</th><th>' + H.o + '</th><th>' + H.d + '</th><th>' + H.k + '</th><th class="n">' + H.a + '</th></tr></thead><tbody>' +
+${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><table class="stack"><thead><tr><th>' + H.e + '</th><th>' + H.o + '</th><th>' + H.d + '</th><th>' + H.k + '</th><th class="n">' + H.a + '</th></tr></thead><tbody>' +
   recent.map(x => '<tr><td data-l="' + esc(H.e) + '"><b>' + esc(x.q.name) + '</b></td><td data-l="' + esc(H.o) + '">' + esc(orgOf(x.q.organizer_id).org_name || '') + '</td><td data-l="' + esc(H.d) + '">' + esc(fdate(x.q.event_date)) + '</td><td data-l="' + esc(H.k) + '"><span class="chip ' + (x.q.status === 'approved' ? 'ok">' + T('Approved') : 'bad">' + T('Declined')) + '</span></td><td class="n" data-l="' + esc(H.a) + '">' + (x.q.status === 'approved' ? money(x.q.approved_amount) : '') + '</td></tr>').join('') +
   '</tbody></table></div>' : ''}`;
     $$('.qact', el).forEach(f => f.addEventListener('submit', async ev => {
@@ -878,7 +901,7 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll" s
     }
     if (rk.pass.length && !drawn) h += mark;
     if (rk.fail.length) h += '<li class="div fail" aria-hidden="true">' + T('Failed a must-pass check, so the free kit goes out') + '</li>' + rk.fail.map(x => rankRow(x, 0)).join('');
-    el.innerHTML = '<div class="sec-head"><div><h2>' + T('All upcoming requests') + '</h2><p class="meta">' + T('Ranked by score. Tap a request for its details.') + '</p></div><div class="row-end" style="margin:0"><button class="btn small" id="csvCopy" type="button">' + T('Copy CSV') + '</button><button class="btn small" id="csvDown" type="button">' + T('Download CSV') + '</button></div></div>' +
+    el.innerHTML = '<div class="sec-head"><h2 class="sr">' + T('All upcoming requests') + '</h2><p class="meta">' + T('Ranked by score. Tap a request for its details.') + '</p><div class="acts"><button class="btn small" id="csvCopy" type="button">' + T('Copy CSV') + '</button><button class="btn small" id="csvDown" type="button">' + T('Download CSV') + '</button></div></div>' +
       (rk.rows.length ? '<ul class="q">' + h + '</ul>' : '<div class="empty">' + T('No upcoming requests.') + '</div>');
   }
   function csvText() {
@@ -892,9 +915,9 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll" s
   function tabOrgs(el) {
     const count = id => S.reqs.filter(r => r.organizer_id === id).length;
     const H = { o: T('Organization'), c: T('Contact'), e: T('Email'), p: T('Phone'), r: T('Requests'), s: T('Status'), a: T('Action') };
-    el.innerHTML = '<div class="sec-head"><div><h2>' + T('Organizers') + '</h2><p class="meta">' + T('Verify an organizer after you check their details. Grab-funded support needs a verified organizer.') + '</p></div></div>' +
+    el.innerHTML = '<div class="sec-head"><h2 class="sr">' + T('Organizers') + '</h2><p class="meta">' + T('Verify an organizer after you check their details. Grab-funded support needs a verified organizer.') + '</p></div>' +
       '<div class="scroll"><table class="stack"><thead><tr><th>' + H.o + '</th><th>' + H.c + '</th><th>' + H.e + '</th><th>' + H.p + '</th><th>Telegram</th><th class="n">' + H.r + '</th><th>' + H.s + '</th><th></th></tr></thead><tbody>' +
-      S.orgs.map(o => '<tr><td data-l="' + esc(H.o) + '"><b>' + esc(o.org_name) + '</b></td><td data-l="' + esc(H.c) + '">' + esc(o.contact_name) + '</td><td data-l="' + esc(H.e) + '">' + esc(o.email) + '</td><td data-l="' + esc(H.p) + '">' + esc(o.phone) + '</td><td data-l="Telegram">' + esc(o.telegram) + '</td><td class="n" data-l="' + esc(H.r) + '">' + count(o.id) + '</td><td data-l="' + esc(H.s) + '">' + (o.verified ? '<span class="chip ok">' + T('Verified') + '</span>' : '<span class="chip warn">' + T('Not verified') + '</span>') + '</td><td data-l="' + esc(H.a) + '"><button class="btn small' + (o.verified ? '' : ' main') + '" type="button" data-verify="' + esc(o.id) + '" data-to="' + (o.verified ? 0 : 1) + '">' + (o.verified ? T('Remove verification') : T('Verify')) + '</button></td></tr>').join('') +
+      S.orgs.map(o => '<tr><td data-l="' + esc(H.o) + '"><b>' + esc(o.org_name) + '</b></td><td data-l="' + esc(H.c) + '">' + esc(o.contact_name) + '</td><td class="nw" data-l="' + esc(H.e) + '">' + esc(o.email) + '</td><td class="nw" data-l="' + esc(H.p) + '">' + esc(o.phone) + '</td><td data-l="Telegram">' + esc(o.telegram) + '</td><td class="n" data-l="' + esc(H.r) + '">' + count(o.id) + '</td><td data-l="' + esc(H.s) + '">' + (o.verified ? '<span class="chip ok">' + T('Verified') + '</span>' : '<span class="chip warn">' + T('Not verified') + '</span>') + '</td><td data-l="' + esc(H.a) + '"><button class="btn small' + (o.verified ? '' : ' main') + '" type="button" data-verify="' + esc(o.id) + '" data-to="' + (o.verified ? 0 : 1) + '">' + (o.verified ? T('Remove verification') : T('Verify')) + '</button></td></tr>').join('') +
       '</tbody></table></div>';
   }
   function tabResults(el) {
@@ -905,7 +928,7 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll" s
     const hi = per(done.filter(x => x.c.score >= line)), lo = per(done.filter(x => x.c.score < line));
     const cents = v => v == null ? T('n/a') : '$' + v.toFixed(2);
     const H = { e: T('Event'), d: T('Date'), s: T('Score'), a: T('Approved'), g: T('Grab spent ($)'), r: T('Rides'), u: T('New users'), p: T('Per new user'), x: T('Action') };
-    el.innerHTML = `<div class="sec-head"><div><h2>${T('Results after events')}</h2><p class="meta">${T('The four past events are sample data for the demo. Enter real numbers after each event to check that the score picks the right events.')}</p></div></div>
+    el.innerHTML = `<div class="sec-head"><h2 class="sr">${T('Results after events')}</h2><p class="meta">${T('The four past events are sample data for the demo. Enter real numbers after each event to check that the score picks the right events.')}</p></div>
 <div class="insight">
   <div class="card"><b>${cents(hi)}</b><span class="meta">${T('per new Grab user, events at or above the review line')}</span></div>
   <div class="card"><b>${cents(lo)}</b><span class="meta">${T('per new Grab user, events below the review line')}</span></div>
@@ -924,11 +947,11 @@ ${past.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e
     const R = S.rules;
     const changed = R.updated_at ? fstamp(R.updated_at) : '';
     const H = { q: T('Question'), p: T('5 points if'), d: T('Data comes from'), w: T('Weight') };
-    el.innerHTML = `<div class="sec-head"><div><h2>${T('Scoring rules')}</h2><p class="meta">${T('Every request goes through the same three steps. A change applies to every request at once.')}${changed ? ' ' + T('Last changed {d}.', { d: esc(changed) }) : ''}</p></div></div>
+    el.innerHTML = `<div class="sec-head"><h2 class="sr">${T('Scoring rules')}</h2><p class="meta">${T('Every request goes through the same three steps. A change applies to every request at once.')}${changed ? ' ' + T('Last changed {d}.', { d: esc(changed) }) : ''}</p></div>
 <form id="fRules" novalidate><div class="cols">
   <div><h3>${T('1. Must-pass checks')}</h3>
     <ul><li>${T('Enough notice before the event.')}</li><li>${T("The venue is inside Grab's service area.")}</li><li>${T('No rival ride app sponsors it.')}</li><li>${T("Enough people after Grab's cut.")}</li></ul>
-    <p class="small" style="margin-bottom:12px">${T('A request that fails one check gets the free kit at once. No one reviews it.')}</p>
+    <p class="small">${T('A request that fails one check gets the free kit at once. No one reviews it.')}</p>
     <div class="set">
       <label>${T(FIELD.min_weeks)}<input name="min_weeks" type="number" min="0" max="52" value="${num(R.min_weeks)}"></label>
       <label>${T(FIELD.min_people)}<input name="min_people" type="number" min="0" step="50" value="${num(R.min_people)}"></label>
@@ -938,7 +961,7 @@ ${past.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e
     <div class="scroll"><table class="stack"><thead><tr><th>${H.q}</th><th>${H.p}</th><th>${H.d}</th><th class="n">${H.w}</th></tr></thead><tbody>
     ${QS.map((x, i) => '<tr><td data-l="' + esc(H.q) + '"><b>' + T(x[0]) + '</b></td><td data-l="' + esc(H.p) + '">' + T(x[1]) + '</td><td data-l="' + esc(H.d) + '">' + T(x[2]) + '</td><td class="n" data-l="' + esc(H.w) + '"><input class="wt" name="w' + i + '" type="number" min="0" max="100" value="' + num(R.weights[i]) + '" aria-label="' + esc(T('Weight for {q}', { q: T(x[0]) })) + '"></td></tr>').join('')}
     </tbody><tfoot><tr><td data-l="">${T('Total weight')}</td><td></td><td></td><td class="n" id="wsum" data-l="${esc(T('Total'))}">${wsum()}</td></tr></tfoot></table></div>
-    <p class="small" style="margin-top:10px">${T('Each answer earns 0 to 5. Points = score × weight ÷ 5. If the weights do not add up to 100, the total is scaled to 100.')}</p></div>
+    <p class="small">${T('Each answer earns 0 to 5. Points = score × weight ÷ 5. If the weights do not add up to 100, the total is scaled to 100.')}</p></div>
   <div><h3>${T('3. Decide and fund')}</h3>
     <ul><li>${T('<b>On or above the review line:</b> a person decides in the weekly review. Grab pays a capped discount per ride, from the top of the list until the budget runs out.')}</li><li>${T('<b>Below the line:</b> the free kit (ride link, QR code, poster). The organizer can buy vouchers.')}</li><li>${T('<b>Failed a check:</b> the free kit, sent automatically.')}</li></ul>
     <div class="set">
@@ -996,19 +1019,21 @@ ${past.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e
   function drawRide() {
     if (RD === undefined) { app.innerHTML = loadingHtml(N('Loading the event.')); return; }
     if (!RD) {
-      app.innerHTML = '<section class="band ride"><div class="wrap narrow card ride-card"><h1>' + T('Link not found') + '</h1><p class="meta">' + T('This ride link is not valid, or the event was removed.') + '</p></div></section>';
+      app.innerHTML = '<section class="band ride"><div class="wrap"><article class="card ride-card"><h1>' + T('Link not found') + '</h1><p class="meta">' + T('This ride link is not valid, or the event was removed.') + '</p></article></div></section>';
       return;
     }
+    // The guest's pass: the event above the tear line, the ride offer below it.
     const d = RD, dt = daysTo(d.event_date), disc = d.approved && d.ask_rides;
-    app.innerHTML = `<section class="band ride"><div class="wrap narrow card ride-card">
-  <p class="small">${T('{org} invites you', { org: esc(d.org_name) })}</p>
+    app.innerHTML = `<section class="band ride"><div class="wrap"><article class="card ride-card">
+  <p class="from">${T('{org} invites you', { org: esc(d.org_name) })}</p>
   <h1>${esc(d.name)}</h1>
   <p class="meta">${T('{date} ({when}). {venue}', { date: esc(fdate(d.event_date)), when: when(dt), venue: esc(d.venue) })}</p>
+  <div class="perf" aria-hidden="true"></div>
   ${disc ? '<div class="offer"><b class="num">' + T('{m} off', { m: '$' + num(d.max_off).toFixed(2) }) + '</b><span>' + T('each ride, up to {n} rides, to and from the venue on the event day', { n: num(d.rides) }) + '</span></div>'
       : '<div class="offer muted"><b class="num">' + T('Ride with Grab') + '</b><span>' + T('No discount is set for this event yet. You can still book your ride.') + '</span></div>'}
   <a class="btn main big" href="https://www.grab.com/kh/" rel="noopener">${T('Open Grab')}</a>
-  <p class="small">${T('In the live version, this button opens the Grab app with the discount added to your account. Event Partner is not an official Grab service.')}</p>
-</div></section>`;
+  <p class="fine">${T('In the live version, this button opens the Grab app with the discount added to your account. Event Partner is not an official Grab service.')}</p>
+</article></div></section>`;
   }
 
   /* ---------- one click handler for every view ---------- */
@@ -1090,8 +1115,9 @@ ${past.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e
     }
     const rf = t.closest('#refresh');
     if (rf) {
-      busy(rf, true, T('Refreshing'));
-      try { await loadAll(); route(); toast(T('Up to date.')); } catch (e) { busy(rf, false); toast(friendly(e), true); }
+      // The icon turns while the data loads. The page is drawn again when it arrives.
+      rf.disabled = true; rf.classList.add('turning');
+      try { await loadAll(); route(); toast(T('Up to date.')); } catch (e) { rf.disabled = false; rf.classList.remove('turning'); toast(friendly(e), true); }
       return;
     }
     if (t.closest('#csvCopy')) return copyText(csvText(), T('CSV copied. Paste it into a sheet.'));

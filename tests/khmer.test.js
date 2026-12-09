@@ -199,7 +199,7 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(120);
   check('Khmer: organizer dashboard', txt(d, 'h1') === 'Riverside Live' && txt(d, 'h2') === KM['Your requests'], txt(d, 'h2'));
   check('Khmer: role chip', txt(d, '#who .chip') === KM['Organizer'], txt(d, '#who .chip'));
-  check('Khmer: dates use Khmer month names', /[ក-៿]/.test(txt(d, '.card.req .meta')), txt(d, '.card.req .meta'));
+  check('Khmer: dates use Khmer month names', /[ក-៿]/.test(txt(d, '.card.req .stub')), txt(d, '.card.req .stub'));
   left = leftovers(d, allow()); check('Khmer organizer dashboard has no English left', !left.length, left.join(' '));
   await go(w, '#messages'); left = leftovers(d, allow()); check('Khmer organizer tab "messages" has no English left', !left.length, left.join(' '));
   const roofId = db.requests.find(r => r.name === 'Riverside Rooftop Session').id;

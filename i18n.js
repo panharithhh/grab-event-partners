@@ -144,13 +144,11 @@ window.EP_KM = {
   "Sign in": "ចូលគណនី",
   "Grab staff accounts are set up by an admin.": "គណនីបុគ្គលិក Grab ត្រូវបានបង្កើតដោយអ្នកគ្រប់គ្រង។",
   "Ask Grab to support your event": "ស្នើសុំ Grab ឱ្យគាំទ្រព្រឹត្តិការណ៍របស់អ្នក",
-  "Send your event once and get an answer right away. The events that fit best go to Grab's weekly review for ride discounts and booth support.": "ផ្ញើព្រឹត្តិការណ៍របស់អ្នកតែម្តង ហើយទទួលបានចម្លើយភ្លាមៗ។ ព្រឹត្តិការណ៍ដែលសមស្របបំផុត នឹងចូលការពិនិត្យប្រចាំសប្តាហ៍របស់ Grab ដើម្បីទទួលបានការបញ្ចុះតម្លៃជិះ និងការគាំទ្រស្តង់។",
   "<b>Send your event</b> in about five minutes.": "<b>ផ្ញើព្រឹត្តិការណ៍របស់អ្នក</b> ក្នុងរយៈពេលប្រហែល 5 នាទី។",
   "<b>See your result at once:</b> the free kit, ride vouchers, or Grab review.": "<b>មើលលទ្ធផលភ្លាមៗ៖</b> កញ្ចប់ឥតគិតថ្លៃ ប័ណ្ណជិះ ឬការពិនិត្យរបស់ Grab។",
   "<b>Share your QR code</b> so your guests ride with a discount.": "<b>ចែករំលែកកូដ QR របស់អ្នក</b> ដើម្បីឱ្យភ្ញៀវជិះដោយបញ្ចុះតម្លៃ។",
   "Grab supports events in kind, never with cash. Event Partner is not an official Grab service.": "Grab គាំទ្រព្រឹត្តិការណ៍ជាសេវាកម្ម មិនមែនជាសាច់ប្រាក់ទេ។ Event Partner មិនមែនជាសេវាកម្មផ្លូវការរបស់ Grab ទេ។",
   "Account": "គណនី",
-  "Create organizer account": "បង្កើតគណនីអ្នករៀបចំ",
   "Enter your email and password.": "សូមបញ្ចូលអ៊ីមែល និងពាក្យសម្ងាត់របស់អ្នក។",
   "Signing in": "កំពុងចូល",
   "The email or password is not right.": "អ៊ីមែល ឬពាក្យសម្ងាត់មិនត្រឹមត្រូវទេ។",
@@ -193,7 +191,6 @@ window.EP_KM = {
   "rides": "ការជិះ",
   "new Grab users": "អ្នកប្រើ Grab ថ្មី",
   "Grab spent": "Grab បានចំណាយ",
-  "{date} ({when}). {venue}. Code {code}": "{date} ({when})។ {venue}។ កូដ {code}",
   "Venue not given": "មិនបានបញ្ជាក់ទីតាំង",
   "Message from Grab:": "សារពី Grab៖",
   "Edit": "កែ",
@@ -220,7 +217,6 @@ window.EP_KM = {
 
   "This request can no longer be edited.": "សំណើនេះមិនអាចកែបានទៀតទេ។",
   "Grab asked: {q}": "Grab បានសួរ៖ {q}",
-  "About five minutes. Grab supports events with ride discounts, the booth fee or app promotion, never cash.": "ប្រហែល 5 នាទី។ Grab គាំទ្រព្រឹត្តិការណ៍ដោយការបញ្ចុះតម្លៃការជិះ ថ្លៃស្តង់ ឬការផ្សព្វផ្សាយក្នុងកម្មវិធី មិនមែនសាច់ប្រាក់ទេ។",
   "Edit your request": "កែសំណើរបស់អ្នក",
   "About the event": "អំពីព្រឹត្តិការណ៍",
   "Event name": "ឈ្មោះព្រឹត្តិការណ៍",
@@ -290,7 +286,6 @@ window.EP_KM = {
   "Date": "កាលបរិច្ឆេទ",
   "Decision": "ការសម្រេចចិត្ត",
   "Amount": "ចំនួនទឹកប្រាក់",
-  "Only requests that passed every check and scored {l} or more. Highest score first. The suggested amount follows the budget.": "មានតែសំណើដែលជាប់លក្ខខណ្ឌទាំងអស់ និងទទួលបាន {l} ពិន្ទុឡើងទៅ។ ពិន្ទុខ្ពស់បំផុតនៅខាងលើ។ ចំនួនដែលបានស្នើ គិតតាមថវិកា។",
   "Nothing needs a decision right now. New requests that pass the rules will appear here.": "ពេលនេះមិនមានអ្វីត្រូវសម្រេចចិត្តទេ។ សំណើថ្មីដែលជាប់តាមច្បាប់ នឹងបង្ហាញនៅទីនេះ។",
   "Decided": "បានសម្រេចចិត្ត",
   "Write which details you need.": "សូមសរសេរព័ត៌មានដែលអ្នកត្រូវការ។",
@@ -385,7 +380,6 @@ window.EP_KM = {
   "Organizer verified.": "បានផ្ទៀងផ្ទាត់អ្នករៀបចំ។",
   "Verification removed.": "បានដកការផ្ទៀងផ្ទាត់។",
   "Results saved.": "បានរក្សាទុកលទ្ធផល។",
-  "Refreshing": "កំពុងផ្ទុកឡើងវិញ",
   "Up to date.": "បានធ្វើបច្ចុប្បន្នភាពរួចហើយ។",
   "CSV copied. Paste it into a sheet.": "បានចម្លង CSV។ សូមបិទភ្ជាប់វាទៅក្នុងតារាង។",
   "Loading the app.": "កំពុងផ្ទុកកម្មវិធី។",
@@ -441,7 +435,11 @@ window.EP_KM = {
   "For example, a proposal, ticket report or site map. Up to 10 MB.": "ឧទាហរណ៍៖ សំណើ របាយការណ៍សំបុត្រ ឬប្លង់ទីតាំង។ មិនលើស 10 MB។",
   "The file must be a PDF.": "ឯកសារត្រូវតែជា PDF។",
   "The PDF must be 10 MB or smaller.": "PDF ត្រូវមានទំហំមិនលើស 10 MB។",
-  "Document": "ឯកសារ"
+  "Document": "ឯកសារ",
+  "Send your event once. You get an answer right away, and the best fits go to Grab's weekly review.": "ផ្ញើព្រឹត្តិការណ៍របស់អ្នកតែម្តង។ អ្នកទទួលបានចម្លើយភ្លាមៗ ហើយព្រឹត្តិការណ៍ដែលសមស្របបំផុត នឹងចូលការពិនិត្យប្រចាំសប្តាហ៍របស់ Grab។",
+  "Your event": "ព្រឹត្តិការណ៍របស់អ្នក",
+  "Takes about five minutes.": "ចំណាយពេលប្រហែល 5 នាទី។",
+  "Passed every check and scored {l} or more. Highest score first.": "ជាប់លក្ខខណ្ឌទាំងអស់ និងទទួលបាន {l} ពិន្ទុឡើងទៅ។ ពិន្ទុខ្ពស់បំផុតនៅខាងលើ។"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

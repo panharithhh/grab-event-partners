@@ -164,7 +164,7 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   check('past tab shows results', txt(d, '.res') !== null && txt(d, '.res').includes('62'), txt(d, '.res'));
   check('organizer sees no score or points', !/score|points/i.test(cards[0].textContent + ' ' + txt(d, '#app .cards')), txt(d, '.card.req .level'));
   await go(w, '#messages');
-  check('chat list has the approved past event and no chat is open yet', d.querySelectorAll('.tg-item').length === 1 && txt(d, '.sec-head h2') === 'Messages' && !!d.querySelector('.tg-pick'), d.querySelectorAll('.tg-item').length);
+  check('chat list has the approved past event and no chat is open yet', d.querySelectorAll('.tg-item').length === 1 && txt(d, 'main h2') === 'Messages' && !!d.querySelector('.tg-pick'), d.querySelectorAll('.tg-item').length);
   await go(w, '#new');
   check('new request form opens', !!d.getElementById('fReq') && txt(d, '#live h2') === 'Instant check', txt(d, '#live h2'));
   setv(d, 'r-name', 'Test Film Night'); setv(d, 'r-venue', 'Cinema hall, Phnom Penh'); setv(d, 'r-people', '2000'); setv(d, 'r-booth', '200');
