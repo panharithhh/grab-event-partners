@@ -278,33 +278,41 @@
   // This organizer's earlier requests that Grab approved, newest first.
   const pastWork = r => S.reqs.filter(x => x.organizer_id === r.organizer_id && x.id !== r.id && x.status === 'approved').sort((a, b) => String(b.event_date).localeCompare(String(a.event_date)));
   /* ---------- chat between Grab and the organizer, like Telegram: chat list on the left, open chat on the right ---------- */
-  const threadOf = id => S.msgs.filter(m => m.request_id === id);
-  const hasChat = r => r.status === 'approved' || threadOf(r.id).length > 0;
-  const chatList = () => byLastMessage(S.reqs.filter(hasChat));
+  // One chat per organizer, with all of their events in it. Each message still belongs to one event, shown on it.
+  // A chat link can name the organizer or one of their events: an event opens the organizer's chat with it picked.
+  const reqOf = id => S.reqs.find(r => r.id === id);
+  const ownerOf = m => { const r = reqOf(m.request_id); return r ? r.organizer_id : ''; };
+  const threadOf = oid => S.msgs.filter(m => ownerOf(m) === oid);
+  const msgsOfReq = id => S.msgs.filter(m => m.request_id === id);
+  const hasChat = r => r.status === 'approved' || msgsOfReq(r.id).length > 0;
+  const chatEvents = oid => S.reqs.filter(r => r.organizer_id === oid && hasChat(r)).sort((x, y) => soon(x) - soon(y));
+  const chatList = () => byLastMessage([...new Set(S.reqs.filter(hasChat).map(r => r.organizer_id))]);
+  const chatName = oid => S.role === 'staff' ? orgOf(oid).org_name || T('Unknown organizer') : 'Grab';
   const chatHref = id => (S.role === 'staff' ? '#grab/messages' : '#messages') + (id ? '/' + id : '');
   const initial = s => (String(s || '?').trim()[0] || '?').toUpperCase();
   const hhmm = iso => { const d = new Date(iso); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
   const isToday = iso => ymd(new Date(iso)) === ymd(new Date());
   const shortDay = iso => { const d = new Date(iso); return LANG === 'km' && KD ? d.getDate() + ' ' + KD.months[d.getMonth()] : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
   const dayLabel = iso => { const d = ymd(new Date(iso)), y = new Date(); y.setDate(y.getDate() - 1); return d === ymd(new Date()) ? T('Today') : d === ymd(y) ? T('Yesterday') : fdate(d); };
-  // Chats with the newest message first. Chats with no messages: next event first, then the most recent past event.
-  const lastAt = r => { const ms = threadOf(r.id); return ms.length ? ms[ms.length - 1].created_at : ''; };
+  // Chats with the newest message first. Chats with no messages: the next event first.
+  const lastAt = oid => { const ms = threadOf(oid); return ms.length ? ms[ms.length - 1].created_at : ''; };
   const soon = r => { const d = daysTo(r.event_date); return d >= 0 ? d : 100000 - d; };
-  const byLastMessage = list => list.slice().sort((a, b) => String(lastAt(b)).localeCompare(String(lastAt(a))) || soon(a) - soon(b));
+  const firstSoon = oid => Math.min(...chatEvents(oid).map(soon), 1e9);
+  const byLastMessage = list => list.slice().sort((a, b) => String(lastAt(b)).localeCompare(String(lastAt(a))) || firstSoon(a) - firstSoon(b));
   // Read state lives in this browser: the time of the last message seen in each chat.
   const seenKey = () => 'ep-seen-' + (S.user ? S.user.id : '');
   const seenMap = () => { try { return JSON.parse(localStorage.getItem(seenKey()) || '{}') || {}; } catch (e) { return {}; } };
-  function markSeen(id) {
-    const ms = threadOf(id);
+  function markSeen(oid) {
+    const ms = threadOf(oid);
     if (!ms.length) return;
-    try { const s = seenMap(); s[id] = ms[ms.length - 1].created_at; localStorage.setItem(seenKey(), JSON.stringify(s)); } catch (e) { /* storage is blocked: chats stay unread */ }
+    try { const s = seenMap(); s[oid] = ms[ms.length - 1].created_at; localStorage.setItem(seenKey(), JSON.stringify(s)); } catch (e) { /* storage is blocked: chats stay unread */ }
   }
-  const unreadOf = id => { const seen = String(seenMap()[id] || ''); return threadOf(id).filter(m => (!S.user || m.sender_id !== S.user.id) && String(m.created_at) > seen).length; };
-  const unreadChats = () => S.reqs.filter(r => unreadOf(r.id) > 0).length;
+  const unreadOf = oid => { const seen = String(seenMap()[oid] || ''); return threadOf(oid).filter(m => (!S.user || m.sender_id !== S.user.id) && String(m.created_at) > seen).length; };
+  const unreadChats = () => chatList().filter(oid => unreadOf(oid) > 0).length;
   // A message that carries a Grab decision shows the decision on top.
   function kindTag(m) {
     if (!m.kind) return '';
-    const r = S.reqs.find(x => x.id === m.request_id) || {};
+    const r = reqOf(m.request_id) || {};
     const t = m.kind === 'approve' ? ['ok', r.approved_amount != null ? T('Approved, {m}', { m: money(r.approved_amount) }) : T('Approved')]
       : m.kind === 'decline' ? ['bad', T('Declined')] : ['warn', T('Grab needs details')];
     return '<span class="chip ' + t[0] + '">' + esc(t[1]) + '</span>';
@@ -312,40 +320,48 @@
   function bubble(m) {
     const mine = S.user && m.sender_id === S.user.id;
     const who = !mine && S.role === 'staff' && m.from_staff ? 'Grab, ' : '';
+    const r = reqOf(m.request_id);
     // Grab asked for details: the organizer gets a button to edit the request and send it again.
-    const r = m.kind === 'info' && S.role === 'organizer' ? S.reqs.find(x => x.id === m.request_id) : null;
-    const edit = r && r.status === 'info' ? '<a class="btn small" href="#edit/' + esc(r.id) + '">' + T('Edit and send again') + '</a>' : '';
-    return '<div class="bub' + (mine ? ' me' : '') + (m.kind ? ' dec' : '') + '">' + kindTag(m) + '<p>' + esc(m.body) + '</p>' + edit + '<span class="bmeta">' + who + esc(hhmm(m.created_at)) + '</span></div>';
+    const edit = m.kind === 'info' && S.role === 'organizer' && r && r.status === 'info' ? '<a class="btn small" href="#edit/' + esc(r.id) + '">' + T('Edit and send again') + '</a>' : '';
+    const ev = r ? '<span class="bev">' + esc(r.name) + '</span>' : '';
+    return '<div class="bub' + (mine ? ' me' : '') + (m.kind ? ' dec' : '') + '">' + ev + kindTag(m) + '<p>' + esc(m.body) + '</p>' + edit + '<span class="bmeta">' + who + esc(hhmm(m.created_at)) + '</span></div>';
   }
   function bubblesHtml(ms) {
     if (!ms.length) return '<p class="none meta">' + T('No messages yet.') + '</p>';
     let day = '';
     return ms.map(m => { const d = dayLabel(m.created_at), sep = d !== day ? '<div class="tg-day"><span>' + esc(d) + '</span></div>' : ''; day = d; return sep + bubble(m); }).join('');
   }
-  function chatItem(r, on) {
-    const ms = threadOf(r.id), last = ms[ms.length - 1], n = unreadOf(r.id);
-    const snip = last ? (S.user && last.sender_id === S.user.id ? T('You') + ': ' : '') + last.body : T('No messages yet.');
-    return '<a class="tg-item' + (on ? ' on' : '') + '" href="' + chatHref(r.id) + '"' + (on ? ' aria-current="true"' : '') + '><span class="tg-av" aria-hidden="true">' + esc(initial(r.name)) + '</span>' +
-      '<span class="tg-main"><span class="tg-top"><b class="tg-name">' + esc(r.name) + '</b>' + (last ? '<time>' + esc(isToday(last.created_at) ? hhmm(last.created_at) : shortDay(last.created_at)) + '</time>' : '') + '</span>' +
+  function chatItem(oid, on) {
+    const ms = threadOf(oid), last = ms[ms.length - 1], n = unreadOf(oid), name = chatName(oid);
+    const lr = last && reqOf(last.request_id);
+    const snip = last ? (S.user && last.sender_id === S.user.id ? T('You') + ': ' : '') + (lr ? lr.name + ': ' : '') + last.body : T('No messages yet.');
+    return '<a class="tg-item' + (on ? ' on' : '') + '" href="' + chatHref(oid) + '"' + (on ? ' aria-current="true"' : '') + '><span class="tg-av" aria-hidden="true">' + esc(initial(name)) + '</span>' +
+      '<span class="tg-main"><span class="tg-top"><b class="tg-name">' + esc(name) + '</b>' + (last ? '<time>' + esc(isToday(last.created_at) ? hhmm(last.created_at) : shortDay(last.created_at)) + '</time>' : '') + '</span>' +
       '<span class="tg-bot"><span class="tg-snip">' + esc(snip) + '</span>' + (n ? '<span class="tg-badge" aria-label="' + esc(T('New message')) + '">' + n + '</span>' : '') + '</span></span></a>';
   }
-  // The open chat: who it is with, the messages, and the box to write in.
-  function chatPane(r) {
-    const sub = S.role === 'staff' ? esc(orgOf(r.organizer_id).org_name || T('Unknown organizer')) : 'Grab';
-    return '<section class="tg-chat" data-thread="' + esc(r.id) + '" aria-label="' + esc(r.name) + '">' +
-      '<header class="tg-head"><a class="tg-back" href="' + chatHref() + '" aria-label="' + esc(T('Back')) + '">&#8249;</a><span class="tg-av" aria-hidden="true">' + esc(initial(r.name)) + '</span>' +
-      '<div class="tg-title"><b>' + esc(r.name) + '</b><span class="meta">' + sub + ', ' + esc(fdate(r.event_date)) + '</span></div></header>' +
-      '<div class="msgs">' + bubblesHtml(threadOf(r.id)) + '</div>' +
-      '<form class="chatf" data-req="' + esc(r.id) + '" novalidate><textarea id="m-' + esc(r.id) + '" name="body" rows="1" maxlength="1000" aria-label="' + esc(T('Write a message')) + '" placeholder="' + esc(T('Write a message')) + '"></textarea>' +
-      '<button class="btn main" type="submit">' + T('Send') + '</button></form></section>';
+  // The open chat: who it is with, the messages, and the box to write in, with the event the message is about.
+  function chatPane(oid, pick) {
+    const evs = chatEvents(oid), ms = threadOf(oid), last = ms[ms.length - 1];
+    const cur = (pick && evs.find(r => r.id === pick)) || (last && evs.find(r => r.id === last.request_id)) || evs[0];
+    const n = evs.length, name = chatName(oid);
+    return '<section class="tg-chat" data-thread="' + esc(oid) + '" aria-label="' + esc(name) + '">' +
+      '<header class="tg-head"><a class="tg-back" href="' + chatHref() + '" aria-label="' + esc(T('Back')) + '">&#8249;</a><span class="tg-av" aria-hidden="true">' + esc(initial(name)) + '</span>' +
+      '<div class="tg-title"><b>' + esc(name) + '</b><span class="meta">' + (n === 1 ? T('1 event') : T('{n} events', { n })) + '</span></div></header>' +
+      '<div class="msgs">' + bubblesHtml(ms) + '</div>' +
+      '<form class="chatf" novalidate><label class="chat-ev"><span>' + T('About') + '</span><select name="req" aria-label="' + esc(T('Which event is this message about?')) + '">' +
+      evs.map(r => '<option value="' + esc(r.id) + '"' + (cur && r.id === cur.id ? ' selected' : '') + '>' + esc(r.name) + ', ' + esc(fdate(r.event_date)) + '</option>').join('') + '</select></label>' +
+      '<div class="chat-row"><textarea name="body" rows="1" maxlength="1000" aria-label="' + esc(T('Write a message')) + '" placeholder="' + esc(T('Write a message')) + '"></textarea>' +
+      '<button class="btn main" type="submit">' + T('Send') + '</button></div></form></section>';
   }
   // The whole chat screen. Opening a chat marks it as seen before the list and the tab count are drawn.
   function chatsHtml(openId, empty) {
-    const list = chatList(), open = list.find(r => r.id === openId);
-    if (open) markSeen(open.id);
+    const list = chatList(), viaReq = openId && reqOf(openId);
+    const oid = viaReq ? viaReq.organizer_id : S.role === 'organizer' && list.length ? list[0] : openId;
+    const open = list.includes(oid) ? oid : null;
+    if (open) markSeen(open);
     return '<div class="tg' + (open ? ' open' : '') + '"><nav class="tg-list" aria-label="' + esc(T('Messages')) + '">' +
-      (list.length ? list.map(r => chatItem(r, open && r.id === open.id)).join('') : '<p class="meta tg-none">' + empty + '</p>') + '</nav>' +
-      (open ? chatPane(open) : '<div class="tg-chat tg-pick"><p class="meta">' + T('Select a chat') + '</p></div>') + '</div>';
+      (list.length ? list.map(x => chatItem(x, x === open)).join('') : '<p class="meta tg-none">' + empty + '</p>') + '</nav>' +
+      (open ? chatPane(open, viaReq ? viaReq.id : null) : '<div class="tg-chat tg-pick"><p class="meta">' + T('Select a chat') + '</p></div>') + '</div>';
   }
   // After the chat screen is drawn: show the newest message and, on a computer, put the cursor in the box.
   function chatReady() {
@@ -367,10 +383,10 @@
   function gotMsg(m) {
     if (!m || !m.id || S.msgs.some(x => x.id === m.id)) return;
     S.msgs.push(m);
-    const box = $('.tg-chat[data-thread="' + m.request_id + '"] .msgs');
-    if (box) { box.innerHTML = bubblesHtml(threadOf(m.request_id)); box.scrollTop = box.scrollHeight; if (!document.hidden) markSeen(m.request_id); }
+    const oid = ownerOf(m), box = oid ? $('.tg-chat[data-thread="' + oid + '"] .msgs') : null;
+    if (box) { box.innerHTML = bubblesHtml(threadOf(oid)); box.scrollTop = box.scrollHeight; if (!document.hidden) markSeen(oid); }
     const list = $('.tg-list');
-    if (list) { const openId = box ? m.request_id : null; list.innerHTML = chatList().map(r => chatItem(r, r.id === openId)).join(''); }
+    if (list) { const openId = box ? oid : null; list.innerHTML = chatList().map(x => chatItem(x, x === openId)).join(''); }
     updateChatBadge();
     if ((!S.user || m.sender_id !== S.user.id) && (!box || document.hidden)) toast(T('New message'));
   }
@@ -1166,6 +1182,18 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
   // The suggestion on each card. For now it is fixed text made from the score and the budget, not a model.
   // act: what to do. text: why. ask: the message for "ask for details or suggest".
   const ACT = { approve: () => T('Approve'), info: () => T('Ask for details'), decline: () => T('Decline') };
+  // The agreement sent with an approval: the facts of the event, then the terms. Plain text, one fact per line.
+  const agreement = (r, amount) => [
+    T('Event: {v}', { v: r.name }),
+    T('Date: {v}', { v: fdate(r.event_date) }),
+    T('Venue: {v}', { v: r.venue || T('Venue not given') }),
+    T('Organizer: {v}', { v: orgOf(r.organizer_id).org_name || '' }),
+    T('People expected: {v}', { v: fmt(r.people) }),
+    T('Grab support: up to {m}, as {v}', { m: money(amount), v: asks(r) }),
+    (r.visibility || []).length ? T('Grab gets: {v}', { v: joinList(r.visibility.map(i => VIS[i] ? T(VIS[i][0]) : '').filter(Boolean)) }) : ''
+  ].filter(Boolean).join('\n');
+  // The message, then the agreement. A long message is cut so the agreement always fits in 1,000 characters.
+  const approvalText = (note, r, amount) => { const tail = '\n\n' + agreement(r, amount) + '\n\n' + terms(); return note.slice(0, Math.max(0, 1000 - tail.length)).trim() + tail.slice(0, 1000); };
   const terms = () => T('Terms: 1. Use the support only for this event. 2. Send your event results in Event Partner within 7 days after the event. 3. Tell Grab before you change the date, venue or size of the event. Grab can stop the support if the event changes.');
   function aiPick(x) {
     const s = x.c.score, left = money(x.sugg);
@@ -1193,7 +1221,7 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
 <label><span data-why></span><textarea name="reason" maxlength="500"></textarea></label>
 <label><span data-msg></span><textarea name="note" maxlength="600"></textarea></label>
 <p class="meta" data-for="info">${T('The organizer gets a button to edit request {c} and send it again.', { c: esc(r.code || '') })}</p>
-<div class="terms" data-for="approve"><b>${T('Terms and conditions')}</b><p>${terms()}</p><span class="meta">${T('Sent with the approval.')}</span></div>
+<div class="terms" data-for="approve"><b>${T('Terms and conditions')}</b><p class="agree"></p><p>${terms()}</p><span class="meta">${T('Sent with the approval.')}</span></div>
 <p class="err" role="alert"></p>
 <div class="row-end"><button class="btn" type="button" data-cancel>${T('Cancel')}</button><button class="btn main" type="submit" data-go></button></div>
 </form>`;
@@ -1211,7 +1239,10 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
       err.textContent = '';
     };
     el.note.addEventListener('input', () => { typed = true; });
-    el.amount.addEventListener('input', () => { if (!typed && act === 'approve') el.note.value = draft('approve'); });
+    // The event's facts in the terms box follow the amount.
+    const agreeBox = () => { const box = $('.agree', f); if (box) box.textContent = agreement(r, Math.max(0, Math.round(+el.amount.value || 0))); };
+    el.amount.addEventListener('input', () => { if (!typed && act === 'approve') el.note.value = draft('approve'); agreeBox(); });
+    agreeBox();
     const shut = () => { if (d.open) { if (d.close) d.close(); else d.open = false; } };
     $('[data-cancel]', f).addEventListener('click', shut);
     show();
@@ -1225,7 +1256,7 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
       btns.forEach(b => { b.disabled = true; });
       try {
         if (act === 'approve' && !org.verified) await q(sb.from('organizers').update({ verified: true }).eq('id', r.organizer_id).select().single());
-        const patch = act === 'approve' ? { status: 'approved', approved_amount: amount, decision_note: ((note || defaultNote('approve', amount, r)) + '\n\n' + terms()).slice(0, 1000) }
+        const patch = act === 'approve' ? { status: 'approved', approved_amount: amount, decision_note: approvalText(note || defaultNote('approve', amount, r), r, amount) }
           : act === 'decline' ? { status: 'declined', approved_amount: null, decision_note: note || defaultNote('decline') }
           : { status: 'info', decision_note: note };
         await q(sb.from('requests').update(patch).eq('id', r.id).select().single());
@@ -1662,11 +1693,12 @@ ${tabBar(ATABS.map(t => '<a href="#admin/' + t[0] + '" class="' + (t[0] === tab 
     const f = ev.target.closest('.chatf');
     if (!f) return;
     ev.preventDefault();
-    const ta = f.elements.body, body = ta.value.trim(), btn = $('button[type=submit]', f);
+    const ta = f.elements.body, body = ta.value.trim(), btn = $('button[type=submit]', f), req = f.elements.req && f.elements.req.value;
     if (!body) { ta.focus(); return; }
+    if (!req) { toast(T('Pick the event this message is about.'), true); return; }
     busy(btn, true, T('Sending'));
     try {
-      const m = await q(sb.from('messages').insert({ request_id: f.dataset.req, body: body.slice(0, 1000), from_staff: S.role === 'staff' }).select().single());
+      const m = await q(sb.from('messages').insert({ request_id: req, body: body.slice(0, 1000), from_staff: S.role === 'staff' }).select().single());
       ta.value = ''; ta.style.height = '';
       gotMsg(m);
       // Email the other side. The chat still works if the email fails.

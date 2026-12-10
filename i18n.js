@@ -568,6 +568,18 @@ window.EP_KM = {
   "Grab rides you expect (optional)": "ចំនួនការជិះ Grab ដែលអ្នករំពឹង (មិនចាំបាច់)",
   "Organizer's estimate": "ការប៉ាន់ស្មានរបស់អ្នករៀបចំ",
   "{a} people see Grab, {b} Grab rides": "មនុស្ស {a} នាក់ឃើញ Grab ការជិះ Grab {b} ដង",
+  "1 event": "ព្រឹត្តិការណ៍ ១",
+  "{n} events": "ព្រឹត្តិការណ៍ {n}",
+  "About": "អំពី",
+  "Which event is this message about?": "តើសារនេះនិយាយអំពីព្រឹត្តិការណ៍មួយណា?",
+  "Pick the event this message is about.": "សូមជ្រើសរើសព្រឹត្តិការណ៍ដែលសារនេះនិយាយអំពី។",
+  "Event: {v}": "ព្រឹត្តិការណ៍៖ {v}",
+  "Date: {v}": "កាលបរិច្ឆេទ៖ {v}",
+  "Venue: {v}": "ទីកន្លែង៖ {v}",
+  "Organizer: {v}": "អ្នករៀបចំ៖ {v}",
+  "People expected: {v}": "ចំនួនមនុស្សរំពឹងទុក៖ {v}",
+  "Grab support: up to {m}, as {v}": "ការគាំទ្រពី Grab៖ រហូតដល់ {m} ជា {v}",
+  "Grab gets: {v}": "Grab ទទួលបាន៖ {v}",
 };
 
 /* Day and month names for dates, Sunday first and January first. */

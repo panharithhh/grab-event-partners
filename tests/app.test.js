@@ -173,7 +173,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('past tab shows results', txt(d, '.res') !== null && txt(d, '.res').includes('62'), txt(d, '.res'));
   check('organizer sees no score or points', !/score|points/i.test(cards[0].textContent + ' ' + txt(d, '#app .cards')), txt(d, '.card.req .level'));
   await go(w, '#messages');
-  check('chat list has the approved past event and no chat is open yet', d.querySelectorAll('.tg-item').length === 1 && txt(d, 'main h2') === 'Messages' && !!d.querySelector('.tg-pick'), d.querySelectorAll('.tg-item').length);
+  check('the organizer has one chat with Grab, open at once', d.querySelectorAll('.tg-item').length === 1 && txt(d, '.tg-item .tg-name') === 'Grab' && txt(d, 'main h2') === 'Messages' && !!d.querySelector('[data-thread="' + river.id + '"]'), d.querySelectorAll('.tg-item').length);
   await go(w, '#new');
   check('new request form opens', !!d.getElementById('fReq') && txt(d, '#live h2') === 'Instant check', txt(d, '#live h2'));
   setv(d, 'r-name', 'Test Film Night'); setv(d, 'r-venue', 'Cinema hall, Phnom Penh'); setv(d, 'r-people', '2000'); setv(d, 'r-booth', '200');
@@ -259,6 +259,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   q1[0].querySelector('[data-act=approve]').click(); await sleep(30);
   dec = d.getElementById('decide'); df = dec.querySelector('form');
   check('Approve shows the amount, the terms and the default message', !dec.querySelector('.terms').hidden && df.elements.amount.value === '1025' && df.elements.note.value === 'Approved: up to $1,025 in support. Grab looks forward to your event.' && txt(dec, '[data-go]') === 'Approve', df.elements.note.value);
+  check('the terms box shows the event facts', txt(dec, '.terms .agree').startsWith('Event: Riverside Concert Night') && txt(dec, '.terms .agree').includes('Grab support: up to $1,025'), txt(dec, '.terms .agree'));
   check('no QR code in the decision texts', !/QR/.test(dec.textContent + df.elements.note.value));
   submit(w, df); await sleep(120);
   check('approve needs a short reason', txt(dec, '.err') === 'Write a short reason for this decision.' && db.requests.find(r => r.name === 'Riverside Concert Night').status === 'submitted', txt(dec, '.err'));
@@ -267,7 +268,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   const concert = db.requests.find(r => r.name === 'Riverside Concert Night');
   check('the pop-up closes after a decision', !dec.open);
   check('reason is saved for staff only', db.decisions.length === 1 && db.decisions[0].action === 'approve' && db.decisions[0].reason.startsWith('Big student crowd'), JSON.stringify(db.decisions));
-  check('approve saves status and amount, with the terms', concert.status === 'approved' && concert.approved_amount === 1025 && concert.decision_note.startsWith('Approved: up to $1,025') && concert.decision_note.includes('Terms: 1. Use the support only for this event.') && !/QR/.test(concert.decision_note), concert.decision_note);
+  check('approve saves status and amount, with the terms', concert.status === 'approved' && concert.approved_amount === 1025 && concert.decision_note.startsWith('Approved: up to $1,025') && concert.decision_note.includes('Terms: 1. Use the support only for this event.') && !/QR/.test(concert.decision_note) && concert.decision_note.includes('Event: Riverside Concert Night\nDate: ') && concert.decision_note.includes('Grab support: up to $1,025, as ') && concert.decision_note.includes('People expected: '), concert.decision_note);
   const apMsg = db.messages.find(m => m.request_id === concert.id && m.kind === 'approve');
   check('the approval goes into the chat and is emailed', !!apMsg && apMsg.from_staff && apMsg.body.startsWith('Approved: up to $1,025') && (db.notified || []).includes(apMsg.id), JSON.stringify(db.messages.map(m => [m.kind, m.body])));
   check('queue now has 1 card', d.querySelectorAll('.qcard').length === 1, d.querySelectorAll('.qcard').length);
@@ -289,10 +290,11 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('the question goes into the chat', db.messages.some(m => m.request_id === speech.id && m.kind === 'info' && m.from_staff && m.body === 'Please confirm the venue capacity.'), JSON.stringify(db.messages.map(m => [m.kind, m.body])));
   await go(w, '#grab/messages');
   const chatNames = [...d.querySelectorAll('.tg-item .tg-name')].map(x => x.textContent);
-  check('staff chat list has the approved concert and the question', chatNames.includes('Riverside Concert Night') && chatNames.includes('English Speech Final') && txt(d, '#tab h2') === 'Messages', chatNames.join(', '));
+  check('staff chat list has one chat per organizer', chatNames.includes('Riverside Live') && chatNames.includes('Youth English Club') && new Set(chatNames).size === chatNames.length && txt(d, '#tab h2') === 'Messages', chatNames.join(', '));
   await go(w, '#grab/messages/' + concert.id);
-  const thread = d.querySelector('[data-thread="' + concert.id + '"]');
-  check('staff opens the concert chat', !!thread && txt(thread, '.tg-title b') === 'Riverside Concert Night' && txt(thread, '.tg-title .meta').startsWith('Riverside Live'), thread && txt(thread, '.tg-title'));
+  const thread = d.querySelector('[data-thread="' + river.id + '"]');
+  check('a link to the concert opens the organizer chat with the concert picked', !!thread && txt(thread, '.tg-title b') === 'Riverside Live' && /events?$/.test(txt(thread, '.tg-title .meta')) && thread.querySelector('select[name=req]').value === concert.id, thread && txt(thread, '.tg-title'));
+  check('each message shows its event', [...thread.querySelectorAll('.bub .bev')].some(b => b.textContent === 'Riverside Concert Night'));
   thread.querySelector('textarea').value = 'Hi, where should our booth go?';
   submit(w, thread.querySelector('.chatf')); await sleep(150);
   const sm = db.messages.find(m => m.body === 'Hi, where should our booth go?');
@@ -300,7 +302,8 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('the approval shows in the chat with its decision', txt(thread, '.bub.dec .chip') === 'Approved, $1,025', txt(thread, '.bub.dec'));
   check('message box is cleared after sending', thread.querySelector('textarea').value === '');
   check('an email is sent for the new message', (db.notified || []).includes(sm.id), JSON.stringify(db.notified));
-  check('chat list shows the last message', txt(d, '.tg-item.on .tg-snip') === 'You: Hi, where should our booth go?', txt(d, '.tg-item.on .tg-snip'));
+  check('chat list shows the last message with its event', txt(d, '.tg-item.on .tg-snip') === 'You: Riverside Concert Night: Hi, where should our booth go?', txt(d, '.tg-item.on .tg-snip'));
+  check('the staff message is saved on the picked event', sm.request_id === concert.id);
   await go(w, '#grab/all');
   const rows = [...d.querySelectorAll('#tab .q > li')].map(li => li.classList.contains('div') ? '---' + li.textContent : (li.querySelector('.rk').textContent + ' ' + li.querySelector('.nm').textContent + ' ' + li.querySelector('.sc').textContent));
   check('ranked list order', rows.join(' | ') === '1 Campus Tech Fair 87 | 2 Riverside Concert Night 84 | 3 English Speech Final 66 | ---Review line: score 60 | 4 City Food and Craft Market 54 | 5 Family Car Show 45 | ---Failed a must-pass check, so the free kit goes out |  Startup Pitch Night No score |  Campus Sports Day No score |  Seaside Music Festival No score', rows.join(' | '));
@@ -355,11 +358,11 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   // Grab's message comes to the organizer in Telegram. Its button is a one-time link to that chat.
   ({ w, d, errors } = open(SITE + '?once=' + botLink(db, river.id) + '#messages/' + concert.id, db));
   await sleep(200);
-  check('the chat opens on the website, signed in', txt(d, 'h1') === 'Riverside Live' && !!d.querySelector('[data-thread="' + concert.id + '"]'), txt(d, 'h1'));
+  check('the chat opens on the website, signed in', txt(d, 'h1') === 'Riverside Live' && !!d.querySelector('[data-thread="' + river.id + '"]'), txt(d, 'h1'));
   const mTab2 = [...d.querySelectorAll('.tabs a')].find(a => a.getAttribute('href') === '#messages');
   check('opening the chat clears the unread count', mTab2 && !mTab2.querySelector('.count'), mTab2 && mTab2.textContent);
-  const oThread = d.querySelector('[data-thread="' + concert.id + '"]');
-  check('organizer sees the chat on the approved request', !!oThread && oThread.textContent.includes('Hi, where should our booth go?') && oThread.textContent.includes('Grab,'), oThread && txt(oThread, '.msgs'));
+  const oThread = d.querySelector('[data-thread="' + river.id + '"]');
+  check('organizer sees the chat on the approved request', !!oThread && oThread.textContent.includes('Hi, where should our booth go?') && txt(oThread, '.tg-title b') === 'Grab', oThread && txt(oThread, '.msgs'));
   oThread.querySelector('textarea').value = 'Next to the main gate, please.';
   submit(w, oThread.querySelector('.chatf')); await sleep(150);
   const reply = db.messages.find(m => m.body === 'Next to the main gate, please.');
@@ -377,7 +380,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   const tabCount = [...d.querySelectorAll('.tabs a')].find(a => a.getAttribute('href') === '#grab/messages');
   check('messages tab shows 1 thread waiting for Grab', tabCount && txt(tabCount, '.count') === '1', tabCount && tabCount.textContent);
   await go(w, '#grab/messages/' + concert.id);
-  check('staff sees the reply on the left', (txt(d, '[data-thread="' + concert.id + '"] .bub:not(.me)') || '').startsWith('Next to the main gate'), txt(d, '[data-thread="' + concert.id + '"] .msgs'));
+  check('staff sees the reply on the left', [...d.querySelectorAll('[data-thread="' + river.id + '"] .bub:not(.me) p')].some(p => p.textContent === 'Next to the main gate, please.'), txt(d, '[data-thread="' + river.id + '"] .msgs'));
   w.close();
 
   // The organizer Grab asked for details answers in the chat. They use a link from the bot's /link.
@@ -387,7 +390,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   await sleep(200);
   check('the request Grab asked about links to its chat', !!d.querySelector('.card.req a[href="#messages/' + speech.id + '"]'));
   await go(w, '#messages/' + speech.id);
-  const eThread = d.querySelector('[data-thread="' + speech.id + '"]');
+  const eThread = d.querySelector('[data-thread="' + eng.id + '"]');
   check('the question is in the chat', !!eThread && txt(eThread, '.bub.dec .chip') === 'Grab needs details' && eThread.textContent.includes('Please confirm the venue capacity.'), eThread && txt(eThread, '.msgs'));
   check('the question has a button to edit and send again', !!eThread.querySelector('.bub.dec a.btn[href="#edit/' + speech.id + '"]') && txt(eThread, '.bub.dec a.btn') === 'Edit and send again');
   eThread.querySelector('textarea').value = 'The hall holds 1,500 people.';
