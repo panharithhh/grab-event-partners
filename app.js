@@ -814,13 +814,6 @@
     if (c.qr < 5) out.push(T('Share the Grab QR code on tickets, posts and signs.'));
     return out.length ? '<details class="more"><summary>' + T('How to make your request stronger') + '</summary><ul class="tips">' + out.map(t => '<li>' + t + '</li>').join('') + '</ul></details>' : '';
   }
-  function kitHtml(r) {
-    const url = rideUrl(r.code), svg = qrSvg(url);
-    const disc = r.status === 'approved' && r.ask_rides;
-    return '<div class="kit"><div class="qr">' + (svg || '<span class="small">' + T('QR code unavailable') + '</span>') + '</div><div><b>' + T('Your ride link and QR code') + '</b>' +
-      '<p class="small">' + (disc ? T('Put it on tickets, posts and signs. Guests open it to ride with Grab with your discount.') : T('Put it on tickets, posts and signs. Guests open it to ride with Grab.')) + '</p><code>' + esc(url) + '</code>' +
-      '<div class="btns"><button class="btn small" type="button" data-copy="' + esc(url) + '">' + T('Copy link') + '</button><button class="btn small" type="button" data-poster="' + esc(r.id) + '">' + T('Print poster') + '</button><a class="btn small" href="' + esc(url) + '" target="_blank" rel="noopener">' + T('Open') + '</a></div></div></div>';
-  }
   function resultsHtml(r) {
     if (r.result_rides == null) return '';
     return '<div class="res"><div><b>' + fmt(r.result_rides) + '</b><span>' + T('rides') + '</span></div><div><b>' + fmt(r.result_new_users) + '</b><span>' + T('new Grab users') + '</span></div><div><b>' + money(r.result_spent) + '</b><span>' + T('Grab spent') + '</span></div></div>';
@@ -837,7 +830,6 @@
       levelHtml(r, c) + resultsHtml(r) +
       (r.doc_path ? '<div class="doc"><span>' + T('Attached: {f}', { f: esc(r.doc_name) }) + '</span><button class="btn small" type="button" data-doc="' + esc(r.doc_path) + '">' + T('Open PDF') + '</button></div>' : '') +
       (imgsOf(r).length ? shotsHtml(imgsOf(r)) : '') +
-      (c.dt >= 0 ? kitHtml(r) : '') +
       (open ? tipsHtml(c) : '') +
       (acts ? '<div class="row-end">' + acts + '</div>' : '') +
       '</div></article>';

@@ -167,9 +167,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('home shows tabs, not the how-it-works steps', [...d.querySelectorAll('.tabs a')].map(a => a.textContent).join(',') === 'Your requests,Messages,Past events' && !d.querySelector('.flow'), [...d.querySelectorAll('.tabs a')].map(a => a.textContent).join(','));
   check('home lists only the open request', cards.length === 1, cards.length);
   check('concert is in Grab review', cards[0].querySelector('.chip').textContent === 'In Grab review', cards[0].querySelector('.chip').textContent);
-  check('kit QR code is drawn', !!cards[0].querySelector('.kit .qr svg'));
-  cards[0].querySelector('[data-poster]').click(); await sleep(20);
-  check('Print poster prints from the website', w.__printed === true && txt(d, '#print h1') === 'Riverside Concert Night', txt(d, '#print h1'));
+  check('the request has no ride link or QR code box', !cards[0].querySelector('.kit') && !cards[0].querySelector('[data-poster]'));
   check('no chat on a request Grab has not approved', !cards[0].querySelector('.chat') && !cards[0].querySelector('a[href^="#messages"]'));
   await go(w, '#past');
   check('past tab shows results', txt(d, '.res') !== null && txt(d, '.res').includes('62'), txt(d, '.res'));
