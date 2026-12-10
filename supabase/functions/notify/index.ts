@@ -63,7 +63,12 @@ Deno.serve(async (req: Request) => {
   let telegramSent = 0;
   const emailTo: string[] = [];
   if (m.from_staff) {
-    if (org?.tg_chat_id) telegramSent += await telegram(org.tg_chat_id, headFor(m, r.name), m.body, await linkTo(admin, r.organizer_id, site, "messages/" + r.id));
+    // Grab asked for details: the button opens the request form, to edit it and send it again.
+    const ask = m.kind === "info";
+    if (org?.tg_chat_id) {
+      telegramSent += await telegram(org.tg_chat_id, headFor(m, r.name), m.body, await linkTo(admin, r.organizer_id, site, (ask ? "edit/" : "messages/") + r.id),
+        ask ? "Edit and send again / កែ ហើយផ្ញើម្តងទៀត" : undefined);
+    }
     else if (org?.email) emailTo.push(org.email);
   } else {
     // A Grab account that an admin turned off gets nothing.
@@ -87,13 +92,14 @@ Deno.serve(async (req: Request) => {
       .eq("request_id", m.request_id).eq("from_staff", m.from_staff).gte("emailed_at", since);
     if (count) email = { sent: false, reason: "emailed less than 10 minutes ago" };
     else {
-      const link = app + (m.from_staff ? "/#messages/" : "/#grab/messages/") + r.id;
+      const link = app + (m.kind === "info" ? "/#edit/" : m.from_staff ? "/#messages/" : "/#grab/messages/") + r.id;
+      const open = m.kind === "info" ? "Edit and send again" : "Open the chat";
       const subject = `New message from ${sender} about ${r.name}`;
-      const text = `${sender} wrote about ${r.name}:\n\n${m.body}\n\nOpen the chat: ${link}`;
+      const text = `${sender} wrote about ${r.name}:\n\n${m.body}\n\n${open}: ${link}`;
       const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#1C1C1C">` +
         `<p><b>${esc(sender)}</b> wrote about <b>${esc(r.name)}</b>:</p>` +
         `<p style="margin:0 0 16px;padding:10px 14px;background:#F6F7F8;border-left:3px solid #00B14F;border-radius:6px">${esc(m.body).replace(/\n/g, "<br>")}</p>` +
-        `<p><a href="${esc(link)}" style="display:inline-block;background:#00B14F;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:bold">Open the chat</a></p></div>`;
+        `<p><a href="${esc(link)}" style="display:inline-block;background:#00B14F;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:bold">${open}</a></p></div>`;
       email = await send(emailTo, subject, text, html);
     }
   }
@@ -126,9 +132,9 @@ async function linkTo(admin: ReturnType<typeof createClient>, userId: string, si
   return site + "/" + (error ? "" : "?once=" + code) + "#" + page;
 }
 
-// One message from the bot, with a button that opens the chat. Telegram does not let anyone forward or save it,
+// One message from the bot, with a button that opens the chat (or the request form). Telegram does not let anyone forward or save it,
 // because the button signs in. Returns 1 when Telegram took it.
-async function telegram(chat: number, head: string, body: string, url: string) {
+async function telegram(chat: number, head: string, body: string, url: string, button = "Open the chat / បើកការជជែក") {
   const token = Deno.env.get("TELEGRAM_BOT_TOKEN");
   if (!token) return 0;
   try {
@@ -137,7 +143,7 @@ async function telegram(chat: number, head: string, body: string, url: string) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         chat_id: chat, parse_mode: "HTML", text: `${head}\n\n${esc(body)}`, link_preview_options: { is_disabled: true }, protect_content: true,
-        reply_markup: { inline_keyboard: [[{ text: "Open the chat / បើកការជជែក", url }]] },
+        reply_markup: { inline_keyboard: [[{ text: button, url }]] },
       }),
     });
     const j = await res.json();

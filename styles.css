@@ -282,11 +282,33 @@ details.more summary:hover{color:var(--g)}
 .qbody{padding:22px 8px 22px 28px}
 .qbody h3{font-size:20px;margin-bottom:4px}
 .qact{position:sticky;top:68px;display:grid;gap:12px;margin:14px 14px 14px 0;padding:18px;border-radius:14px;background:var(--cloud)}
-.qact label{display:grid;gap:6px;font-size:14px;font-weight:600}
-.qact input,.qact textarea{background:var(--paper);border-color:var(--line)}
-.qact textarea{min-height:84px;font-size:15px;resize:vertical}
-.qact .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.qact .btns .main{grid-column:1/-1}
+/* The suggestion: a coloured edge says which choice (green approve, amber ask, red decline). */
+.ai{display:grid;gap:4px;padding:12px 14px;border-left:4px solid var(--g);border-radius:10px;background:var(--paper)}
+.ai-info{border-left-color:#E8A100}.ai-decline{border-left-color:var(--red)}
+.ai-k{font-size:13px;font-weight:600;color:var(--mute)}
+.ai b{font-size:16px}.ai-approve b{color:var(--g700)}.ai-info b{color:var(--amber)}.ai-decline b{color:var(--red)}
+.ai p{font-size:14px;color:var(--ink2)}
+/* The decision pop-up */
+dialog.decide{width:min(560px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);overflow:auto;padding:24px}
+.decide form{display:grid;gap:14px}
+.decide .ai{background:var(--cloud)}
+.decide label{display:grid;gap:6px;font-size:14px;font-weight:600}
+.decide input[type=number],.decide textarea{width:100%;min-height:48px;padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:var(--paper);font-size:16px}
+.decide textarea{min-height:84px;font-size:15px;resize:vertical}
+.decide input[type=number]:focus,.decide textarea:focus{outline:none;border-color:var(--g);box-shadow:0 0 0 3px rgba(0,177,79,.18)}
+.picks3{display:grid;gap:8px;margin:0;padding:0;border:0}
+.picks3 legend{margin-bottom:8px;padding:0;font-size:14px;font-weight:600}
+.decide .pk{display:flex;align-items:center;gap:10px;min-height:52px;padding:10px 14px;border:2px solid var(--line);border-radius:999px;font-size:16px;font-weight:700;cursor:pointer}
+.pk input{width:18px;height:18px;margin:0;accent-color:var(--ink)}
+.pk em{margin-left:auto;padding:2px 9px;border-radius:999px;background:var(--cloud);font-size:12px;font-style:normal;font-weight:600;color:var(--ink2)}
+.pk-approve{color:var(--g700)}.pk-info{color:var(--amber)}.pk-decline{color:var(--red)}
+.pk-approve:has(input:checked){border-color:var(--g);background:var(--g50)}
+.pk-info:has(input:checked){border-color:#E8A100;background:var(--amberbg)}
+.pk-decline:has(input:checked){border-color:var(--red);background:var(--redbg)}
+.terms{display:grid;gap:6px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;font-size:14px}
+.terms p{color:var(--ink2)}
+.decide .row-end{margin-top:4px}
+.bub .btn.small{margin-top:8px}
 .qcard .more h4{margin:20px 0 6px}
 .bars4{margin:10px 0 6px;padding:14px 16px;border-radius:12px;background:var(--cloud)}
 .bars4 .br:last-child{margin-bottom:0}

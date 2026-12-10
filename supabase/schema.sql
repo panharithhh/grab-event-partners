@@ -312,7 +312,7 @@ alter publication supabase_realtime add table public.messages;
 -- Why Grab staff approved or declined a request. Staff only: organizers never see it.
 create table if not exists public.decisions (
   request_id uuid primary key references public.requests(id) on delete cascade,
-  action text not null check (action in ('approve', 'decline')),
+  action text not null check (action in ('approve', 'decline', 'info')),
   reason text not null check (char_length(btrim(reason)) between 3 and 500),
   decided_by uuid not null default auth.uid() references auth.users(id),
   decided_at timestamptz not null default now()

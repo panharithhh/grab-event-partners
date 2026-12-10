@@ -307,7 +307,10 @@
   function bubble(m) {
     const mine = S.user && m.sender_id === S.user.id;
     const who = !mine && S.role === 'staff' && m.from_staff ? 'Grab, ' : '';
-    return '<div class="bub' + (mine ? ' me' : '') + (m.kind ? ' dec' : '') + '">' + kindTag(m) + '<p>' + esc(m.body) + '</p><span class="bmeta">' + who + esc(hhmm(m.created_at)) + '</span></div>';
+    // Grab asked for details: the organizer gets a button to edit the request and send it again.
+    const r = m.kind === 'info' && S.role === 'organizer' ? S.reqs.find(x => x.id === m.request_id) : null;
+    const edit = r && r.status === 'info' ? '<a class="btn small" href="#edit/' + esc(r.id) + '">' + T('Edit and send again') + '</a>' : '';
+    return '<div class="bub' + (mine ? ' me' : '') + (m.kind ? ' dec' : '') + '">' + kindTag(m) + '<p>' + esc(m.body) + '</p>' + edit + '<span class="bmeta">' + who + esc(hhmm(m.created_at)) + '</span></div>';
   }
   function bubblesHtml(ms) {
     if (!ms.length) return '<p class="none meta">' + T('No messages yet.') + '</p>';
@@ -1018,7 +1021,7 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
     return T("Thank you for your request. Grab can't fund this event this time. Your free kit still works.");
   }
   function qCard(x) {
-    const r = x.q, c = x.c, org = orgOf(r.organizer_id);
+    const r = x.q, c = x.c, org = orgOf(r.organizer_id), p = aiPick(x);
     const suggest = x.st === 'fund' ? T('{m}, the full estimate', { m: money(x.sugg) })
       : x.st === 'part' ? T('{m}, all the budget that is left', { m: money(x.sugg) })
       : T('The budget is used up. Approve a smaller amount or wait.');
@@ -1053,17 +1056,10 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
     ${kvHtml(top)}
     <details class="more"><summary>${T('More details')}</summary>${barsHtml(c)}${kvHtml(more)}${past}<h4>${T('Checks')}</h4><ul class="checks">${c.checks.map(k => '<li class="' + (k[1] ? 'ok' : 'no') + '"><b>' + (k[1] ? T('Pass') : T('Fail')) + '</b> ' + T('{a}. {b}', { a: esc(k[0]), b: esc(k[2]) }) + '</li>').join('')}</ul></details>
   </div>
-  <form class="qact" data-id="${esc(r.id)}" data-org="${esc(r.organizer_id)}" data-verified="${org.verified ? 1 : 0}" novalidate>
-    <label>${T('Amount to approve ($)')}<input type="number" min="0" step="10" name="amount" value="${Math.round(x.sugg || 0)}"></label>
-    <label>${T('Why this decision? Only Grab sees this.')}<textarea name="reason" maxlength="500" placeholder="${esc(T('For example, strong student crowd and late finish, so many rides.'))}"></textarea></label>
-    <label>${T('Message to the organizer')}<textarea name="note" maxlength="1000" placeholder="${esc(T('Goes to the chat. Needed when you ask for details.'))}"></textarea></label>
-    <div class="btns">
-      <button class="btn main" type="submit" value="approve">${org.verified ? T('Approve') : T('Verify and approve')}</button>
-      <button class="btn" type="submit" value="info">${T('Ask for details')}</button>
-      <button class="btn danger" type="submit" value="decline">${T('Decline')}</button>
-    </div>
-    <p class="err" role="alert"></p>
-  </form>
+  <div class="qact">
+    <div class="ai ai-${p.act}"><span class="ai-k">${T('AI suggestion')}</span><b>${ACT[p.act]()}</b><p>${esc(p.text)}</p></div>
+    <button class="btn main" type="button" data-decide="${esc(r.id)}">${T('Decide')}</button>
+  </div>
 </article>`;
   }
   // The staff chat screen: one chat per approved request, newest message first.
@@ -1079,36 +1075,93 @@ ${need.length ? '<div class="cards">' + need.map(qCard).join('') + '</div>' : '<
 ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><table class="stack"><thead><tr><th>' + H.e + '</th><th>' + H.o + '</th><th>' + H.d + '</th><th>' + H.k + '</th><th class="n">' + H.a + '</th></tr></thead><tbody>' +
   recent.map(x => '<tr><td data-l="' + esc(H.e) + '"><b>' + esc(x.q.name) + '</b></td><td data-l="' + esc(H.o) + '">' + esc(orgOf(x.q.organizer_id).org_name || '') + '</td><td data-l="' + esc(H.d) + '">' + esc(fdate(x.q.event_date)) + '</td><td data-l="' + esc(H.k) + '"><span class="chip ' + (x.q.status === 'approved' ? 'ok">' + T('Approved') : 'bad">' + T('Declined')) + '</span></td><td class="n" data-l="' + esc(H.a) + '">' + (x.q.status === 'approved' ? money(x.q.approved_amount) : '') + '</td></tr>').join('') +
   '</tbody></table></div>' : ''}`;
-    $$('.qact', el).forEach(f => f.addEventListener('submit', async ev => {
+    $$('[data-decide]', el).forEach(b => b.addEventListener('click', () => {
+      const x = rk.rows.find(y => y.q.id === b.dataset.decide);
+      if (x) openDecide(x);
+    }));
+  }
+  // The suggestion on each card. For now it is fixed text made from the score and the budget, not a model.
+  // act: what to do. text: why. ask: the message for "ask for details or suggest".
+  const ACT = { approve: () => T('Approve'), info: () => T('Ask for details or suggest'), decline: () => T('Decline') };
+  const terms = () => T('Terms: 1. Use the support only for this event. 2. Put the Grab QR code on your tickets, posts and signs. 3. Send your event results in Event Partner within 7 days after the event. 4. Tell Grab before you change the date, venue or size of the event. Grab can stop the support if the event changes.');
+  function aiPick(x) {
+    const s = x.c.score, left = money(x.sugg);
+    const ask = x.st === 'part' ? T('Thank you for your request. Grab can support up to {m} this month. Please lower your ask to {m}, show the Grab QR code in more places, and send your request again.', { m: left })
+      : x.st === 'wait' ? T('Thank you for your request. The budget for this month is used up. Please move your ask to next month or make it smaller, then send your request again.')
+      : T('Thank you for your request. Please tell us where people will see the Grab QR code, and add photos or links from your past events. Then send your request again.');
+    if (x.st === 'wait') return s < 70 ? { act: 'decline', ask, text: T('Score {s}. No budget is left this month, and the plan is not strong enough to wait.', { s }) }
+      : { act: 'info', ask, text: T('Good event, score {s}, but no budget is left this month.', { s }) };
+    if (x.st === 'part') return { act: 'info', ask, text: T('Good event, score {s}, but it asks for {c} and only {m} is left this month.', { s, c: money(x.c.cost), m: left }) };
+    if (s >= 75) return { act: 'approve', ask, text: T('Score {s}, within budget, {n} people expected.', { s, n: fmt(x.q.people) }) };
+    return { act: 'info', ask, text: T('Score {s}, close to the review line of {l}. Ask for more proof that many people will see Grab.', { s, l: num(S.rules.review_line) }) };
+  }
+  // The decision pop-up: the suggestion, the three choices, and only the boxes the chosen one needs.
+  function openDecide(x) {
+    const r = x.q, org = orgOf(r.organizer_id), p = aiPick(x);
+    let d = $('#decide');
+    if (!d) { d = document.createElement('dialog'); d.id = 'decide'; d.className = 'decide'; d.setAttribute('aria-labelledby', 'decT'); document.body.appendChild(d); }
+    const GO = { approve: org.verified ? T('Approve') : T('Verify and approve'), info: T('Send to the organizer'), decline: T('Decline') };
+    const WHY = { approve: T('Why approve? Only Grab sees this.'), info: T('Why ask? Only Grab sees this. Optional.'), decline: T('Why decline? Only Grab sees this.') };
+    const MSG = { approve: T('Message to the organizer'), info: T('Message to the organizer'), decline: T('Message to the organizer. Optional.') };
+    d.innerHTML = `<form novalidate>
+<h2 id="decT">${esc(r.name)}</h2>
+<div class="ai ai-${p.act}"><span class="ai-k">${T('AI suggestion')}</span><b>${ACT[p.act]()}</b><p>${esc(p.text)}</p></div>
+<fieldset class="picks3"><legend>${T('Your decision')}</legend>${['approve', 'info', 'decline'].map(a => '<label class="pk pk-' + a + '"><input type="radio" name="act" value="' + a + '"' + (a === p.act ? ' checked' : '') + '><span>' + ACT[a]() + '</span>' + (a === p.act ? '<em>' + T('AI pick') + '</em>' : '') + '</label>').join('')}</fieldset>
+<label data-for="approve">${T('Amount to approve ($)')}<input type="number" min="0" step="10" name="amount" value="${Math.round(x.sugg || 0)}"></label>
+<label><span data-why></span><textarea name="reason" maxlength="500"></textarea></label>
+<label><span data-msg></span><textarea name="note" maxlength="600"></textarea></label>
+<p class="meta" data-for="info">${T('The organizer gets a button to edit request {c} and send it again.', { c: esc(r.code || '') })}</p>
+<div class="terms" data-for="approve"><b>${T('Terms and conditions')}</b><p>${terms()}</p><span class="meta">${T('Sent with the approval.')}</span></div>
+<p class="err" role="alert"></p>
+<div class="row-end"><button class="btn" type="button" data-cancel>${T('Cancel')}</button><button class="btn main" type="submit" data-go></button></div>
+</form>`;
+    const f = $('form', d), el = f.elements, err = $('.err', f);
+    let typed = false;
+    const draft = a => a === 'approve' ? defaultNote('approve', Math.max(0, Math.round(+el.amount.value || 0)), r) : a === 'info' ? p.ask : '';
+    const show = () => {
+      const a = el.act.value;
+      $$('[data-for]', f).forEach(n => { n.hidden = n.dataset.for !== a; });
+      $('[data-why]', f).textContent = WHY[a]; $('[data-msg]', f).textContent = MSG[a];
+      el.note.placeholder = a === 'decline' ? defaultNote('decline') : '';
+      $('[data-go]', f).textContent = GO[a];
+      $('[data-go]', f).className = 'btn ' + (a === 'decline' ? 'danger' : 'main');
+      if (!typed) el.note.value = draft(a);
+      err.textContent = '';
+    };
+    $$('input[name=act]', f).forEach(i => i.addEventListener('change', show));
+    el.note.addEventListener('input', () => { typed = true; });
+    el.amount.addEventListener('input', () => { if (!typed && el.act.value === 'approve') el.note.value = draft('approve'); });
+    const shut = () => { if (d.open) { if (d.close) d.close(); else d.open = false; } };
+    $('[data-cancel]', f).addEventListener('click', shut);
+    show();
+    f.addEventListener('submit', async ev => {
       ev.preventDefault();
-      const act = ev.submitter ? ev.submitter.value : 'approve';
-      const id = f.dataset.id, err = $('.err', f), amount = Math.max(0, Math.round(+f.elements.amount.value || 0)), note = f.elements.note.value.trim();
-      const row = S.reqs.find(r => r.id === id);
-      if (act === 'info' && !note) { err.textContent = T('Write which details you need.'); f.elements.note.focus(); return; }
-      if (act === 'approve' && !(amount > 0)) { err.textContent = T('Enter the amount to approve.'); f.elements.amount.focus(); return; }
-      const reason = f.elements.reason.value.trim();
-      if (act !== 'info' && reason.length < 3) { err.textContent = T('Write a short reason for this decision.'); f.elements.reason.focus(); return; }
-      if (act === 'decline' && !(await ask(T('Decline this request?'), T('The organizer keeps the free kit and sees your message.'), T('Decline')))) return;
+      const act = el.act.value, amount = Math.max(0, Math.round(+el.amount.value || 0)), note = el.note.value.trim(), reason = el.reason.value.trim();
+      if (act === 'approve' && !(amount > 0)) { err.textContent = T('Enter the amount to approve.'); el.amount.focus(); return; }
+      if (act !== 'info' && reason.length < 3) { err.textContent = T('Write a short reason for this decision.'); el.reason.focus(); return; }
+      if (act === 'info' && !note) { err.textContent = T('Write which details you need.'); el.note.focus(); return; }
       const btns = $$('button', f);
       btns.forEach(b => { b.disabled = true; });
       try {
-        if (act === 'approve' && f.dataset.verified !== '1') await q(sb.from('organizers').update({ verified: true }).eq('id', f.dataset.org).select().single());
-        const patch = act === 'approve' ? { status: 'approved', approved_amount: amount, decision_note: note || defaultNote('approve', amount, row) }
+        if (act === 'approve' && !org.verified) await q(sb.from('organizers').update({ verified: true }).eq('id', r.organizer_id).select().single());
+        const patch = act === 'approve' ? { status: 'approved', approved_amount: amount, decision_note: ((note || defaultNote('approve', amount, r)) + '\n\n' + terms()).slice(0, 1000) }
           : act === 'decline' ? { status: 'declined', approved_amount: null, decision_note: note || defaultNote('decline') }
           : { status: 'info', decision_note: note };
-        await q(sb.from('requests').update(patch).eq('id', id).select().single());
-        if (act !== 'info') await q(sb.from('decisions').upsert({ request_id: id, action: act, reason: reason.slice(0, 500), decided_by: S.user.id }).select().single());
-        // The message to the organizer also goes into the chat, marked with the decision, and they get an email.
+        await q(sb.from('requests').update(patch).eq('id', r.id).select().single());
+        if (act !== 'info' || reason.length >= 3) await q(sb.from('decisions').upsert({ request_id: r.id, action: act, reason: reason.slice(0, 500), decided_by: S.user.id }).select().single());
+        // The message to the organizer also goes into the chat, marked with the decision, and to Telegram or email.
         // If this fails, the decision is still saved and staff can write in the chat by hand.
         try {
-          const m = await q(sb.from('messages').insert({ request_id: id, body: patch.decision_note.slice(0, 1000), from_staff: true, kind: act }).select().single());
+          const m = await q(sb.from('messages').insert({ request_id: r.id, body: patch.decision_note.slice(0, 1000), from_staff: true, kind: act }).select().single());
           sb.functions.invoke('notify', { body: { message_id: m.id } }).catch(() => {});
         } catch (e) { /* keep the decision */ }
+        shut();
         await loadAll();
         toast(act === 'approve' ? T('Approved. The organizer can see it now.') : act === 'decline' ? T('Declined. The organizer keeps the free kit.') : T('Your question was sent to the organizer.'));
         renderStaff('queue');
       } catch (e) { btns.forEach(b => { b.disabled = false; }); err.textContent = friendly(e); }
-    }));
+    });
+    d.showModal ? d.showModal() : (d.open = true);
   }
   function rankRow(x, n) {
     const r = x.q, c = x.c, id = esc(r.id), o = S.open.has(r.id), f = x.st === 'fail', line = num(S.rules.review_line);

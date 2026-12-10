@@ -63,7 +63,7 @@ function openWith(url, db, { lang, navLang, before } = {}) {
   const dom = new JSDOM(html, { url, runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc });
   const w = dom.window;
   w.scrollTo = () => {}; w.print = () => { w.__printed = true; }; w.prompt = () => null;
-  w.HTMLDialogElement.prototype.showModal = function () { this.open = true; w.__dlg = { t: w.document.getElementById('dlgT').textContent, ok: w.document.getElementById('dlgOk').textContent, no: this.querySelector('button[value=cancel]').textContent }; setTimeout(() => { this.returnValue = 'ok'; this.open = false; this.dispatchEvent(new w.Event('close')); }, 5); };
+  w.HTMLDialogElement.prototype.showModal = function () { this.open = true; if (this.id !== 'dlg') return; w.__dlg = { t: w.document.getElementById('dlgT').textContent, ok: w.document.getElementById('dlgOk').textContent, no: this.querySelector('button[value=cancel]').textContent }; setTimeout(() => { this.returnValue = 'ok'; this.open = false; this.dispatchEvent(new w.Event('close')); }, 5); };
   Object.defineProperty(w.navigator, 'clipboard', { value: { writeText: async t => { w.__clip = t; } } });
   if (navLang) Object.defineProperty(w.navigator, 'language', { value: navLang });
   if (lang) w.localStorage.setItem('ep-lang', lang);
@@ -75,7 +75,7 @@ function openWith(url, db, { lang, navLang, before } = {}) {
   return { w, d: w.document, errors };
 }
 // Start: Telegram shows the bot's Start button in English, so the Khmer text names it as it is.
-const OK = /^(Grab|QR|CSV|PDF|MB|BookMe|Google|Maps|Telegram|Event|Partner|EN|English|Start|http|https|yourname)$/;
+const OK = /^(Grab|AI|QR|CSV|PDF|MB|BookMe|Google|Maps|Telegram|Event|Partner|EN|English|Start|http|https|yourname)$/;
 function allowList(db, extra) {
   const a = [];
   db.organizers.forEach(o => a.push(o.org_name, o.contact_name, o.email, o.phone, o.telegram));
@@ -173,13 +173,15 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
     left = leftovers(d, allow()); check('Khmer staff tab "' + tab + '" has no English left', !left.length, left.join(' '));
   }
   await go(w, '#grab/queue');
-  const f = d.querySelector('.qact'); f.elements.note.value = 'Please check the parking map.';
-  await clickLang(w, 'en'); await clickLang(w, 'km');
-  check('switching keeps a typed staff note', d.querySelector('.qact').elements.note.value === 'Please check the parking map.');
-  const qf = d.querySelector('.qact'); qf.elements.note.value = '';
+  d.querySelector('[data-decide]').click(); await sleep(30);
+  let dec = d.getElementById('decide'), qf = dec.querySelector('form');
+  check('Khmer: the decision pop-up', dec.open && txt(dec, '.ai-k') === KM['AI suggestion'] && txt(dec, 'legend') === KM['Your decision']);
+  for (const a of ['approve', 'info', 'decline']) {
+    qf.querySelector('input[value=' + a + ']').click(); await sleep(20);
+    left = leftovers(d, allow()); check('Khmer pop-up "' + a + '" has no English left', !left.length, left.join(' '));
+  }
   qf.elements.reason.value = 'ចំណតងាយស្រួល ភ្ញៀវមិនត្រូវការជិះ។';
-  submit(w, qf, qf.querySelector('button[value=decline]')); await sleep(120);
-  check('Khmer: decline dialog', w.__dlg && w.__dlg.t === KM['Decline this request?'] && w.__dlg.ok === KM['Decline'], JSON.stringify(w.__dlg));
+  submit(w, qf); await sleep(150);
   check('Khmer: decline toast', txt(d, '#toast') === KM['Declined. The organizer keeps the free kit.'], txt(d, '#toast'));
   left = leftovers(d, allow()); check('Khmer staff page after a decision has no English left', !left.length, left.join(' '));
   await go(w, '#grab/organizers');

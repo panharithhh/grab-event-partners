@@ -10,7 +10,7 @@ const ctx = { window: {} }; vm.runInNewContext(fs.readFileSync(path.join(ROOT, '
 const KM = ctx.window.EP_KM;
 const ph = s => (s.match(/\{\w+\}/g) || []).sort().join(' ');
 const tags = s => (s.match(/<[^>]+>/g) || []).join(' ');
-const ok = /^(Grab|QR|CSV|PDF|MB|BookMe|Google|Maps|Telegram|Event|Partner|http|https)$/;
+const ok = /^(Grab|AI|QR|CSV|PDF|MB|BookMe|Google|Maps|Telegram|Event|Partner|http|https)$/;
 let bad = 0;
 const missing = keys.filter(k => !KM[k]); if (missing.length) { bad++; console.log('MISSING Khmer for:', missing); }
 const extra = Object.keys(KM).filter(k => !keys.includes(k) && k !== 'and'); if (extra.length) { bad++; console.log('UNUSED lines in i18n.js:', extra); }
