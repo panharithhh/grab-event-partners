@@ -513,10 +513,11 @@
     return { state: 'error' };
   }
 
-  // Sign out. Grab staff, admins and the demo accounts sign in again with their password. An organizer opens Event
-  // Partner again from the Telegram bot. Their Telegram stays linked, so messages still arrive.
+  // Sign out. Grab staff, admins, the demo accounts and organizers who signed up on the website sign in again with
+  // their password. An organizer from Telegram opens Event Partner again from the bot, and messages still arrive.
   async function signOut() {
-    const body = S.role === 'staff' || S.role === 'admin' || isDemo(S.user) ? T('You can sign in again with your email and password.')
+    const tg = S.role === 'organizer' && S.me && S.me.tg_chat_id && !isDemo(S.user);
+    const body = !tg ? T('You can sign in again with your email and password.')
       : T('To open Event Partner again, send {cmd} to the Telegram bot.', { cmd: '/link' });
     if (!(await ask(T('Sign out?'), body, T('Sign out')))) return;
     const btn = $('#signout');
@@ -640,12 +641,12 @@
       : S.onceBad === 'error' ? T('Event Partner could not sign you in. Check your connection, then open the link again.') : '';
     return t ? '<p class="once-bad" role="alert">' + t + '</p>' : '';
   }
-  // Grab staff, the Event Partner team (admins) and the demo accounts sign in with email and password.
-  // Organizers sign in with a link from the Telegram bot.
+  // Everyone with a password signs in here: organizers who signed up on the website, Grab staff, the Event Partner
+  // team (admins) and the demo accounts. Organizers who use Telegram sign in with a link from the bot.
   function renderSignin() {
     app.innerHTML = `<section class="band tma-join"><div class="wrap">
   <h1>${T('Sign in')}</h1>
-  <p class="lede">${T('For Grab staff, the Event Partner team and the demo accounts. Organizers sign in with a link from the Telegram bot.')}</p>
+  <p class="lede">${T('Sign in with your email and password. If you use the Telegram bot, send it {cmd} for a sign-in link.', { cmd: '<code>/link</code>' })}</p>
   ${badHtml()}
   <form id="fIn" class="card" novalidate>
     <div class="f"><label for="in-email">${T('Email')}</label><input id="in-email" type="email" autocomplete="email" required></div>
@@ -672,10 +673,11 @@
       }
       const user = (data && (data.user || (data.session && data.session.user))) || null;
       if (!isDemo(user) && !isAdmin(user)) {
-        // Grab staff sign in here with a password. An organizer account opens from Telegram.
-        let staff = null;
+        // Grab staff and organizers sign in here. A Grab account that an admin turned off does not.
+        let staff = null, org = null;
         try { staff = user && (await sb.from('staff').select('user_id, disabled_at').eq('user_id', user.id).maybeSingle()).data; } catch (e) { staff = null; }
-        if (!staff || staff.disabled_at) {
+        if (!staff) try { org = user && (await sb.from('organizers').select('id').eq('id', user.id).maybeSingle()).data; } catch (e) { org = null; }
+        if ((!staff && !org) || (staff && staff.disabled_at)) {
           try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { /* the session is gone already */ }
           busy(btn, false);
           if (staff) err.textContent = T(OFF_TEXT);
@@ -690,12 +692,11 @@
     });
   }
 
-  // Signed out: what Event Partner is for, how organizers sign in (with the Telegram bot), and the sign-in for Grab staff.
+  // Signed out: what Event Partner is for, the sign-up for new organizers, and the sign-in for everyone else.
   function renderOutside() {
     loadBot();
     const cmd = { cmd: '<code>/link</code>' };
-    const bot = S.bot ? '<a class="btn main big" href="' + esc(botUrl()) + '" rel="noopener">' + T('Open the Telegram bot') + '</a>'
-      : '<span class="btn main big" aria-disabled="true">' + T('Open the Telegram bot') + '</span>' + (S.bot === '' ? '<p class="small">' + T('The bot is being set up. Check back soon.') + '</p>' : '');
+    const bot = S.bot ? '<a href="' + esc(botUrl()) + '" rel="noopener">' + T('Open the Telegram bot') + '</a>' : T('Open the Telegram bot');
     // A sample ticket shows what organizers get: their event, where it stands, and the steps ahead.
     const sample = '<div class="card ticket sample" data-tone="warn" aria-hidden="true">' + stubHtml(inDays(42), 42) + '<div class="tbody"><div class="req-top"><h3>' + T('Your event') + '</h3><span class="chip warn">' + T('In Grab review') + '</span></div>' +
       timeline({ step: 2 }) + '</div></div>';
@@ -716,17 +717,53 @@
   </div>
   <div class="card auth"><div class="join">
     ${badHtml()}
-    <h2>${T('Event organizers')}</h2>
-    <p class="join-lede">${T('Open the Telegram bot and tap {start}. The bot sends a button that opens Event Partner, signed in. New organizers set up their account the same way.', { start: '<b>Start</b>' })}</p>
-    ${bot}
-    <p class="small">${T('Send {cmd} to the bot any time for a new button. Each one works once, within 15 minutes.', cmd)}</p>
+    <h2>${T('Create your organizer account')}</h2>
+    <form id="fUp" class="up" novalidate>
+      <div class="f"><label for="up-org">${T('Organization or club name')}</label><input id="up-org" autocomplete="organization" maxlength="120" required></div>
+      <div class="f"><label for="up-name">${T('Your name')}</label><input id="up-name" autocomplete="name" maxlength="120" required></div>
+      <div class="f"><label for="up-phone">${T('Phone')}</label><input id="up-phone" type="tel" autocomplete="tel" maxlength="40" required></div>
+      <div class="f"><label for="up-email">${T('Email')}</label><input id="up-email" type="email" autocomplete="email" maxlength="200" required></div>
+      <div class="f"><label for="up-pw">${T('Password')}</label><input id="up-pw" type="password" autocomplete="new-password" minlength="8" maxlength="72" required><span class="hint">${T('At least 8 characters.')}</span></div>
+      <p class="err" id="up-err" role="alert"></p>
+      <button class="btn main big" type="submit">${T('Create account')}</button>
+    </form>
+    <p class="small">${T('Use Telegram instead? {bot}, then tap {start}.', { bot, start: '<b>Start</b>' })}</p>
     <hr class="join-rule">
-    <h2>${T('Grab staff')}</h2>
-    <p class="join-lede">${T('Sign in with the email and password from the Event Partner team.')}</p>
-    <a class="btn big" href="#grab">${T('Sign in')}</a>
+    <h2>${T('Already have an account?')}</h2>
+    <p class="join-lede">${T('Organizers, Grab staff and the Event Partner team sign in with email and password.')}</p>
+    <a class="btn big" href="#signin">${T('Sign in')}</a>
     <p class="small demo-in">${T('Trying the demo? <a href="#signin">Sign in with a demo account</a>.')}</p>
   </div></div>
 </div></section>`;
+    // Sign-up: the portal function makes the account, then the browser signs in with the password.
+    const f = $('#fUp'), err = $('#up-err');
+    f.addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const v = id => $('#' + id).value.trim();
+      const body = { action: 'signup', org_name: v('up-org'), contact_name: v('up-name'), phone: v('up-phone'), email: v('up-email').toLowerCase(), password: $('#up-pw').value };
+      const bad = body.org_name.length < 2 ? ['up-org', T('Enter your organization name.')]
+        : body.contact_name.length < 2 ? ['up-name', T('Enter your name.')]
+        : !/^\+?[\d\s\-().]{6,20}$/.test(body.phone) ? ['up-phone', T('Enter a phone number, for example 012 345 678.')]
+        : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email) ? ['up-email', T('Enter a valid email address.')]
+        : body.password.length < 8 ? ['up-pw', T('Use at least 8 characters for the password.')] : null;
+      if (bad) { err.textContent = bad[1]; $('#' + bad[0]).focus(); return; }
+      err.textContent = '';
+      const btn = $('button[type=submit]', f);
+      busy(btn, true, T('Creating your account'));
+      let res = null;
+      try { res = (await sb.functions.invoke('portal', { body })).data; } catch (e) { res = null; }
+      const state = res && res.state;
+      if (state !== 'ok') {
+        busy(btn, false);
+        err.textContent = state === 'taken' ? T('This email already has an account. Sign in instead.') : state === 'bad' ? T('Check the details and try again.') : T('Event Partner could not make your account. Try again in a minute.');
+        return;
+      }
+      const { data, error } = await sb.auth.signInWithPassword({ email: body.email, password: body.password });
+      const user = data && (data.user || (data.session && data.session.user));
+      if (error || !user) { busy(btn, false); err.textContent = T('Your account is ready. Sign in with your email and password.'); return; }
+      keepMark(user.id);
+      boot();
+    });
   }
 
   /* ---------- organizer ---------- */

@@ -112,7 +112,7 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   check('Khmer: choice saved', w.localStorage.getItem('ep-lang') === 'km');
   check('Khmer: button state', d.querySelector('#lang [data-lang=km]').getAttribute('aria-pressed') === 'true');
   let left = leftovers(d, allow()); check('Khmer first page has no English left', !left.length && !!d.querySelector('.join a.btn'), left.join(' '));
-  check('in Khmer, the bot link starts the bot in Khmer', d.querySelector('.join a.btn').getAttribute('href') === 'https://t.me/EventPartnerBot?start=km', d.querySelector('.join a.btn').getAttribute('href'));
+  check('in Khmer, the bot link starts the bot in Khmer', d.querySelector('.join a[href^="https://t.me/"]').getAttribute('href') === 'https://t.me/EventPartnerBot?start=km', d.querySelector('.join a[href^="https://t.me/"]').getAttribute('href'));
   w.close();
   // A one-time link from the Khmer bot opens the page in Khmer. This one was used before.
   ({ w, d, errors } = openWith(SITE + '?once=used-code-0123456789abcdefgh&lang=km', db));

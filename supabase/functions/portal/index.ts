@@ -6,6 +6,8 @@
 //              unused until register. A used, old or unknown link gets { state: "invalid" }.
 //   register   a new organizer sends the sign-up link with their organization, contact name and phone.
 //              The account is made, linked to their Telegram, and signed in.
+//   signup     a new organizer signs up on the website with their organization, contact name, phone, email and
+//              password. The account is made and the browser then signs in with the password. No Telegram needed.
 // Deploy with JWT verification off: the browser is not signed in yet.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -39,6 +41,7 @@ Deno.serve(async (req: Request) => {
   try {
     if (body.action === "exchange") return reply(await exchange(String(body.code ?? "")));
     if (body.action === "register") return reply(await register(body));
+    if (body.action === "signup") return reply(await signup(body));
   } catch (e) {
     console.error(e);
     return reply({ state: "error" }, 500);
@@ -123,4 +126,21 @@ async function register(b: Record<string, unknown>) {
   }
   await opened();
   return token(id);
+}
+
+// Sign-up on the website. The email is confirmed at once, so the organizer can sign in right away.
+// The new-user trigger makes the organizer row from the details. Answers { state: "ok" | "bad" | "taken" | "error" }.
+async function signup(b: Record<string, unknown>) {
+  const org = clean(b.org_name, 120), name = clean(b.contact_name, 120), phone = clean(b.phone, 40);
+  const email = clean(b.email, 200).toLowerCase(), password = String(b.password ?? "");
+  if (org.length < 2 || name.length < 2 || !/^\+?[\d\s\-().]{6,20}$/.test(phone)) return { state: "bad" };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || password.length > 72) return { state: "bad" };
+  const { data, error } = await admin.auth.admin.createUser({
+    email, password, email_confirm: true,
+    user_metadata: { account_type: "organizer", org_name: org, contact_name: name, phone },
+  });
+  if (data?.user?.id) return { state: "ok" };
+  if (/already|exists|registered/i.test(error?.message ?? "")) return { state: "taken" };
+  console.error("signup", error);
+  return { state: "error" };
 }

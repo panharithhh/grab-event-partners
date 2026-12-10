@@ -50,6 +50,17 @@ exports.portalFake = function portalFake(db) {
       db.organizers.push({ id, email: '', org_name: org, contact_name: contact, phone, telegram: u.username ? '@' + u.username : '', tg_chat_id: u.id, verified: false, created_at: new Date().toISOString() });
       return tokenFor(db, id);
     }
+    if (body.action === 'signup') {
+      const org = String(body.org_name || '').trim(), contact = String(body.contact_name || '').trim(), phone = String(body.phone || '').trim();
+      const email = String(body.email || '').trim().toLowerCase(), password = String(body.password || '');
+      if (org.length < 2 || contact.length < 2 || !/^\+?[\d\s\-().]{6,20}$/.test(phone)) return { state: 'bad' };
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8) return { state: 'bad' };
+      if (db.users.some(u => u.email === email)) return { state: 'taken' };
+      const id = crypto.randomUUID();
+      db.users.push({ id, email, password });
+      db.organizers.push({ id, email, org_name: org, contact_name: contact, phone, telegram: '', tg_chat_id: null, verified: false, created_at: new Date().toISOString() });
+      return { state: 'ok' };
+    }
     return { error: 'Unknown action.' };
   };
 };

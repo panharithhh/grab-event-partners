@@ -79,14 +79,28 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   // In a normal browser, organizers are sent to the Telegram bot, and Grab staff sign in on the website.
   let { w, d, errors } = open(SITE, db);
   await sleep(80);
-  const botA = d.querySelector('.join a.btn');
-  check('a normal browser shows the page that opens the bot', txt(d, 'h1') === 'Ask Grab to support your event' && txt(d, '.join h2') === 'Event organizers' && !!botA && botA.getAttribute('href') === 'https://t.me/EventPartnerBot', botA && botA.getAttribute('href'));
-  check('the first page has a sign-in for Grab staff', [...d.querySelectorAll('.join h2')].map(h => h.textContent).join() === 'Event organizers,Grab staff' && !!d.querySelector('.join a.btn[href="#grab"]'));
-  check('a normal browser has no sign-in or sign-up form on the first page', !d.getElementById('fIn') && !d.getElementById('fJoin') && !d.getElementById('fUp'));
+  const botA = d.querySelector('.join a[href^="https://t.me/"]');
+  check('the first page has the organizer sign-up form', txt(d, 'h1') === 'Ask Grab to support your event' && txt(d, '.join h2') === 'Create your organizer account' && !!d.getElementById('fUp'));
+  check('the sign-up page still links to the Telegram bot', !!botA && botA.getAttribute('href') === 'https://t.me/EventPartnerBot', botA && botA.getAttribute('href'));
+  check('the first page has a sign-in button for everyone else', [...d.querySelectorAll('.join h2')].map(h => h.textContent).join() === 'Create your organizer account,Already have an account?' && !!d.querySelector('.join a.btn[href="#signin"]'));
   check('the page outside Telegram links to the demo sign-in', !!d.querySelector('.demo-in a[href="#signin"]'));
-  check('the first page says how organizers sign in', (txt(d, '.join') || '').includes('Open the Telegram bot and tap Start. The bot sends a button that opens Event Partner, signed in.') && (txt(d, '.join') || '').includes('Send /link to the bot any time for a new button.'), txt(d, '.join'));
+  // Sign-up: a missing detail is named, then the account is made and opens.
+  const up = (o, n, ph, e, pw) => { setv(d, 'up-org', o); setv(d, 'up-name', n); setv(d, 'up-phone', ph); setv(d, 'up-email', e); setv(d, 'up-pw', pw); submit(w, d.getElementById('fUp')); };
+  up('Web Club', 'Dara', '012 333 444', 'webclub@example.com', 'short'); await sleep(60);
+  check('sign-up asks for a longer password', txt(d, '#up-err') === 'Use at least 8 characters for the password.' && !db.users.some(u => u.email === 'webclub@example.com'), txt(d, '#up-err'));
+  up('Web Club', 'Dara', '012 333 444', 'WebClub@example.com', 'web-club-2027'); await sleep(250);
+  const webOrg = db.organizers.find(o => o.email === 'webclub@example.com');
+  check('sign-up makes the organizer account', !!webOrg && webOrg.org_name === 'Web Club' && webOrg.phone === '012 333 444' && !webOrg.verified);
+  check('sign-up opens the organizer home, signed in', txt(d, '#who').includes('Web Club') && !d.getElementById('fUp'), txt(d, '#who'));
+  d.getElementById('signout').click(); await sleep(150);
+  up('Web Club 2', 'Dara', '012 333 444', 'webclub@example.com', 'web-club-2027'); await sleep(200);
+  check('sign-up with a used email says to sign in', txt(d, '#up-err') === 'This email already has an account. Sign in instead.' && db.organizers.filter(o => o.email === 'webclub@example.com').length === 1, txt(d, '#up-err'));
   await go(w, '#signin');
-  check('#signin in a browser is the sign-in for Grab staff, the team and the demo accounts', txt(d, 'h1') === 'Sign in' && !!d.getElementById('fIn') && txt(d, '.lede').startsWith('For Grab staff, the Event Partner team'), txt(d, 'h1'));
+  await signIn(w, d, 'webclub@example.com', 'web-club-2027');
+  check('the organizer signs in again with email and password', txt(d, '#who').includes('Web Club'), txt(d, '#who'));
+  d.getElementById('signout').click(); await sleep(150);
+  await go(w, '#signin');
+  check('#signin in a browser is the sign-in for Grab staff, the team and the demo accounts', txt(d, 'h1') === 'Sign in' && !!d.getElementById('fIn') && txt(d, '.lede').startsWith('Sign in with your email and password.'), txt(d, 'h1'));
   await go(w, '#grab/queue');
   check('a link to a staff page shows the sign-in in a browser', !!d.getElementById('fIn') && !d.querySelector('.tabs'));
   await go(w, '#admin');
@@ -435,7 +449,9 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   ({ w, d, errors } = open(SITE + '#signin', db));
   await sleep(120);
   await signIn(w, d, 'techclub@example.com', 'EventDemo-7419');
-  check('in a browser, organizer accounts can not sign in with a password', txt(d, '#err') === 'This account signs in from Telegram. Send /link to the bot for a one-time link.' && !d.querySelector('.tabs') && txt(d, '#who') === '', txt(d, '#err'));
+  check('in a browser, an organizer with a password signs in', txt(d, '#who').includes('IT student club'), txt(d, '#who'));
+  d.getElementById('signout').click(); await sleep(150);
+  await go(w, '#signin');
   await signIn(w, d, 'demo-staff@example.com', 'staff123');
   check('the demo staff account signs in in a browser', txt(d, 'h1') === 'Partnership review' && txt(d, '#who').includes('Demo reviewer'), txt(d, 'h1'));
   d.getElementById('signout').click(); await sleep(150);
@@ -460,7 +476,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('after sign-in, the bookmarked staff page opens', !!d.querySelector('.tabs a[aria-current="page"][href="#grab/organizers"]'));
   check('the browser remembers the staff sign-in', w.localStorage.getItem('ep-once') === db.staff[0].user_id);
   d.getElementById('signout').click(); await sleep(150);
-  check('Sign out on the website tells staff how to come back', w.__dlg && w.__dlg.b === 'You can sign in again with your email and password.' && !!d.querySelector('.join a.btn[href="#grab"]'), JSON.stringify(w.__dlg));
+  check('Sign out on the website tells staff how to come back', w.__dlg && w.__dlg.b === 'You can sign in again with your email and password.' && !!d.querySelector('.join a.btn[href="#signin"]'), JSON.stringify(w.__dlg));
   check('no script errors for Grab staff on the website', errors.length === 0, errors.join(' || '));
   w.close();
   db.presetSession = { id: crypto.randomUUID(), user: { id: db.staff[0].user_id, email: 'reviewer@example.com' } };
