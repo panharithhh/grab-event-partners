@@ -50,29 +50,30 @@
     return;
   }
   const sb = window.supabase.createClient(cfg.url, cfg.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
-  // The ride page for event guests (/?ride=<code>) opens in any browser. The app itself runs inside Telegram,
-  // or in a normal browser after a one-time link from the bot's /link (/?once=<code>).
+  // The ride page for event guests (/?ride=<code>) opens in any browser. Event Partner itself runs on this website.
+  // Organizers sign in with a one-time link from Telegram (/?once=<code>), and someone new sets up an organizer
+  // account with one (/?join=<code>). Grab staff and the team's admins sign in with email and password.
   const RIDE = new URLSearchParams(location.search).get('ride');
-  const ONCE = (c => (c && /^[\w-]{20,100}$/.test(c) ? c : null))(new URLSearchParams(location.search).get('once'));
-  const ONCE_KEY = 'ep-once'; // the account signed in on this browser: with a one-time link, or as Grab staff
+  const linkCode = k => (c => (c && /^[\w-]{20,100}$/.test(c) ? c : null))(new URLSearchParams(location.search).get(k));
+  const ONCE = linkCode('once'), JOIN = linkCode('join');
+  const ONCE_KEY = 'ep-once'; // the account signed in on this browser: with a one-time link, or with a password
   const POSTER = !!RIDE && new URLSearchParams(location.search).get('poster') === '1'; // the organizer came to print the poster
-  // Inside the Telegram Mini App. Telegram adds its launch data to the address when it opens the app, and its
-  // script (loaded at the start, only then) gives us Telegram.WebApp. TG stays null in a normal browser.
+  // Inside Telegram, the Mini App only opens this website. Telegram adds its launch data to the address when it opens
+  // the app, and its script (loaded at the start, only then) gives us Telegram.WebApp. TG stays null in a normal browser.
   let IN_TG = /tgWebAppData=/.test(location.hash);
   try { IN_TG = IN_TG || !!sessionStorage.getItem('__telegram__initParams'); } catch (e) { /* storage is blocked */ }
   let TG = null;
   // The one-time code leaves the address at once, so it is not kept in the browser's history.
-  if (!IN_TG && !RIDE && /[?&](once|lang)=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
-  const S = { user: null, staff: null, me: null, role: null, rules: null, reqs: [], orgs: [], msgs: [], dec: [], chan: null, open: new Set(), loadedAt: 0, ready: false, loading: '', err: null,
-    bot: undefined, tgNew: null, tgOut: null, tgOutAt: '', tgEmail: false, once: ONCE, onceBad: '', onceUser: null };
-  // The demo accounts (the server marks them demo) sign in with email and password, in Telegram or in any browser.
+  if (!IN_TG && !RIDE && /[?&](once|join|lang)=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
+  const S = { user: null, staff: null, me: null, role: null, rules: null, reqs: [], orgs: [], msgs: [], dec: [], acts: null, actsBy: '', accounts: [], made: null,
+    chan: null, open: new Set(), loadedAt: 0, ready: false, loading: '', err: null, bot: undefined,
+    tg: null, tgAt: 0, tgGo: '', tgOpened: false, once: ONCE, join: JOIN, joinCode: '', joinName: '', onceBad: '', onceUser: null };
+  // The demo accounts (the server marks them demo) sign in with email and password in any browser.
   // They stay signed in until Sign out, and they are never linked to anyone's Telegram.
   const isDemo = u => !!(u && u.app_metadata && u.app_metadata.demo);
-  // When this Telegram last signed out (in the app, or with /logout in the bot), as the server said when the
-  // current Mini App session began. A later sign-out ends an email or demo session too.
-  const OUT_KEY = 'ep-tg-out';
-  const keepOut = v => { try { localStorage.setItem(OUT_KEY, v || ''); } catch (e) { /* storage is blocked */ } };
-  const seenOut = () => { try { return localStorage.getItem(OUT_KEY) || ''; } catch (e) { return ''; } };
+  // The team's admins make the Grab accounts and read the history. The server marks them admin. No one can change
+  // that from the app.
+  const isAdmin = u => !!(u && u.app_metadata && u.app_metadata.admin);
 
   /* ---------- helpers ---------- */
   const $ = (s, el = document) => el.querySelector(s);
@@ -105,7 +106,8 @@
     return /failed to fetch|networkerror|load failed/i.test(m) ? T('No connection. Check your internet and try again.') : T(m);
   };
   // Messages that the server can send. They are listed so that i18n.js has Khmer for them too.
-  const SERVER_TEXT = [N('Only Grab staff can change verification'), N('This request is already decided and cannot be changed'), N('Only Grab staff can change review fields')];
+  const SERVER_TEXT = [N('Only Grab staff can change verification'), N('This request is already decided and cannot be changed'), N('Only Grab staff can change review fields'),
+    N('New password should be different from the old password.')];
   void SERVER_TEXT;
   async function q(promise) { const { data, error } = await promise; if (error) throw error; return data; }
   const loadingHtml = k => { S.loading = k; return '<section class="band"><div class="wrap"><p class="loading">' + esc(T(k)) + '</p></div></section>'; };
@@ -142,8 +144,10 @@
   }
   const tabBar = links => '<div class="tabs"><div class="wrap"><nav aria-label="' + esc(T('Sections')) + '">' + links + '</nav><button class="btn small ghost" id="refresh" type="button" aria-label="' + esc(T('Refresh')) + '">' + REFRESH_ICON + '<span class="lbl">' + T('Refresh') + '</span></button></div></div>';
   const OTABS = [['requests', '#', N('Your requests')], ['messages', '#messages', N('Messages')], ['past', '#past', N('Past events')]];
-  const TABS = ['queue', 'messages', 'all', 'organizers', 'results', 'budget', 'rules'];
-  const TAB_LABEL = { queue: N('Needs a decision'), messages: N('Messages'), all: N('All requests'), organizers: N('Organizers'), results: N('Results'), budget: N('Budget'), rules: N('Scoring rules') };
+  const TABS = ['queue', 'messages', 'all', 'organizers', 'results', 'budget', 'rules', 'history'];
+  const TAB_LABEL = { queue: N('Needs a decision'), messages: N('Messages'), all: N('All requests'), organizers: N('Organizers'), results: N('Results'), budget: N('Budget'), rules: N('Scoring rules'), history: N('History') };
+  // The Admin page.
+  const ATABS = [['accounts', N('Grab accounts')], ['history', N('History')], ['password', N('Your password')]];
   // The CSV export stays in English, so that sheets and other tools can read it the same way.
   const ST_WORD = { fund: 'Needs a decision', part: 'Needs a decision, part budget', wait: 'Needs a decision, no budget left', kit: 'Free kit and vouchers', fail: 'Free kit, failed a check', approved: 'Approved', declined: 'Declined' };
   const FIELD = {
@@ -382,6 +386,7 @@
 
   /* ---------- data ---------- */
   async function loadAll() {
+    if (S.role === 'admin') return loadAdmin();
     const [rules, reqs] = await Promise.all([
       q(sb.from('rules').select('*').eq('id', 1).single()),
       q(sb.from('requests').select('*').order('event_date', { ascending: true }))
@@ -397,28 +402,55 @@
       S.orgs = await q(sb.from('organizers').select('*').order('org_name'));
       // Why staff approved or declined. Staff only. The app still works if this fails to load.
       try { S.dec = (await q(sb.from('decisions').select('*'))) || []; } catch (e) { S.dec = []; }
+      // Who did what. The rest of the app still works if it fails to load.
+      S.acts = await loadActs();
     }
     if (S.role === 'organizer') S.me = await q(sb.from('organizers').select('*').eq('id', S.user.id).single());
     S.loadedAt = Date.now();
+  }
+  // The history, newest first. Null when it could not load.
+  async function loadActs() {
+    try { return (await q(sb.from('activity').select('*').order('at', { ascending: false }).limit(ACT_MAX))) || []; } catch (e) { return null; }
+  }
+  // The Admin page: the Grab accounts (the admin function reads them) and the history.
+  async function loadAdmin() {
+    const [list, acts] = await Promise.all([adminCall('list'), loadActs()]);
+    if (!list.accounts) throw new Error(N('The Grab accounts could not load. Try again.'));
+    S.accounts = list.accounts;
+    S.acts = acts;
+    S.loadedAt = Date.now();
+  }
+  async function adminCall(action, body) {
+    try {
+      const { data, error } = await sb.functions.invoke('admin', { body: Object.assign({ action }, body || {}) });
+      if (!error) return data || { error: 'failed' };
+      try { const j = await error.context.json(); if (j) return j; } catch (e) { /* no answer from the server */ }
+    } catch (e) { /* no connection */ }
+    return { error: 'connection' };
   }
 
   async function boot() {
     S.ready = false;
     if (RIDE) { drawBar(); S.ready = true; return renderRide(RIDE); }
+    // Inside Telegram, the Mini App only opens the website.
+    if (TG) return launch();
     S.user = null; // so a sign-out here does not start another boot
-    const session = TG ? await tgSession() : await browserSession();
-    if (session === false) return; // the error page is showing
+    const session = await browserSession();
     S.user = session ? session.user : null;
-    S.staff = null; S.me = null; S.role = null; S.reqs = []; S.orgs = []; S.msgs = []; S.open.clear(); S.err = null;
+    S.staff = null; S.me = null; S.role = null; S.reqs = []; S.orgs = []; S.msgs = []; S.acts = null; S.accounts = []; S.made = null; S.open.clear(); S.err = null;
     if (S.chan) { try { sb.removeChannel(S.chan); } catch (e) { /* already closed */ } S.chan = null; }
     if (!S.user) { drawBar(); S.ready = true; return route(); }
     app.innerHTML = loadingHtml(N('Loading your workspace.'));
     try {
-      S.staff = await q(sb.from('staff').select('*').eq('user_id', S.user.id).maybeSingle());
-      if (!S.staff) S.me = await q(sb.from('organizers').select('*').eq('id', S.user.id).maybeSingle());
-      const role = S.staff ? 'staff' : S.me ? 'organizer' : 'none';
+      const admin = isAdmin(S.user);
+      if (!admin) S.staff = await q(sb.from('staff').select('*').eq('user_id', S.user.id).maybeSingle());
+      // A Grab account that an admin turned off. Its sign-in can last a few more minutes: it ends here.
+      if (S.staff && S.staff.disabled_at) { await endSession(); S.staff = null; S.onceBad = 'off'; drawBar(); S.ready = true; return route(); }
+      if (!admin && !S.staff) S.me = await q(sb.from('organizers').select('*').eq('id', S.user.id).maybeSingle());
+      const role = admin ? 'admin' : S.staff ? 'staff' : S.me ? 'organizer' : 'none';
       S.role = role;
-      if (role !== 'none') { await loadAll(); listen(); }
+      if (role !== 'none') await loadAll();
+      if (role === 'staff' || role === 'organizer') listen();
       drawBar();
       S.ready = true;
       route();
@@ -430,93 +462,67 @@
       drawError();
     }
   }
-  // Inside Telegram: Telegram says who this is, and the tma function turns that into a sign-in.
-  // Gives the session, null when no one is signed in (the sign-up form or the account list shows), or false.
-  async function tgSession() {
-    let session = null;
-    try { session = (await sb.auth.getSession()).data.session; } catch (e) { session = null; }
-    app.innerHTML = loadingHtml(N('Opening Event Partner.'));
-    const r = await tmaCall('signin');
-    const known = r.state === 'approved' || r.state === 'new' || r.state === 'out';
-    if (known) S.tgOutAt = r.out_at || '';
-    S.tgNew = null; S.tgOut = null;
-    // Someone who signed in with email, and whose Telegram could not be linked, stays in that account. So does a
-    // demo account, every time. Until this Telegram signs out: in the app, or with /logout in the bot.
-    if (session && (S.tgEmail || isDemo(session.user))) {
-      if (!known || S.tgOutAt === seenOut()) return session;
-      S.tgEmail = false;
-    }
-    if (r.state === 'approved') {
-      if (!session || session.user.id !== r.user) {
-        if (session) await sb.auth.signOut({ scope: 'local' });
-        const v = await sb.auth.verifyOtp({ token_hash: r.token_hash, type: 'email' });
-        session = v.error ? null : v.data.session;
-      }
-      if (session) { keepOut(S.tgOutAt); return session; }
-    } else if (r.state === 'new' || r.state === 'out') {
-      // Someone Telegram does not know yet gets the sign-up form. After a sign-out: their accounts to choose from.
-      if (session) await sb.auth.signOut({ scope: 'local' });
-      S.tgNew = { name: r.name || '' };
-      if (r.state === 'out') S.tgOut = r;
-      return null;
-    }
-    S.role = 'error'; S.err = new Error(N('Event Partner could not sign you in. Close it and open it again from the bot.')); drawBar(); S.ready = true; drawError();
-    return false;
-  }
-  // In a normal browser, Grab staff and the demo accounts sign in with a password, and organizers with a one-time
-  // link from the bot (/link). Gives the session, or null.
+  // Grab staff, admins and the demo accounts sign in with a password. Organizers sign in with a one-time link from
+  // Telegram, and someone new sets up an organizer account with one. Gives the session, or null.
   async function browserSession() {
     let session = null;
     try { session = (await sb.auth.getSession()).data.session; } catch (e) { session = null; }
-    const code = S.once;
-    S.once = null; S.onceBad = '';
+    const code = S.once, join = S.join;
+    S.once = null; S.join = null; S.onceBad = '';
+    if (join) {
+      // A sign-up link: the form for a new organizer shows until the account is made.
+      app.innerHTML = loadingHtml(N('Opening Event Partner.'));
+      const r = await portalCall('exchange', { code: join });
+      if (r.state === 'join') { S.joinCode = join; S.joinName = r.name || ''; return null; }
+      S.onceBad = r.state === 'error' ? 'error' : 'join';
+    }
     if (code) {
       app.innerHTML = loadingHtml(N('Signing you in.'));
-      const r = await portalCall(code);
+      const r = await portalCall('exchange', { code });
       let v = null;
       if (r.state === 'approved') {
         if (session && session.user.id !== r.user) await sb.auth.signOut({ scope: 'local' });
         v = await sb.auth.verifyOtp({ token_hash: r.token_hash, type: 'email' });
       }
-      if (v && !v.error && v.data.session) {
-        session = v.data.session;
-        S.onceUser = session.user.id;
-        try { localStorage.setItem(ONCE_KEY, session.user.id); } catch (e) { /* it lasts until the page closes */ }
-      } else S.onceBad = r.state === 'error' ? 'error' : 'used';
+      if (v && !v.error && v.data.session) { session = v.data.session; keepMark(session.user.id); }
+      else S.onceBad = r.state === 'error' ? 'error' : 'used';
     }
-    // A session from before Event Partner moved into Telegram does not open the app here. A demo account does, and so
-    // does Grab staff who signed in here with a password (they get the same mark as a one-time link).
+    // An old session that this browser did not mark does not open the app. A demo account does, and so does anyone
+    // who signed in here with a one-time link or a password.
     let mark = S.onceUser;
     try { mark = localStorage.getItem(ONCE_KEY) || mark; } catch (e) { /* storage is blocked */ }
     if (session && session.user.id !== mark && !isDemo(session.user)) { await sb.auth.signOut({ scope: 'local' }); session = null; }
     return session;
   }
-  async function portalCall(code) {
+  // This browser stays signed in to this account until Sign out.
+  function keepMark(id) {
+    S.onceUser = id;
+    try { localStorage.setItem(ONCE_KEY, id); } catch (e) { /* it lasts until the page closes */ }
+  }
+  async function endSession() {
+    S.user = null; // so the sign-out below does not start a second boot
+    S.onceUser = null;
+    try { localStorage.removeItem(ONCE_KEY); } catch (e) { /* storage is blocked */ }
+    try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { /* the session is gone already */ }
+  }
+  async function portalCall(action, body) {
     try {
-      const { data, error } = await sb.functions.invoke('portal', { body: { action: 'exchange', code } });
+      const { data, error } = await sb.functions.invoke('portal', { body: Object.assign({ action }, body) });
       if (!error) return data || { state: 'error' };
       try { const j = await error.context.json(); if (j && j.state) return j; } catch (e) { /* no answer from the server */ }
     } catch (e) { /* no connection */ }
     return { state: 'error' };
   }
 
-  // Sign out. In Telegram, the list of this person's accounts shows next. Telegram stays linked, so messages
-  // still arrive. In a browser, it takes a new one-time link from the bot to come back.
+  // Sign out. Grab staff, admins and the demo accounts sign in again with their password. An organizer opens Event
+  // Partner again from the Telegram bot. Their Telegram stays linked, so messages still arrive.
   async function signOut() {
-    const body = TG ? T('You can then open another account, or this one again. Event Partner messages still come to this Telegram.')
-      : S.role === 'staff' || isDemo(S.user) ? T('You can sign in again with your email and password.')
-      : T('To open Event Partner in this browser again, send {cmd} to the bot for a new link.', { cmd: '/link' });
+    const body = S.role === 'staff' || S.role === 'admin' || isDemo(S.user) ? T('You can sign in again with your email and password.')
+      : T('To open Event Partner again, open the Telegram bot and tap {open}, or send {cmd} to the bot.', { open: 'Open', cmd: '/link' });
     if (!(await ask(T('Sign out?'), body, T('Sign out')))) return;
     const btn = $('#signout');
     if (btn) btn.disabled = true;
-    if (TG) {
-      const r = await tmaCall('signout');
-      if (!r || !r.ok) { if (btn) btn.disabled = false; toast(T('Could not sign out. Try again.'), true); return; }
-    }
-    S.user = null; // so the sign-out below does not start a second boot
-    S.tgEmail = false; S.onceUser = null;
-    try { localStorage.removeItem(ONCE_KEY); } catch (e) { /* storage is blocked */ }
-    try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { /* the session is gone already */ }
+    await endSession();
     history.replaceState(null, '', location.pathname);
     boot();
   }
@@ -528,27 +534,28 @@
 
   function drawBar() {
     if (!S.user) { who.innerHTML = ''; return; }
-    const name = S.staff ? S.staff.display_name : S.me ? S.me.org_name : S.user.email;
-    const role = S.staff ? T('Grab staff') : S.me ? T('Organizer') : '';
+    const admin = S.role === 'admin', meta = S.user.user_metadata || {};
+    const name = admin ? meta.name || S.user.email : S.staff ? S.staff.display_name : S.me ? S.me.org_name : S.user.email;
+    const role = admin ? T('Admin') : S.staff ? T('Grab staff') : S.me ? T('Organizer') : '';
     who.innerHTML = '<span class="whoname">' + esc(name) + '</span>' + (role ? '<span class="chip role">' + role + '</span>' : '') +
       '<button class="btn ghost small signout" type="button" id="signout">' + T('Sign out') + '</button>';
   }
 
   function route() {
-    routeView();
-    syncBack();
-  }
-  function routeView() {
     if (RIDE) return;
-    // In a browser, #signin and the staff pages (#grab, #grab/...) show the sign-in for Grab staff.
-    if (!TG && !S.user) return /^(signin|grab(\/.*)?)$/.test(decodeURIComponent(location.hash.slice(1))) ? renderSignin() : renderOutside();
+    // Inside Telegram, the Mini App only opens the website.
+    if (TG) return renderLaunch();
     let h = decodeURIComponent(location.hash.slice(1));
-    // Signed out in Telegram: the sign-up form for organizers, or email sign-in for Grab staff.
-    // After a sign-out: the accounts linked to this Telegram.
-    if (!S.user) return h === 'signin' ? renderSignin() : h === 'join' || !S.tgOut ? renderTgJoin() : renderPicker();
-    // Someone already signed in who tapped the bot's staff sign-in button: their first page.
-    if (h === 'signin' || h === 'join') { history.replaceState(null, '', location.pathname); h = ''; }
+    if (!S.user) {
+      // Someone new with a sign-up link from Telegram sets up an organizer account.
+      if (S.joinCode) return renderJoin();
+      // #signin, the staff pages (#grab, #grab/...) and #admin show the sign-in for Grab staff and admins.
+      return /^(signin|grab(\/.*)?|admin(\/.*)?)$/.test(h) ? renderSignin() : renderOutside();
+    }
+    // Someone already signed in who opened the sign-in page: their first page.
+    if (h === 'signin') { history.replaceState(null, '', location.pathname); h = ''; }
     if (!S.role || S.role === 'error') return;
+    if (S.role === 'admin') { const p = h.startsWith('admin/') ? h.slice(6) : ''; return renderAdmin(ATABS.some(t => t[0] === p) ? p : 'accounts'); }
     if (S.role === 'staff') { const p = (h.startsWith('grab/') ? h.slice(5) : 'queue').split('/'); return renderStaff(TABS.includes(p[0]) ? p[0] : 'queue', p[1] || null); }
     if (S.role === 'organizer') {
       if (h === 'new') return renderForm(null);
@@ -574,6 +581,9 @@
   const botUrl = () => 'https://t.me/' + S.bot + (LANG === 'km' ? '?start=km' : '');
 
   /* ---------- the Telegram Mini App ---------- */
+  // Inside Telegram, the Mini App only opens Event Partner in the browser. Telegram says who this is, and the tma
+  // function makes a one-time link to the account that this Telegram has open. Someone new gets a link to set up an
+  // organizer account. A link works once, within 15 minutes. After a sign-out, the person picks an account first.
   const madeInTelegram = () => /@telegram\.example\.com$/.test((S.user && S.user.email) || '');
   const tgAtLeast = v => { try { return !!TG && TG.isVersionAtLeast(v); } catch (e) { return false; } };
   function initTelegram() {
@@ -584,18 +594,16 @@
     try { TG.ready(); TG.expand(); } catch (e) { /* an older Telegram */ }
     try { if (tgAtLeast('6.9')) { TG.setHeaderColor('#FFFFFF'); TG.setBackgroundColor('#FFFFFF'); } } catch (e) { /* keeps Telegram's colors */ }
     try { if (tgAtLeast('7.10')) TG.setBottomBarColor('#FFFFFF'); } catch (e) { /* keeps Telegram's colors */ }
-    // Long forms scroll. A swipe down should scroll them, not close the app.
-    try { if (tgAtLeast('7.7')) TG.disableVerticalSwipes(); } catch (e) { /* an older Telegram */ }
-    try { TG.BackButton.onClick(goBack); } catch (e) { /* an older Telegram */ }
     // The first time, unless a bot button asked for a language (?lang=), the app speaks the language Telegram uses.
     let saved = null;
     try { saved = localStorage.getItem('ep-lang'); } catch (e) { /* storage is blocked */ }
     const code = TG.initDataUnsafe && TG.initDataUnsafe.user && TG.initDataUnsafe.user.language_code;
     if (!ASKED && !saved && code) { LANG = /^km/i.test(code) ? 'km' : 'en'; drawLang(); }
-    // Telegram's launch data sits in the address, where this app keeps the page it shows. The bot's buttons say
-    // which page to open with ?go=, for example ?go=messages/<id>.
+    // The bot's buttons say which page to open on the website with ?go=, for example ?go=messages/<id>.
+    // Telegram's launch data leaves the address.
     const go = new URLSearchParams(location.search).get('go') || '';
-    history.replaceState(null, '', location.pathname + (/^[\w/-]{1,80}$/.test(go) ? '#' + go : ''));
+    S.tgGo = /^[\w/-]{1,80}$/.test(go) ? go : '';
+    history.replaceState(null, '', location.pathname);
   }
   async function tmaCall(action, body) {
     try {
@@ -605,65 +613,62 @@
     } catch (e) { /* no connection */ }
     return { state: 'error' };
   }
-  // Telegram's back button: shown on pages inside a section, and it goes up one level.
-  const backTo = h => /^(new|profile|signin|edit\/.+)$/.test(h) || (h === 'join' && !S.user && S.tgOut) ? '' : /^messages\/.+/.test(h) ? 'messages' : /^grab\/messages\/.+/.test(h) ? 'grab/messages' : null;
-  function syncBack() {
-    if (!TG) return;
-    const h = decodeURIComponent(location.hash.slice(1));
-    try { if (backTo(h) === null) TG.BackButton.hide(); else TG.BackButton.show(); } catch (e) { /* an older Telegram */ }
-    // Ask before Telegram closes a form someone is filling in.
-    try { if (/^(new|edit\/.+)$/.test(h)) TG.enableClosingConfirmation(); else TG.disableClosingConfirmation(); } catch (e) { /* an older Telegram */ }
+  const LINK_MS = 14 * 60 * 1000; // each link works for 15 minutes. One this old is replaced before it opens.
+  async function launch() {
+    S.ready = false;
+    app.innerHTML = loadingHtml(N('Opening Event Partner.'));
+    S.tg = await tmaCall('launch');
+    S.tgAt = Date.now();
+    S.tgOpened = false;
+    S.ready = true;
+    renderLaunch();
   }
-  function goBack() { location.hash = backTo(decodeURIComponent(location.hash.slice(1))) || ''; }
-
-  // A new organizer sets up their account inside Telegram. Telegram already says who they are.
-  function renderTgJoin() {
-    const name = (S.tgNew && S.tgNew.name) || '';
-    const share = tgAtLeast('6.9') ? '<button class="btn small" type="button" id="tg-share">' + T('Use my Telegram number') + '</button>' : '';
+  // The website, signed in, in the same language, on the page that a bot button asked for.
+  const siteLink = (key, code) => location.origin + location.pathname + '?' + key + '=' + encodeURIComponent(code) + '&lang=' + LANG + (key === 'once' && S.tgGo ? '#' + S.tgGo : '');
+  // Grab staff sign in on the website with their password. The click handler opens it in the browser.
+  const staffLink = () => '<a href="' + esc(location.origin + location.pathname + '?lang=' + LANG + '#grab') + '" target="_blank" rel="noopener">' + T('Grab staff: sign in on the website') + '</a>';
+  function openOut(url) { try { TG.openLink(url); } catch (e) { window.open(url, '_blank'); } }
+  function renderLaunch() {
+    const r = S.tg || {};
+    if (r.state === 'out') return renderPicker();
+    if (r.state !== 'link' && r.state !== 'new') {
+      app.innerHTML = '<section class="band"><div class="wrap narrow"><h1>' + T('Something went wrong') + '</h1><p class="meta">' + T('Event Partner could not open. Check your connection and try again.') + '</p><div class="row-end"><button class="btn main" id="retry" type="button">' + T('Try again') + '</button></div></div></section>';
+      $('#retry').onclick = launch;
+      return;
+    }
+    const fresh = r.state === 'new';
+    const go = S.tgOpened
+      ? '<p class="once-ok" role="status">' + (fresh ? T('The sign-up page is open in your browser.') : T('Event Partner is open in your browser.')) + '</p><button class="btn big" id="tg-again" type="button">' + T('Open again') + '</button>'
+      : '<button class="btn main big" id="tg-open" type="button">' + (fresh ? T('Set up my account') : T('Open Event Partner')) + '</button>';
     app.innerHTML = `<section class="band tma-join"><div class="wrap">
-  <h1>${T('Ask Grab to support your event')}</h1>
-  <p class="lede">${T('Set up your organizer account. You only do this once.')}</p>
-  <form id="fTg" class="card" novalidate>
-    <div class="f"><label for="tg-org">${T('Organization name')}</label><input id="tg-org" autocomplete="organization" maxlength="120"></div>
-    <div class="f"><label for="tg-name">${T('Contact person')}</label><input id="tg-name" autocomplete="name" maxlength="120" value="${esc(name)}"></div>
-    <div class="f"><label for="tg-phone">${T('Phone')}</label><div class="phone-row"><input id="tg-phone" type="tel" autocomplete="tel" maxlength="40">${share}</div></div>
-    <p class="err" id="err" role="alert"></p>
-    <button class="btn main big" type="submit">${T('Create my account')}</button>
-  </form>
-  <p class="small tma-alt"><a href="#signin">${T('Grab staff, or joined with email before? Sign in with email.')}</a></p>
+  <h1>${fresh ? T('Ask Grab to support your event') : T('Open Event Partner')}</h1>
+  <p class="lede">${fresh ? T('Set up your organizer account on the Event Partner website. It takes about a minute.') : T('Event Partner opens in your browser, already signed in.')}</p>
+  ${fresh ? '' : '<div class="acct"><b>' + esc(r.name) + '</b><span class="chip role">' + (r.kind === 'staff' ? T('Grab staff') : T('Organizer')) + '</span></div>'}
+  <div class="launch">${go}</div>
+  <p class="small tma-alt">${fresh ? staffLink() : '<button class="linkish" id="tg-switch" type="button">' + T('Switch account') + '</button>'}</p>
 </div></section>`;
-    const err = $('#err');
-    if ($('#tg-share')) $('#tg-share').onclick = () => {
-      try {
-        TG.requestContact((ok, res) => {
-          const p = ok && res && res.responseUnsafe && res.responseUnsafe.contact && res.responseUnsafe.contact.phone_number;
-          if (p) { $('#tg-phone').value = (/^\+/.test(p) ? '' : '+') + p; err.textContent = ''; }
-        });
-      } catch (e) { /* an older Telegram: type the number */ }
+    const open = $('#tg-open'), again = $('#tg-again'), sw = $('#tg-switch');
+    if (open) open.onclick = () => {
+      // A link that is nearly 15 minutes old gets replaced, and the person taps again.
+      if (Date.now() - S.tgAt > LINK_MS) { toast(T('That link was too old. Tap the button again.')); launch(); return; }
+      openOut(siteLink(fresh ? 'join' : 'once', r.code));
+      S.tgOpened = true;
+      renderLaunch();
     };
-    $('#fTg').addEventListener('submit', async ev => {
-      ev.preventDefault();
-      const btn = $('button[type=submit]', ev.currentTarget);
-      const body = { org_name: $('#tg-org').value.trim(), contact_name: $('#tg-name').value.trim(), phone: $('#tg-phone').value.trim() };
-      const bad = body.org_name.length < 2 ? ['tg-org', T('Enter the name of your organization.')]
-        : body.contact_name.length < 2 ? ['tg-name', T('Enter the name of the contact person.')]
-        : !/^\+?[\d\s\-().]{6,20}$/.test(body.phone) ? ['tg-phone', T('Enter your phone number.')] : null;
-      if (bad) { err.textContent = bad[1]; $('#' + bad[0]).focus(); return; }
-      err.textContent = '';
-      busy(btn, true, T('Creating your account'));
-      const r = await tmaCall('register', body);
-      if (r.state === 'approved') {
-        const v = await sb.auth.verifyOtp({ token_hash: r.token_hash, type: 'email' });
-        if (!v.error) { S.tgNew = null; toast(T('Welcome. Your organizer account is ready.')); boot(); return; }
-      }
-      busy(btn, false);
-      err.textContent = r.state === 'bad' ? T('Check your answers and try again.') : T('The account could not be created. Try again.');
-    });
+    // Each link works once. Open again makes a new one.
+    if (again) again.onclick = launch;
+    if (sw) sw.onclick = async () => {
+      sw.disabled = true;
+      const out = await tmaCall('signout');
+      if (out && out.ok) { launch(); return; }
+      sw.disabled = false;
+      toast(T('Could not sign out. Try again.'), true);
+    };
   }
 
-  // After a sign-out in Telegram: the accounts linked to this Telegram, one tap each, or email sign-in.
+  // After a sign-out in Telegram: the accounts linked to this Telegram, one tap each.
   function renderPicker() {
-    const list = (S.tgOut && S.tgOut.accounts) || [];
+    const list = (S.tg && S.tg.accounts) || [];
     const chev = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     const rows = list.map(a => '<button class="pick" type="button" data-pick="' + esc(a.kind) + '"><b>' + esc(a.name) + '</b><span class="chip role">' +
       (a.kind === 'staff' ? T('Grab staff') : T('Organizer')) + '</span>' + chev + '</button>').join('');
@@ -671,37 +676,88 @@
   <h1>${T('You are signed out')}</h1>
   <p class="lede">${T('Choose the account to open.')}</p>
   <div class="picks">${rows}</div>
-  <p class="small tma-alt"><a href="#signin">${T('Sign in with email')}</a></p>
-  ${list.some(a => a.kind === 'organizer') ? '' : '<p class="small tma-alt"><a href="#join">' + T('New organizer? Set up your account.') + '</a></p>'}
+  <p class="small tma-alt">${staffLink()}</p>
 </div></section>`;
     $$('[data-pick]', app).forEach(b => {
       b.onclick = async () => {
         const all = $$('[data-pick]', app);
         all.forEach(x => { x.disabled = true; });
         const r = await tmaCall('pick', { kind: b.dataset.pick });
-        if (r && r.ok) { S.tgOut = null; boot(); return; }
+        if (r && r.ok) { launch(); return; }
         all.forEach(x => { x.disabled = false; });
         toast(T('That account could not be opened. Try again.'), true);
       };
     });
   }
 
-  /* ---------- sign in ---------- */
-  // Grab staff, and organizers who joined with email before, sign in with email once inside Telegram.
-  // Their Telegram is then linked to the account, so the Mini App signs them in by itself from then on.
-  // In a normal browser, this form is for Grab staff and the demo accounts. Organizers use Telegram.
-  function renderSignin() {
-    const inTg = !!TG;
+  /* ---------- new organizers ---------- */
+  // Someone new sets up an organizer account on the website, with a sign-up link from Telegram. The account is
+  // linked to their Telegram, so Event Partner messages come there, and the bot's Open button signs them in.
+  function renderJoin() {
     app.innerHTML = `<section class="band tma-join"><div class="wrap">
-  <h1>${inTg ? T('Sign in with email') : T('Sign in')}</h1>
-  <p class="lede">${inTg ? T('For Grab staff, and organizers who joined with email. You do this once: next time, Telegram signs you in.') : T('For Grab staff and the demo accounts. Organizers use Event Partner in Telegram.')}</p>
+  <h1>${T('Ask Grab to support your event')}</h1>
+  <p class="lede">${T('Set up your organizer account. You only do this once.')}</p>
+  <form id="fJoin" class="card" novalidate>
+    <div class="f"><label for="j-org">${T('Organization name')}</label><input id="j-org" autocomplete="organization" maxlength="120"></div>
+    <div class="f"><label for="j-name">${T('Contact person')}</label><input id="j-name" autocomplete="name" maxlength="120" value="${esc(S.joinName)}"></div>
+    <div class="f"><label for="j-phone">${T('Phone')}</label><input id="j-phone" type="tel" autocomplete="tel" maxlength="40"></div>
+    <p class="err" id="err" role="alert"></p>
+    <button class="btn main big" type="submit">${T('Create my account')}</button>
+  </form>
+</div></section>`;
+    const err = $('#err');
+    $('#fJoin').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const btn = $('button[type=submit]', ev.currentTarget);
+      const body = { code: S.joinCode, org_name: $('#j-org').value.trim(), contact_name: $('#j-name').value.trim(), phone: $('#j-phone').value.trim() };
+      const bad = body.org_name.length < 2 ? ['j-org', T('Enter the name of your organization.')]
+        : body.contact_name.length < 2 ? ['j-name', T('Enter the name of the contact person.')]
+        : !/^\+?[\d\s\-().]{6,20}$/.test(body.phone) ? ['j-phone', T('Enter your phone number.')] : null;
+      if (bad) { err.textContent = bad[1]; $('#' + bad[0]).focus(); return; }
+      err.textContent = '';
+      busy(btn, true, T('Creating your account'));
+      const r = await portalCall('register', body);
+      if (r.state === 'approved') {
+        // The link is used up now. The new account replaces any account signed in on this browser.
+        S.joinCode = '';
+        try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { /* no one was signed in */ }
+        const v = await sb.auth.verifyOtp({ token_hash: r.token_hash, type: 'email' });
+        if (!v.error && v.data && v.data.session) { keepMark(v.data.session.user.id); toast(T('Welcome. Your organizer account is ready.')); boot(); return; }
+        busy(btn, false);
+        err.innerHTML = T('Your account is ready, but this browser could not sign in. Open the bot and tap {open}.', { open: '<b>Open</b>' });
+        return;
+      }
+      busy(btn, false);
+      if (r.state === 'invalid') { S.joinCode = ''; S.onceBad = 'join'; route(); return; }
+      err.textContent = r.state === 'bad' ? T('Check your answers and try again.') : T('The account could not be created. Try again.');
+    });
+  }
+
+  /* ---------- sign in ---------- */
+  const OFF_TEXT = N('This Grab account is turned off. Ask the Event Partner team to turn it on.');
+  // Why the last sign-in did not work, on the first page and on the sign-in page.
+  function badHtml() {
+    const cmd = { cmd: '<code>/link</code>' };
+    const t = S.onceBad === 'used' ? T('This sign-in link no longer works. Each link works once, for 15 minutes. Send {cmd} to the bot for a new one.', cmd)
+      : S.onceBad === 'join' ? T('This sign-up link no longer works. Each link works once, for 15 minutes. Open Event Partner in Telegram again for a new one.')
+      : S.onceBad === 'off' ? T(OFF_TEXT)
+      : S.onceBad === 'error' ? T('Event Partner could not sign you in. Check your connection, then open the link again.') : '';
+    return t ? '<p class="once-bad" role="alert">' + t + '</p>' : '';
+  }
+  // Grab staff, the Event Partner team (admins) and the demo accounts sign in with email and password.
+  // Organizers sign in with a link from the Telegram bot.
+  function renderSignin() {
+    app.innerHTML = `<section class="band tma-join"><div class="wrap">
+  <h1>${T('Sign in')}</h1>
+  <p class="lede">${T('For Grab staff, the Event Partner team and the demo accounts. Organizers sign in with a link from the Telegram bot.')}</p>
+  ${badHtml()}
   <form id="fIn" class="card" novalidate>
     <div class="f"><label for="in-email">${T('Email')}</label><input id="in-email" type="email" autocomplete="email" required></div>
     <div class="f"><label for="in-pw">${T('Password')}</label><input id="in-pw" type="password" autocomplete="current-password" required></div>
     <p class="err" id="err" role="alert"></p>
     <button class="btn main big" type="submit">${T('Sign in')}</button>
   </form>
-  <p class="small tma-alt">${inTg ? '<a href="#join">' + T('New organizer? Set up your account.') + '</a>' : '<a href="#">' + T('Back') + '</a>'}</p>
+  <p class="small tma-alt"><a href="#">${T('Back')}</a></p>
 </div></section>`;
     const err = $('#err');
     $('#fIn').addEventListener('submit', async ev => {
@@ -712,39 +768,36 @@
       err.textContent = '';
       busy(btn, true, T('Signing in'));
       const { data, error } = await sb.auth.signInWithPassword({ email: mail, password });
-      if (error) { busy(btn, false); err.textContent = /invalid/i.test(error.message) ? T('The email or password is not right.') : friendly(error); return; }
+      if (error) {
+        busy(btn, false);
+        const m = error.message || '';
+        err.textContent = /banned/i.test(m) ? T(OFF_TEXT) : /invalid/i.test(m) ? T('The email or password is not right.') : friendly(error);
+        return;
+      }
       const user = (data && (data.user || (data.session && data.session.user))) || null;
-      if (!inTg && !isDemo(user)) {
-        // In a normal browser, Grab staff sign in with a password. Organizer accounts open in Telegram.
+      if (!isDemo(user) && !isAdmin(user)) {
+        // Grab staff sign in here with a password. An organizer account opens from Telegram.
         let staff = null;
-        try { staff = user && (await sb.from('staff').select('user_id').eq('user_id', user.id).maybeSingle()).data; } catch (e) { staff = null; }
-        if (!staff) {
+        try { staff = user && (await sb.from('staff').select('user_id, disabled_at').eq('user_id', user.id).maybeSingle()).data; } catch (e) { staff = null; }
+        if (!staff || staff.disabled_at) {
           try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { /* the session is gone already */ }
           busy(btn, false);
-          err.innerHTML = T('This account opens in Telegram. Open the bot, or send {cmd} to the bot for a one-time link.', { cmd: '<code>/link</code>' });
+          if (staff) err.textContent = T(OFF_TEXT);
+          else err.innerHTML = T('This account opens from Telegram. Open the bot and tap {open}, or send {cmd} to the bot for a one-time link.', { open: '<b>Open</b>', cmd: '<code>/link</code>' });
           return;
         }
-        // This browser stays signed in to the staff account until Sign out.
-        S.onceUser = user.id;
-        try { localStorage.setItem(ONCE_KEY, user.id); } catch (e) { /* it lasts until the page closes */ }
       }
+      keepMark(user.id);
+      S.onceBad = '';
       if (location.hash === '#signin') history.replaceState(null, '', location.pathname);
-      if (inTg) keepOut(S.tgOutAt);
-      // Link this Telegram account, so next time the Mini App signs this person in by itself. Never a demo account.
-      if (inTg && !isDemo(user)) {
-        const l = await tmaCall('link');
-        S.tgEmail = !(l && l.ok);
-      }
       boot();
     });
   }
 
-  // Outside Telegram: what Event Partner is for, a button that opens the bot, and the sign-in for Grab staff.
+  // Signed out: what Event Partner is for, how organizers sign in (with the Telegram bot), and the sign-in for Grab staff.
   function renderOutside() {
     loadBot();
     const cmd = { cmd: '<code>/link</code>' };
-    const bad = S.onceBad === 'used' ? T('This sign-in link no longer works. Each link works once, for 15 minutes. Send {cmd} to the bot for a new one.', cmd)
-      : S.onceBad === 'error' ? T('Event Partner could not sign you in. Check your connection, then open the link again.') : '';
     const bot = S.bot ? '<a class="btn main big" href="' + esc(botUrl()) + '" rel="noopener">' + T('Open the Telegram bot') + '</a>'
       : '<span class="btn main big" aria-disabled="true">' + T('Open the Telegram bot') + '</span>' + (S.bot === '' ? '<p class="small">' + T('The bot is being set up. Check back soon.') + '</p>' : '');
     // A sample ticket shows what organizers get: their event, where it stands, and the steps ahead.
@@ -766,14 +819,14 @@
     <p class="note">${T('Grab supports events in kind, never with cash. Event Partner is not an official Grab service.')}</p>
   </div>
   <div class="card auth"><div class="join">
-    ${bad ? '<p class="once-bad" role="alert">' + bad + '</p>' : ''}
+    ${badHtml()}
     <h2>${T('Event organizers')}</h2>
-    <p class="join-lede">${T('Send your events in Telegram. Open the bot to start.')}</p>
+    <p class="join-lede">${T('Open the Telegram bot and tap {open}. Event Partner opens in your browser, already signed in. New organizers set up their account the same way.', { open: '<b>Open</b>' })}</p>
     ${bot}
-    <p class="small">${T('On a computer? Use Telegram Desktop, or send {cmd} to the bot. You get a one-time link that opens Event Partner in this browser.', cmd)}</p>
+    <p class="small">${T('On a computer? Send {cmd} to the bot. You get a sign-in link that works once, within 15 minutes.', cmd)}</p>
     <hr class="join-rule">
     <h2>${T('Grab staff')}</h2>
-    <p class="join-lede">${T('Review requests here in the browser, or in Telegram.')}</p>
+    <p class="join-lede">${T('Sign in with the email and password from the Event Partner team.')}</p>
     <a class="btn big" href="#grab">${T('Sign in')}</a>
     <p class="small demo-in">${T('Trying the demo? <a href="#signin">Sign in with a demo account</a>.')}</p>
   </div></div>
@@ -1060,6 +1113,7 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
     else if (tab === 'organizers') tabOrgs(el);
     else if (tab === 'results') tabResults(el);
     else if (tab === 'budget') tabBudget(el);
+    else if (tab === 'history') el.innerHTML = historyHtml();
     else tabRules(el);
     showOpenTab();
   }
@@ -1351,6 +1405,199 @@ ${past.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e
     });
   }
 
+  /* ---------- history: who did what ---------- */
+  const ACT_MAX = 500;
+  const ACT_TEXT = {
+    approve: N('{who} approved {what}'), decline: N('{who} declined {what}'), info: N('{who} asked for more details about {what}'),
+    reopen: N('{who} put {what} back in review'), amount: N('{who} changed the approved amount for {what}'), results: N('{who} saved the results of {what}'),
+    verify: N('{who} verified {what}'), unverify: N('{who} removed the verification of {what}'),
+    budget: N('{who} changed the budget'), rules: N('{who} changed the scoring rules'),
+    account_add: N('{who} added the Grab account {what}'), account_off: N('{who} turned off the Grab account {what}'),
+    account_on: N('{who} turned on the Grab account {what}'), password: N('{who} set a new password for {what}'), other: N('{who} made a change')
+  };
+  const actVal = v => typeof v === 'number' ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : Array.isArray(v) ? v.map(actVal).join(', ') : String(v ?? '');
+  const clip = (t, n) => { t = String(t || '').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+  // What changed: an amount, results, or each budget and rule setting from its old value to its new one. Escaped.
+  function actChange(a) {
+    const d = a.details || {}, v = x => (x == null ? '-' : x);
+    if (a.action === 'approve' && d.amount != null) return T('Up to {m} in support', { m: money(d.amount) });
+    if (a.action === 'amount') return T('{a} to {b}', { a: money(d.was), b: money(d.amount) });
+    if (a.action === 'results') return T('{r} rides, {u} new users, {s} spent', { r: v(d.rides == null ? null : fmt(d.rides)), u: v(d.new_users == null ? null : fmt(d.new_users)), s: v(d.spent == null ? null : money(d.spent)) });
+    if (a.action === 'account_add') return esc(d.email || '');
+    if (a.action === 'budget' || a.action === 'rules') {
+      return Object.keys(d).map(k => esc(k === 'weights' ? T('Question weights') : T(FIELD[k] || k)) + ': ' +
+        T('{a} to {b}', { a: esc(actVal((d[k] || [])[0])), b: esc(actVal((d[k] || [])[1])) })).join('<br>');
+    }
+    return '';
+  }
+  function actRow(a) {
+    const at = new Date(a.at), d = a.details || {};
+    const line = T(ACT_TEXT[a.action] || ACT_TEXT.other, { who: '<b>' + esc(a.actor_name || T('Someone')) + '</b>', what: '<b>' + esc(a.subject) + '</b>' });
+    const change = actChange(a);
+    // The reason Grab wrote for a decision, or the question Grab asked. Grab staff and admins only.
+    const said = clip(a.action === 'info' ? d.note : d.reason, 280);
+    return '<li><time datetime="' + esc(a.at) + '">' + pad(at.getHours()) + ':' + pad(at.getMinutes()) + '</time><div><p>' + line + '</p>' +
+      (change ? '<p class="meta">' + change + '</p>' : '') +
+      (said ? '<p class="meta said">' + (a.action === 'info' ? T('Asked: {t}', { t: esc(said) }) : T('Reason: {t}', { t: esc(said) })) + '</p>' : '') + '</div></li>';
+  }
+  const dayName = k => (k === ymd(today()) ? T('Today') : k === inDays(-1) ? T('Yesterday') : fdate(k));
+  // The history, a day at a time, newest first. It can show one person's changes.
+  function historyHtml() {
+    const all = S.acts;
+    const head = '<div class="sec-head"><h2 class="sr">' + T('History') + '</h2><p class="meta">' + T('Every decision, change to the budget and rules, and account change, with who made it and when.') + '</p>';
+    if (!all) return head + '</div><div class="empty">' + T('The history could not load. Tap Refresh to try again.') + '</div>';
+    const names = [...new Set(all.map(a => a.actor_name).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    const by = names.includes(S.actsBy) ? S.actsBy : '';
+    const list = by ? all.filter(a => a.actor_name === by) : all;
+    let h = '', day = '';
+    for (const a of list) {
+      const k = ymd(new Date(a.at));
+      if (k !== day) { h += (day ? '</ul>' : '') + '<h3 class="aday">' + esc(dayName(k)) + '</h3><ul class="alog">'; day = k; }
+      h += actRow(a);
+    }
+    if (day) h += '</ul>';
+    const pick = names.length ? '<div class="acts"><label class="sr" for="actBy">' + T('Show the changes of') + '</label><select id="actBy" class="pill">' + opt('', T('Everyone'), by) + names.map(n => opt(n, n, by)).join('') + '</select></div>' : '';
+    return head + pick + '</div>' + (h || '<div class="empty">' + (by ? T('{n} has no changes in the history yet.', { n: esc(by) }) : T('Nothing in the history yet.')) + '</div>') +
+      (all.length >= ACT_MAX ? '<p class="small more-acts">' + T('This shows the latest {n} changes.', { n: ACT_MAX }) + '</p>' : '');
+  }
+
+  /* ---------- Admin: the Event Partner team makes the Grab accounts ---------- */
+  // A password that is easy to read out: no 0, O, 1, l or I.
+  function newPassword() {
+    const A = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', b = new Uint32Array(14);
+    try { crypto.getRandomValues(b); } catch (e) { for (let i = 0; i < b.length; i++) b[i] = Math.floor(Math.random() * 4294967296); }
+    return [...b].map(n => A[n % A.length]).join('');
+  }
+  const ADMIN_ERR = {
+    name: N("Enter the person's name."), email: N('Enter a valid email address.'), password: N('Use a password of 8 to 72 characters.'),
+    taken: N('This email already has an Event Partner account. Use another email.'), self: N('You cannot turn off your own account.'),
+    not_found: N('That account was not found. Refresh the page.'), connection: N('No connection. Check your internet and try again.'),
+    failed: N('Something went wrong. Try again.')
+  };
+  const adminErr = r => T(ADMIN_ERR[r && r.error] || ADMIN_ERR.failed);
+  const signinUrl = () => location.origin + location.pathname + '#grab';
+  function renderAdmin(tab) {
+    const on = S.accounts.filter(a => !a.off).length, off = S.accounts.length - on;
+    app.innerHTML = `
+<section class="band top slim"><div class="wrap">
+  <h1 class="sr">${T('Admin')}</h1>
+  <div class="kpis">
+    <div class="kpi"><b class="num">${on}</b><span>${T('Grab accounts on')}</span></div>
+    <div class="kpi"><b class="num">${off}</b><span>${T('Grab accounts off')}</span></div>
+  </div>
+</div></section>
+${tabBar(ATABS.map(t => '<a href="#admin/' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '"' + (t[0] === tab ? ' aria-current="page"' : '') + '>' + T(t[1]) + '</a>').join(''))}
+<section class="band"><div class="wrap" id="tab"></div></section>`;
+    const el = $('#tab');
+    if (tab === 'history') el.innerHTML = historyHtml();
+    else if (tab === 'password') tabPassword(el);
+    else tabAccounts(el);
+    showOpenTab();
+  }
+  // The sign-in details of an account just made, or just given a new password, to send to the person. They show once.
+  function madeHtml() {
+    const m = S.made;
+    return '<div class="card made" role="status"><h3>' + (m.kind === 'add' ? T('Account added. Send these to {n}:', { n: esc(m.name) }) : T('New password set. Send these to {n}:', { n: esc(m.name) })) + '</h3>' +
+      kvHtml([[T('Sign-in page'), esc(signinUrl())], [T('Email'), esc(m.email)], [T('Password'), '<b class="pw">' + esc(m.password) + '</b>']]) +
+      '<p class="small">' + T('The password shows only here, until you close this box.') + '</p>' +
+      '<div class="btns"><button class="btn small main" type="button" id="made-copy">' + T('Copy sign-in details') + '</button><button class="btn small" type="button" id="made-done">' + T('Close') + '</button></div></div>';
+  }
+  const madeText = () => [T('Event Partner sign-in for Grab staff'), T('Sign-in page') + ': ' + signinUrl(), T('Email') + ': ' + S.made.email, T('Password') + ': ' + S.made.password].join('\n');
+  function tabAccounts(el) {
+    const H = { n: T('Name'), e: T('Email'), l: T('Last sign-in'), s: T('Status') };
+    const rows = S.accounts.map(a => '<tr><td data-l="' + esc(H.n) + '"><b>' + esc(a.name) + '</b>' + (a.demo ? ' <span class="chip muted">' + T('Demo') + '</span>' : '') + '</td>' +
+      '<td class="nw" data-l="' + esc(H.e) + '">' + esc(a.email) + '</td>' +
+      '<td class="nw" data-l="' + esc(H.l) + '">' + (a.last_sign_in_at ? esc(fstamp(a.last_sign_in_at)) : '<span class="meta">' + T('Never') + '</span>') + '</td>' +
+      '<td data-l="' + esc(H.s) + '">' + (a.off ? '<span class="chip bad">' + T('Off') + '</span>' : '<span class="chip ok">' + T('On') + '</span>') + '</td>' +
+      '<td><div class="btns"><button class="btn small" type="button" data-acc-pw="' + esc(a.user_id) + '">' + T('New password') + '</button>' +
+      (a.off ? '<button class="btn small main" type="button" data-acc-on="' + esc(a.user_id) + '">' + T('Turn on') + '</button>'
+        : '<button class="btn small danger" type="button" data-acc-off="' + esc(a.user_id) + '">' + T('Turn off') + '</button>') + '</div></td></tr>').join('');
+    el.innerHTML = '<div class="sec-head"><h2 class="sr">' + T('Grab accounts') + '</h2><p class="meta">' + T('Only your team makes Grab accounts. Grab staff sign in on the website with the email and password you set here.') + '</p></div>' +
+      '<div class="adm">' + (S.made ? madeHtml() : '') +
+      `<form id="fAdd" class="card addacc" novalidate>
+  <h2>${T('Add a Grab account')}</h2>
+  <div class="addrow">
+    <div class="f"><label for="a-name">${T('Name')}</label><input id="a-name" maxlength="120" autocomplete="off"></div>
+    <div class="f"><label for="a-email">${T('Email')}</label><input id="a-email" type="email" maxlength="200" autocomplete="off"></div>
+    <div class="f"><label for="a-pw">${T('Password')}</label><div class="phone-row"><input id="a-pw" maxlength="72" autocomplete="new-password" spellcheck="false" autocapitalize="off"><button class="btn small" type="button" id="a-gen">${T('Make one')}</button></div></div>
+    <button class="btn main" type="submit">${T('Add account')}</button>
+  </div>
+  <p class="hint">${T('At least 8 characters. You send it to the person, with their email.')}</p>
+  <p class="err" id="err" role="alert"></p>
+</form>` +
+      (rows ? '<div class="scroll"><table class="stack accts"><thead><tr><th>' + H.n + '</th><th>' + H.e + '</th><th>' + H.l + '</th><th>' + H.s + '</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+        : '<div class="empty">' + T('No Grab accounts yet. Add the first one.') + '</div>') + '</div>';
+    if ($('#made-copy', el)) $('#made-copy', el).onclick = () => copyText(madeText(), T('Sign-in details copied.'));
+    if ($('#made-done', el)) $('#made-done', el).onclick = () => { S.made = null; tabAccounts(el); };
+    $('#a-gen', el).onclick = () => { $('#a-pw', el).value = newPassword(); };
+    const err = $('#err', el);
+    $('#fAdd', el).addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const btn = $('button[type=submit]', ev.currentTarget);
+      const body = { name: $('#a-name', el).value.trim(), email: $('#a-email', el).value.trim().toLowerCase(), password: $('#a-pw', el).value };
+      const bad = body.name.length < 2 ? ['a-name', 'name'] : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email) ? ['a-email', 'email']
+        : body.password.length < 8 || body.password.length > 72 ? ['a-pw', 'password'] : null;
+      if (bad) { err.textContent = adminErr({ error: bad[1] }); $('#' + bad[0], el).focus(); return; }
+      err.textContent = '';
+      busy(btn, true, T('Adding'));
+      const r = await adminCall('add', body);
+      if (!r || !r.ok) { busy(btn, false); err.textContent = adminErr(r); return; }
+      S.made = { kind: 'add', name: body.name, email: body.email, password: body.password };
+      toast(T('Grab account added.'));
+      try { await loadAll(); } catch (e) { /* the list updates on Refresh */ }
+      renderAdmin('accounts');
+    });
+  }
+  // New password, Turn off and Turn on, from the list of Grab accounts.
+  async function accountAction(b) {
+    const id = b.dataset.accPw || b.dataset.accOff || b.dataset.accOn;
+    const a = S.accounts.find(x => x.user_id === id);
+    if (!a) return;
+    let r, pw = '';
+    if (b.dataset.accPw) {
+      if (!(await ask(T('Set a new password for {n}?', { n: a.name }), T('Their old password stops working. You send them the new one.'), T('Set new password')))) return;
+      pw = newPassword();
+      b.disabled = true;
+      r = await adminCall('password', { user_id: id, password: pw });
+    } else if (b.dataset.accOff) {
+      if (!(await ask(T('Turn off {n}?', { n: a.name }), T('They are signed out, and they cannot sign in until you turn the account on again. What they did stays in the history.'), T('Turn off')))) return;
+      b.disabled = true;
+      r = await adminCall('off', { user_id: id });
+    } else {
+      b.disabled = true;
+      r = await adminCall('on', { user_id: id });
+    }
+    if (!r || !r.ok) { b.disabled = false; toast(adminErr(r), true); return; }
+    if (pw) S.made = { kind: 'password', name: a.name, email: a.email, password: pw };
+    toast(pw ? T('New password set.') : b.dataset.accOff ? T('Account turned off.') : T('Account turned on.'));
+    try { await loadAll(); } catch (e) { /* the list updates on Refresh */ }
+    renderAdmin('accounts');
+  }
+  // An admin changes their own password.
+  function tabPassword(el) {
+    el.innerHTML = `<div class="sec-head"><h2 class="sr">${T('Your password')}</h2><p class="meta">${T('Change the password of this admin account. Use 8 to 72 characters.')}</p></div>
+<form id="fPw" class="card pwcard" novalidate>
+  <div class="f"><label for="p-new">${T('New password')}</label><input id="p-new" type="password" maxlength="72" autocomplete="new-password"></div>
+  <div class="f"><label for="p-again">${T('New password again')}</label><input id="p-again" type="password" maxlength="72" autocomplete="new-password"></div>
+  <p class="err" id="err" role="alert"></p>
+  <button class="btn main" type="submit">${T('Change password')}</button>
+</form>`;
+    const err = $('#err', el);
+    $('#fPw', el).addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const btn = $('button[type=submit]', ev.currentTarget), pw = $('#p-new', el).value, again = $('#p-again', el).value;
+      if (pw.length < 8 || pw.length > 72) { err.textContent = T('Use a password of 8 to 72 characters.'); $('#p-new', el).focus(); return; }
+      if (pw !== again) { err.textContent = T('The two passwords are not the same.'); $('#p-again', el).focus(); return; }
+      err.textContent = '';
+      busy(btn, true, T('Saving'));
+      const { error } = await sb.auth.updateUser({ password: pw });
+      busy(btn, false);
+      if (error) { err.textContent = friendly(error); return; }
+      $('#p-new', el).value = ''; $('#p-again', el).value = '';
+      toast(T('Password changed.'));
+    });
+  }
+
   /* ---------- public ride page ---------- */
   let RD; // ride page data: undefined while it loads, null when the link is not valid
   async function renderRide(code) {
@@ -1422,15 +1669,6 @@ ${past.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e
     const cp = t.closest('[data-copy]');
     if (cp) return copyText(cp.dataset.copy, T('Link copied.'));
     const dc = t.closest('[data-doc]');
-    if (dc && TG) {
-      // Inside Telegram the PDF opens in the browser.
-      try {
-        const { data, error } = await sb.storage.from('docs').createSignedUrl(dc.dataset.doc, 600);
-        if (error) throw error;
-        TG.openLink(data.signedUrl);
-      } catch (e) { toast(friendly(e), true); }
-      return;
-    }
     if (dc) {
       // Open the tab first, so the browser does not block it, then send it to the short-lived link.
       const tab = window.open('', '_blank');
@@ -1445,7 +1683,6 @@ ${past.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e
     if (ps) {
       const r = S.reqs.find(x => x.id === ps.dataset.poster);
       if (!r) return;
-      if (TG) { try { TG.openLink(rideUrl(r.code) + '&poster=1'); } catch (e) { /* an older Telegram */ } return; }
       printPoster({ name: r.name, event_date: r.event_date, venue: r.venue, code: r.code, discount: r.status === 'approved' && r.ask_rides });
       return;
     }
@@ -1475,6 +1712,8 @@ ${past.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e
       catch (e) { sv.disabled = false; toast(friendly(e), true); }
       return;
     }
+    const ac = t.closest('[data-acc-pw],[data-acc-off],[data-acc-on]');
+    if (ac) return accountAction(ac);
     const rf = t.closest('#refresh');
     if (rf) {
       // The icon turns while the data loads. The page is drawn again when it arrives.
@@ -1491,6 +1730,13 @@ ${past.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e
       const det = document.getElementById('d-' + id);
       if (det) det.hidden = !S.open.has(id);
     }
+  });
+
+  // The history shows one person's changes, or everyone's.
+  app.addEventListener('change', ev => {
+    if (ev.target.id !== 'actBy') return;
+    S.actsBy = ev.target.value;
+    route();
   });
 
   /* ---------- language switch: draw the same view again and keep what people typed ---------- */

@@ -1,4 +1,5 @@
-// The Event Partner Telegram bot. The whole app runs inside Telegram as a Mini App, for organizers and Grab staff.
+// The Event Partner Telegram bot. Event Partner runs on its website. Telegram sends sign-in links and messages: the
+// Mini App's Open button opens the website signed in (supabase/functions/tma).
 //   /start   the welcome in English: one button for organizers, one for Grab staff
 //   /khmer   the same in Khmer. Telegram commands can only use English letters, so this is the Khmer /start.
 //            A t.me/<bot>?start=km link also starts in Khmer.
@@ -6,7 +7,7 @@
 //            It works once, within 15 minutes, for the account this person opens in the Mini App.
 //            The portal function turns it into a sign-in. Only a hash of each link is kept (public.login_links).
 //   /logout  signs this Telegram out of Event Partner, so the person can switch account. /jenh is the Khmer one.
-//            The Mini App then shows the accounts to choose from, and also ends an email or demo session.
+//            The Mini App then shows the accounts to choose from.
 //   /help    what the bot does
 // Each message has a button that shows it in the other language. What the bot says is in text.ts.
 // The notify function also sends messages through this bot, each with a button that opens the right chat.
@@ -91,7 +92,7 @@ async function setup() {
 async function accountsOf(chat: number) {
   const [o, s, c] = await Promise.all([
     admin.from("organizers").select("id, org_name").eq("tg_chat_id", chat).maybeSingle(),
-    admin.from("staff").select("user_id, display_name").eq("tg_user_id", chat).maybeSingle(),
+    admin.from("staff").select("user_id, display_name").eq("tg_user_id", chat).is("disabled_at", null).maybeSingle(),
     admin.from("tg_signin").select("account").eq("tg_id", chat).maybeSingle(),
   ]);
   const list: (Account & { id: string })[] = [];
@@ -107,7 +108,7 @@ async function current(chat: number) {
 
 async function onMessage(m: any) {
   if (m.chat?.type !== "private") return;
-  if (m.contact) return; // the phone number someone shared in the Mini App's sign-up form
+  if (m.contact) return; // a shared phone number: nothing to answer
   const chat = m.chat.id as number;
   const { kind, lang } = readMessage(m.text ?? "", m.from?.language_code ?? "");
   if (kind === "help") return await tg("sendMessage", { chat_id: chat, ...options, ...help(APP, lang) });
@@ -116,7 +117,7 @@ async function onMessage(m: any) {
   await tg("sendMessage", { chat_id: chat, ...options, ...welcome(APP, lang, await current(chat)) });
 }
 
-// /logout: the next time this person opens the Mini App, they choose an account, or sign in with another one.
+// /logout: the next time this person opens the Mini App, they choose the account to open.
 // Telegram stays linked to their accounts, so Event Partner messages still arrive. Unused /link links stop working.
 async function logOut(chat: number, lang: Lang) {
   const now = new Date().toISOString();

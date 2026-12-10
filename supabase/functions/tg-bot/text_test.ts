@@ -53,9 +53,9 @@ Deno.test("Khmer buttons open the app in Khmer; English ones keep the app's own 
 });
 
 Deno.test("new people choose organizer or Grab staff; people we know get one button", () => {
-  const k = (w: any) => w.reply_markup.inline_keyboard.map((row: any[]) => row.map((b) => b.text + " " + (b.web_app?.url ?? b.callback_data)));
-  eq(k(welcome(APP, "en", null)), [["Organizer: open Event Partner " + APP + "/"], ["Grab staff: sign in " + APP + "/?go=signin"], ["ភាសាខ្មែរ lang:km:welcome"]], "new, English");
-  eq(k(welcome(APP, "km", null)), [["អ្នករៀបចំ៖ បើក Event Partner " + APP + "/?lang=km"], ["បុគ្គលិក Grab៖ ចូលគណនី " + APP + "/?lang=km&go=signin"], ["English lang:en:welcome"]], "new, Khmer");
+  const k = (w: any) => w.reply_markup.inline_keyboard.map((row: any[]) => row.map((b) => b.text + " " + (b.web_app?.url ?? b.url ?? b.callback_data)));
+  eq(k(welcome(APP, "en", null)), [["Organizer: set up your account " + APP + "/"], ["Grab staff: sign in " + APP + "/#grab"], ["ភាសាខ្មែរ lang:km:welcome"]], "new, English");
+  eq(k(welcome(APP, "km", null)), [["អ្នករៀបចំ៖ បង្កើតគណនី " + APP + "/?lang=km"], ["បុគ្គលិក Grab៖ ចូលគណនី " + APP + "/#grab"], ["English lang:en:welcome"]], "new, Khmer");
   const org = welcome(APP, "en", { kind: "organizer", name: "Rock & <Roll>" });
   if (!org.text.includes("Rock &amp; &lt;Roll&gt;")) throw new Error("names are escaped: " + org.text);
   eq(k(org), [["Open Event Partner " + APP + "/"], ["ភាសាខ្មែរ lang:km:welcome"]], "organizer");

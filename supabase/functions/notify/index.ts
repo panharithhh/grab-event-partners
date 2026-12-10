@@ -57,14 +57,15 @@ Deno.serve(async (req: Request) => {
   const site = /^https:\/\//.test(app) ? app : "https://grab-event-partners.onrender.com";
   const sender = m.from_staff ? "Grab" : (org?.org_name || "The organizer");
 
-  // People who use the Mini App get every message in Telegram. Everyone else gets an email.
+  // People linked to Telegram get every message there. Everyone else gets an email.
   let telegramSent = 0;
   const emailTo: string[] = [];
   if (m.from_staff) {
     if (org?.tg_chat_id) telegramSent += await telegram(org.tg_chat_id, headFor(m, r.name), m.body, site + "/?go=messages/" + r.id);
     else if (org?.email) emailTo.push(org.email);
   } else {
-    const { data: staff } = await admin.from("staff").select("user_id, tg_user_id");
+    // A Grab account that an admin turned off gets nothing.
+    const { data: staff } = await admin.from("staff").select("user_id, tg_user_id").is("disabled_at", null);
     for (const s of staff ?? []) {
       if (s.tg_user_id) {
         const author = `<b>${esc(sender)}</b>`, event = `<b>${esc(r.name)}</b>`;
@@ -107,7 +108,8 @@ function headFor(m: { kind: string | null }, event: string) {
     : `New message from Grab about ${name}:\nសារថ្មីពី Grab អំពី ${name}៖`;
 }
 
-// One message from the bot, with a button that opens the chat in the Mini App. Returns 1 when Telegram took it.
+// One message from the bot, with a button that opens the chat. The button opens the Mini App, which opens the chat on
+// the website, signed in. Returns 1 when Telegram took it.
 async function telegram(chat: number, head: string, body: string, url: string) {
   const token = Deno.env.get("TELEGRAM_BOT_TOKEN");
   if (!token) return 0;

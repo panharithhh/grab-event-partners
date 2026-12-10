@@ -11,60 +11,56 @@ const html = (s: string) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;",
 
 export const TEXT = {
   en: {
-    welcomeNew: "Welcome to <b>Event Partner</b>. Event organizers ask Grab to support their events here, and Grab staff review them.\n\n" +
-      "<b>Event organizer?</b> Tap the first button. Set up your account once, then send your event.\n\n" +
-      "<b>Grab staff?</b> Tap the second button and sign in with your work email. You do this once. After that, Telegram signs you in.",
-    orgButton: "Organizer: open Event Partner",
+    welcomeNew: "Welcome to <b>Event Partner</b>. Event organizers ask Grab to support their events, and Grab staff review them, on the Event Partner website.\n\n" +
+      "<b>Event organizer?</b> Tap the first button to set up your account on the website.\n\n" +
+      "<b>Grab staff?</b> Tap the second button and sign in with the email and password your team gave you.",
+    orgButton: "Organizer: set up your account",
     staffButton: "Grab staff: sign in",
-    welcomeOrg: (name: string) => `Welcome back, <b>${html(name)}</b>. Tap the button to open Event Partner.`,
+    welcomeOrg: (name: string) => `Welcome back, <b>${html(name)}</b>. Tap the button to open Event Partner in your browser.`,
     openOrg: "Open Event Partner",
-    welcomeStaff: (name: string) => `Welcome back, <b>${html(name)}</b>. Tap the button to open the review.`,
+    welcomeStaff: (name: string) => `Welcome back, <b>${html(name)}</b>. Tap the button to open the review in your browser.`,
     openStaff: "Open the review",
-    help: "Event Partner runs inside Telegram. Tap <b>Open</b> at the bottom of this chat, or a button below.\n\n" +
-      "<b>Event organizers</b> ask Grab to support their events there.\n" +
-      "<b>Grab staff</b> review the requests there. The first time, sign in with the email and password you were given. After that, Telegram signs you in. " +
-      "Grab staff can also sign in on the website: {site}\n\n" +
-      "On a computer, open this chat in Telegram Desktop, or send /link. The bot sends a one-time link that opens Event Partner in your browser.\n\n" +
-      "To use another account, send /logout, or tap <b>Sign out</b> at the top of Event Partner.\n\nភាសាខ្មែរ: /khmer",
+    help: "Event Partner runs on its website. Tap <b>Open</b> at the bottom of this chat: it opens Event Partner in your browser, already signed in.\n\n" +
+      "<b>Event organizers</b> ask Grab to support their events there. Send /link to get a sign-in link here in the chat. Each link works once, within 15 minutes.\n" +
+      "<b>Grab staff</b> sign in on the website with the email and password your team gave you: {site}\n\n" +
+      "To use another account, send /logout, or tap <b>Switch account</b> after you tap Open.\n\nភាសាខ្មែរ: /khmer",
     link: (name: string, kind: Kind) => `Your one-time link is ready. It opens Event Partner in a browser, for example on a computer, ` +
       `and signs you in as <b>${html(name)}</b> (${kind === "staff" ? "Grab staff" : "organizer"}).\n\n` +
       `The link works once, within ${LINK_MINUTES} minutes. Do not share it.`,
     linkButton: "Open in a browser",
     noAccount: "You need an Event Partner account before you can use /link. Set one up first.\n\n",
     linkFailed: "The link could not be made. Try again in a minute.",
-    logout: "You are signed out of Event Partner. Tap the button to choose an account, or to sign in with another one.",
+    logout: "You are signed out of Event Partner. Tap the button to choose the account to open.",
     logoutButton: "Choose an account",
     failed: "That did not work. Try again in a minute.",
     other: "ភាសាខ្មែរ",
-    oldButton: "This button no longer works. Event Partner opens here in Telegram now.",
+    oldButton: "This button no longer works. Tap Open at the bottom of this chat.",
   },
   km: {
-    welcomeNew: "សូមស្វាគមន៍មកកាន់ <b>Event Partner</b>។ អ្នករៀបចំព្រឹត្តិការណ៍ស្នើសុំ Grab ឱ្យគាំទ្រព្រឹត្តិការណ៍របស់ពួកគេនៅទីនេះ ហើយបុគ្គលិក Grab ពិនិត្យសំណើទាំងនោះ។\n\n" +
-      "<b>អ្នករៀបចំព្រឹត្តិការណ៍?</b> ចុចប៊ូតុងទីមួយ។ បង្កើតគណនីតែម្តង រួចផ្ញើព្រឹត្តិការណ៍របស់អ្នក។\n\n" +
-      "<b>បុគ្គលិក Grab?</b> ចុចប៊ូតុងទីពីរ ហើយចូលគណនីដោយអ៊ីមែលការងាររបស់អ្នក។ អ្នកធ្វើវាតែម្តង៖ លើកក្រោយ Telegram នឹងឱ្យអ្នកចូលគណនីដោយស្វ័យប្រវត្តិ។",
-    orgButton: "អ្នករៀបចំ៖ បើក Event Partner",
+    welcomeNew: "សូមស្វាគមន៍មកកាន់ <b>Event Partner</b>។ អ្នករៀបចំព្រឹត្តិការណ៍ស្នើសុំ Grab ឱ្យគាំទ្រព្រឹត្តិការណ៍របស់ពួកគេ ហើយបុគ្គលិក Grab ពិនិត្យសំណើទាំងនោះ នៅលើគេហទំព័រ Event Partner។\n\n" +
+      "<b>អ្នករៀបចំព្រឹត្តិការណ៍?</b> ចុចប៊ូតុងទីមួយ ដើម្បីបង្កើតគណនីរបស់អ្នកនៅលើគេហទំព័រ។\n\n" +
+      "<b>បុគ្គលិក Grab?</b> ចុចប៊ូតុងទីពីរ ហើយចូលគណនីដោយអ៊ីមែល និងពាក្យសម្ងាត់ដែលក្រុមការងាររបស់អ្នកបានផ្តល់ឱ្យ។",
+    orgButton: "អ្នករៀបចំ៖ បង្កើតគណនី",
     staffButton: "បុគ្គលិក Grab៖ ចូលគណនី",
-    welcomeOrg: (name: string) => `សូមស្វាគមន៍ការត្រឡប់មកវិញ <b>${html(name)}</b>។ ចុចប៊ូតុងដើម្បីបើក Event Partner។`,
+    welcomeOrg: (name: string) => `សូមស្វាគមន៍ការត្រឡប់មកវិញ <b>${html(name)}</b>។ ចុចប៊ូតុងដើម្បីបើក Event Partner ក្នុងកម្មវិធីរុករករបស់អ្នក។`,
     openOrg: "បើក Event Partner",
-    welcomeStaff: (name: string) => `សូមស្វាគមន៍ការត្រឡប់មកវិញ <b>${html(name)}</b>។ ចុចប៊ូតុងដើម្បីបើកការពិនិត្យ។`,
+    welcomeStaff: (name: string) => `សូមស្វាគមន៍ការត្រឡប់មកវិញ <b>${html(name)}</b>។ ចុចប៊ូតុងដើម្បីបើកការពិនិត្យក្នុងកម្មវិធីរុករករបស់អ្នក។`,
     openStaff: "បើកការពិនិត្យ",
-    help: "Event Partner ដំណើរការនៅក្នុង Telegram។ ចុច <b>Open</b> នៅខាងក្រោមការជជែកនេះ ឬប៊ូតុងខាងក្រោម។\n\n" +
-      "<b>អ្នករៀបចំព្រឹត្តិការណ៍</b> ស្នើសុំ Grab ឱ្យគាំទ្រព្រឹត្តិការណ៍របស់ពួកគេនៅទីនោះ។\n" +
-      "<b>បុគ្គលិក Grab</b> ពិនិត្យសំណើនៅទីនោះ។ លើកដំបូង សូមចូលគណនីដោយអ៊ីមែល និងពាក្យសម្ងាត់ដែលអ្នកបានទទួល។ លើកក្រោយ Telegram នឹងឱ្យអ្នកចូលគណនីដោយស្វ័យប្រវត្តិ។ " +
-      "បុគ្គលិក Grab ក៏អាចចូលគណនីនៅលើគេហទំព័របានដែរ៖ {site}\n\n" +
-      "នៅលើកុំព្យូទ័រ សូមបើកការជជែកនេះក្នុងកម្មវិធី Telegram សម្រាប់កុំព្យូទ័រ ឬផ្ញើ /link។ បូតនឹងផ្ញើតំណប្រើម្តង ដែលបើក Event Partner ក្នុងកម្មវិធីរុករករបស់អ្នក។\n\n" +
-      "ដើម្បីប្រើគណនីផ្សេង សូមផ្ញើ /jenh ឬចុច <b>ចាកចេញ</b> នៅខាងលើ Event Partner។\n\nEnglish: /start",
+    help: "Event Partner ដំណើរការនៅលើគេហទំព័ររបស់វា។ ចុច <b>Open</b> នៅខាងក្រោមការជជែកនេះ៖ វាបើក Event Partner ក្នុងកម្មវិធីរុករករបស់អ្នក ដោយបានចូលគណនីរួចហើយ។\n\n" +
+      "<b>អ្នករៀបចំព្រឹត្តិការណ៍</b> ស្នើសុំ Grab ឱ្យគាំទ្រព្រឹត្តិការណ៍របស់ពួកគេនៅទីនោះ។ ផ្ញើ /link ដើម្បីទទួលតំណចូលគណនីនៅក្នុងការជជែកនេះ។ តំណនីមួយៗប្រើបានតែម្តង ក្នុងរយៈពេល 15 នាទី។\n" +
+      "<b>បុគ្គលិក Grab</b> ចូលគណនីនៅលើគេហទំព័រ ដោយអ៊ីមែល និងពាក្យសម្ងាត់ដែលក្រុមការងាររបស់អ្នកបានផ្តល់ឱ្យ៖ {site}\n\n" +
+      "ដើម្បីប្រើគណនីផ្សេង សូមផ្ញើ /jenh ឬចុច <b>ប្តូរគណនី</b> បន្ទាប់ពីអ្នកចុច Open។\n\nEnglish: /start",
     link: (name: string, kind: Kind) => `តំណប្រើម្តងរបស់អ្នករួចរាល់ហើយ។ វាបើក Event Partner ក្នុងកម្មវិធីរុករក ឧទាហរណ៍នៅលើកុំព្យូទ័រ ` +
       `ហើយឱ្យអ្នកចូលគណនីជា <b>${html(name)}</b> (${kind === "staff" ? "បុគ្គលិក Grab" : "អ្នករៀបចំ"})។\n\n` +
       `តំណនេះប្រើបានតែម្តង ក្នុងរយៈពេល ${LINK_MINUTES} នាទី។ កុំចែករំលែកវាជាមួយអ្នកដទៃ។`,
     linkButton: "បើកក្នុងកម្មវិធីរុករក",
     noAccount: "អ្នកត្រូវមានគណនី Event Partner មុននឹងប្រើ /link បាន។ សូមបង្កើតគណនីជាមុនសិន។\n\n",
     linkFailed: "មិនអាចបង្កើតតំណបានទេ។ សូមព្យាយាមម្តងទៀតក្នុងរយៈពេលមួយនាទី។",
-    logout: "អ្នកបានចាកចេញពី Event Partner ហើយ។ ចុចប៊ូតុងខាងក្រោម ដើម្បីជ្រើសរើសគណនី ឬចូលគណនីផ្សេង។",
+    logout: "អ្នកបានចាកចេញពី Event Partner ហើយ។ ចុចប៊ូតុងខាងក្រោម ដើម្បីជ្រើសរើសគណនីដែលអ្នកចង់បើក។",
     logoutButton: "ជ្រើសរើសគណនី",
     failed: "មិនបានសម្រេចទេ។ សូមព្យាយាមម្តងទៀតក្នុងរយៈពេលមួយនាទី។",
     other: "English",
-    oldButton: "ប៊ូតុងនេះលែងប្រើបានហើយ។ ឥឡូវនេះ Event Partner បើកនៅក្នុង Telegram។",
+    oldButton: "ប៊ូតុងនេះលែងប្រើបានហើយ។ សូមចុច Open នៅខាងក្រោមការជជែកនេះ។",
   },
 };
 
@@ -131,20 +127,25 @@ export function readSwitch(data: string): Switch | null {
   return { lang: m[1] as Lang, kind: m[2] as Plain };
 }
 
-// The Mini App address for a button. Khmer buttons open the app in Khmer; English ones keep the app's own choice.
+// The Mini App address for a button. Khmer buttons open the website in Khmer; English ones keep the app's own choice.
 export const appUrl = (app: string, lang: Lang, go = "") => {
   const q = [lang === "km" ? "lang=km" : "", go ? "go=" + go : ""].filter(Boolean).join("&");
   return app + "/" + (q ? "?" + q : "");
 };
 
+// The staff sign-in on the website.
+export const staffSite = (app: string) => app + "/#grab";
+
 // The welcome for this person: new people choose organizer or Grab staff; people we know get one button.
+// The Open buttons open the Mini App, which opens the website signed in.
 export function welcome(app: string, lang: Lang, who: Account | null, prefix = "") {
   const t = TEXT[lang], other: Lang = lang === "en" ? "km" : "en";
   const sw = [{ text: t.other, callback_data: switchData(other, "welcome") }];
   const open = (text: string, go = "") => [{ text, web_app: { url: appUrl(app, lang, go) } }];
   if (who?.kind === "organizer") return { text: prefix + t.welcomeOrg(who.name), reply_markup: { inline_keyboard: [open(t.openOrg), sw] } };
   if (who?.kind === "staff") return { text: prefix + t.welcomeStaff(who.name), reply_markup: { inline_keyboard: [open(t.openStaff), sw] } };
-  return { text: prefix + t.welcomeNew, reply_markup: { inline_keyboard: [open(t.orgButton), open(t.staffButton, "signin"), sw] } };
+  // Grab staff sign in on the website itself, with their email and password.
+  return { text: prefix + t.welcomeNew, reply_markup: { inline_keyboard: [open(t.orgButton), [{ text: t.staffButton, url: staffSite(app) }], sw] } };
 }
 
 // The browser address of a one-time link. In Khmer, the app opens in Khmer.
@@ -173,8 +174,6 @@ export function logoutMessage(app: string, lang: Lang) {
     reply_markup: { inline_keyboard: [[{ text: t.logoutButton, web_app: { url: appUrl(app, lang) } }], [{ text: t.other, callback_data: switchData(other, "logout") }]] },
   };
 }
-// The staff sign-in on the website, for the help text.
-export const staffSite = (app: string) => app + "/#grab";
 export function help(app: string, lang: Lang) {
   const t = TEXT[lang], other: Lang = lang === "en" ? "km" : "en";
   return {

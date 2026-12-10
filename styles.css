@@ -395,7 +395,7 @@ tfoot td{font-weight:700;border-bottom:0}
 .join-lede{font-size:15px;line-height:1.55;color:var(--ink2)}
 .join .small,.join .btn + .small{margin-top:0;text-align:center}
 
-/* Inside the Telegram Mini App. Telegram is the sign-in. */
+/* The sign-in pages, the sign-up form and the Telegram Mini App, which only opens the website */
 .tma-join .wrap{max-width:520px}
 .tma-join h1{font-size:clamp(30px,8.6vw,40px)}
 .tma-join .lede{margin:12px 0 22px;font-size:16px}
@@ -405,7 +405,7 @@ tfoot td{font-weight:700;border-bottom:0}
 .tma-alt{margin-top:18px;text-align:center}
 .tma-alt a{font-weight:600}
 .tma-alt + .tma-alt{margin-top:10px}
-/* After a sign-out in Telegram: the accounts to open, one row each */
+/* The Mini App: the account that opens, or after a sign-out the accounts to open, one row each */
 .picks{display:grid;gap:10px}
 .pick{display:flex;align-items:center;gap:12px;width:100%;min-height:68px;padding:12px 14px 12px 18px;border:1px solid var(--line);border-radius:16px;background:var(--paper);font-size:16px;text-align:left;cursor:pointer;transition:background-color .12s var(--ease),border-color .12s var(--ease)}
 .pick:hover{background:var(--cloud);border-color:var(--grey)}
@@ -420,6 +420,48 @@ tfoot td{font-weight:700;border-bottom:0}
 .join .demo-in a{font-weight:600}
 .once-bad{padding:12px 14px;border-radius:12px;background:var(--redbg);color:var(--red);font-size:14px;font-weight:600;line-height:1.45}
 @media(max-width:400px){.phone-row{flex-wrap:wrap}.phone-row .btn{width:100%}}
+.acct{display:flex;align-items:center;gap:12px;min-height:64px;margin-bottom:16px;padding:12px 16px 12px 18px;border:1px solid var(--line);border-radius:16px;font-size:16px}
+.acct b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acct .chip{flex:none}
+.launch{display:grid;gap:12px}
+.once-ok{padding:12px 14px;border-radius:12px;background:var(--g50);color:var(--g800);font-size:14px;font-weight:600;line-height:1.45}
+.linkish{padding:4px 2px;border:0;background:none;color:var(--g);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px;cursor:pointer}
+.linkish:hover{color:var(--g600)}
+.linkish[disabled]{opacity:.55;cursor:wait}
+
+/* ---------- history: who did what, a day at a time ---------- */
+.pill{min-height:40px;padding:6px 40px 6px 16px;border:1px solid var(--line);border-radius:999px;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%236E6E6E' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 16px center/11px 7px;font-size:14px;font-weight:600;appearance:none;-webkit-appearance:none;cursor:pointer}
+.pill:hover{border-color:var(--grey)}
+.aday{margin:32px 0 4px;font-size:14px;font-weight:700;color:var(--mute)}
+.aday:first-of-type{margin-top:4px}
+.alog{margin:0;padding:0;list-style:none}
+.alog li{display:grid;grid-template-columns:3.4em minmax(0,1fr);gap:16px;padding:14px 0;border-bottom:1px solid var(--line2)}
+.alog li:last-child{border-bottom:0}
+.alog time{padding-top:1px;font-size:14px;font-variant-numeric:tabular-nums;color:var(--mute)}
+.alog p + p{margin-top:3px}
+.alog .said{overflow-wrap:anywhere}
+.more-acts{margin-top:20px}
+
+/* ---------- Admin: the team makes the Grab accounts ---------- */
+.adm{display:grid;gap:28px}
+.addacc h2{margin-bottom:16px}
+.addrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,1.35fr) auto;gap:12px 16px;align-items:end}
+.addrow .f{margin-bottom:0}
+.addrow > .btn{min-height:48px}
+.addacc .hint{margin-top:10px;font-size:13px;line-height:1.45;color:var(--mute)}
+.addacc .err:not(:empty){margin:10px 0 0}
+.accts td .btns{display:flex;flex-wrap:nowrap;justify-content:flex-end;gap:8px}
+.made{border-color:var(--g100);background:var(--g50)}
+.made h3{font-size:17px}
+.made .kv th{width:9em}
+.made .kv th,.made .kv td{border-bottom-color:var(--g100)}
+.made .pw{font-size:17px;letter-spacing:.04em;overflow-wrap:anywhere}
+.made .small{margin:6px 0 14px}
+.made .btns{display:flex;flex-wrap:wrap;gap:8px}
+.pwcard{max-width:480px}
+@media(max-width:1000px){.addrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.addrow > .btn{width:100%}}
+@media(max-width:640px){.addrow{grid-template-columns:minmax(0,1fr)}.accts td .btns{flex-wrap:wrap;justify-content:flex-start}}
+@media(max-width:560px){.made .kv tr{display:grid}.made .kv th{width:auto;padding:12px 0 0;border:0}.made .kv td{padding-top:2px}}
 
 /* ---------- chat, like Telegram ---------- */
 .tg{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);height:min(72vh,700px);border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--paper)}

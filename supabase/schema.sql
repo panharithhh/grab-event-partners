@@ -440,11 +440,189 @@ as $$ delete from auth.sessions where id = p_session $$;
 revoke execute on function public.end_session(uuid) from public, anon, authenticated;
 grant execute on function public.end_session(uuid) to service_role;
 
+-- The web portal: admins, Grab accounts that can be turned off, sign-up links for new organizers, and the history
+-- of what each Grab account did. Safe to run more than once.
+
+-- Grab accounts that an admin turned off. A turned-off account cannot sign in, and is not Grab staff any more.
+alter table public.staff add column if not exists disabled_at timestamptz;
+create or replace function public.is_staff()
+returns boolean language sql stable security definer set search_path = ''
+as $$ select exists (select 1 from public.staff s where s.user_id = (select auth.uid()) and s.disabled_at is null); $$;
+
+-- Admins run the platform for the team: they add Grab accounts and read the history. Grab staff cannot make
+-- accounts. The server marks an admin in app_metadata, which a user cannot change.
+create or replace function public.is_admin()
+returns boolean language sql stable set search_path = ''
+as $$ select coalesce(((select auth.jwt()) -> 'app_metadata' ->> 'admin')::boolean, false) $$;
+revoke all on function public.is_admin() from public, anon;
+grant execute on function public.is_admin() to authenticated;
+
+-- One-time links from Telegram also set up new organizers: a 'join' link belongs to a Telegram user, not to an account.
+alter table public.login_links alter column user_id drop not null;
+alter table public.login_links add column if not exists purpose text not null default 'login';
+alter table public.login_links add column if not exists tg_id bigint;
+alter table public.login_links add column if not exists tg_name text not null default '';
+alter table public.login_links add column if not exists tg_username text not null default '';
+alter table public.login_links drop constraint if exists login_links_purpose;
+alter table public.login_links add constraint login_links_purpose check (
+  (purpose = 'login' and user_id is not null) or (purpose = 'join' and tg_id is not null));
+create index if not exists login_links_tg on public.login_links (tg_id);
+
+-- The history: who did what, and when. Triggers write it, so the app cannot skip it or change it.
+create table if not exists public.activity (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  actor uuid references auth.users(id) on delete set null,
+  actor_name text not null default '', -- kept, so the history stays readable after an account is removed
+  action text not null check (action in ('approve', 'decline', 'info', 'reopen', 'amount', 'results', 'verify', 'unverify',
+    'budget', 'rules', 'account_add', 'account_off', 'account_on', 'password')),
+  request_id uuid references public.requests(id) on delete set null,
+  organizer_id uuid references public.organizers(id) on delete set null,
+  subject text not null default '', -- the event, organizer or Grab account name at that time
+  details jsonb not null default '{}'::jsonb
+);
+create index if not exists activity_at on public.activity (at desc);
+alter table public.activity enable row level security;
+revoke all on public.activity from anon;
+revoke insert, update, delete, truncate on public.activity from authenticated;
+drop policy if exists "Grab staff and admins read the history" on public.activity;
+create policy "Grab staff and admins read the history" on public.activity for select to authenticated
+  using ((select public.is_staff()) or (select public.is_admin()));
+
+create or replace function public.actor_name(p uuid)
+returns text language sql stable security definer set search_path = ''
+as $$ select coalesce(
+  (select s.display_name from public.staff s where s.user_id = p),
+  (select coalesce(nullif(u.raw_user_meta_data ->> 'name', ''), u.email) from auth.users u where u.id = p),
+  '') $$;
+revoke all on function public.actor_name(uuid) from public, anon, authenticated;
+
+-- Grab decides, asks for details, changes an amount or saves results.
+create or replace function public.log_request()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+declare
+  uid uuid := (select auth.uid());
+  who text;
+begin
+  if uid is null or not public.is_staff() then return null; end if;
+  who := public.actor_name(uid);
+  if new.status is distinct from old.status then
+    insert into public.activity (actor, actor_name, action, request_id, organizer_id, subject, details)
+    values (uid, who,
+      case new.status when 'approved' then 'approve' when 'declined' then 'decline' when 'info' then 'info' else 'reopen' end,
+      new.id, new.organizer_id, new.name,
+      jsonb_strip_nulls(jsonb_build_object('amount', case when new.status = 'approved' then new.approved_amount end,
+        'note', nullif(new.decision_note, ''))));
+  elsif new.status = 'info' and new.decision_note is distinct from old.decision_note then
+    -- Grab asks again, with a new question.
+    insert into public.activity (actor, actor_name, action, request_id, organizer_id, subject, details)
+    values (uid, who, 'info', new.id, new.organizer_id, new.name, jsonb_strip_nulls(jsonb_build_object('note', nullif(new.decision_note, ''))));
+  elsif new.status = 'approved' and new.approved_amount is distinct from old.approved_amount then
+    insert into public.activity (actor, actor_name, action, request_id, organizer_id, subject, details)
+    values (uid, who, 'amount', new.id, new.organizer_id, new.name,
+      jsonb_build_object('amount', new.approved_amount, 'was', old.approved_amount));
+  end if;
+  if new.result_rides is distinct from old.result_rides or new.result_new_users is distinct from old.result_new_users
+     or new.result_spent is distinct from old.result_spent then
+    insert into public.activity (actor, actor_name, action, request_id, organizer_id, subject, details)
+    values (uid, who, 'results', new.id, new.organizer_id, new.name,
+      jsonb_strip_nulls(jsonb_build_object('rides', new.result_rides, 'new_users', new.result_new_users, 'spent', new.result_spent)));
+  end if;
+  return null;
+end $$;
+drop trigger if exists log_request on public.requests;
+create trigger log_request after update on public.requests for each row execute function public.log_request();
+
+-- The reason Grab wrote for a decision goes with that decision in the history.
+create or replace function public.log_decision()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+begin
+  update public.activity a set details = a.details || jsonb_build_object('reason', new.reason)
+  where a.id = (select a2.id from public.activity a2
+                where a2.request_id = new.request_id and a2.action = new.action order by a2.at desc limit 1);
+  return null;
+end $$;
+drop trigger if exists log_decision on public.decisions;
+create trigger log_decision after insert or update on public.decisions for each row execute function public.log_decision();
+
+-- The budget and the scoring rules: what changed, from what to what.
+create or replace function public.log_rules()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+declare
+  uid uuid := (select auth.uid());
+  b jsonb := '{}'::jsonb;
+  r jsonb := '{}'::jsonb;
+begin
+  if uid is null or not public.is_staff() then return null; end if;
+  if new.budget is distinct from old.budget then b := b || jsonb_build_object('budget', jsonb_build_array(old.budget, new.budget)); end if;
+  if new.max_off is distinct from old.max_off then b := b || jsonb_build_object('max_off', jsonb_build_array(old.max_off, new.max_off)); end if;
+  if new.take_pct is distinct from old.take_pct then b := b || jsonb_build_object('take_pct', jsonb_build_array(old.take_pct, new.take_pct)); end if;
+  if new.rides_per_rider is distinct from old.rides_per_rider then
+    b := b || jsonb_build_object('rides_per_rider', jsonb_build_array(old.rides_per_rider, new.rides_per_rider));
+  end if;
+  if new.weights is distinct from old.weights then r := r || jsonb_build_object('weights', jsonb_build_array(to_jsonb(old.weights), to_jsonb(new.weights))); end if;
+  if new.review_line is distinct from old.review_line then r := r || jsonb_build_object('review_line', jsonb_build_array(old.review_line, new.review_line)); end if;
+  if new.keep_pct is distinct from old.keep_pct then r := r || jsonb_build_object('keep_pct', jsonb_build_array(old.keep_pct, new.keep_pct)); end if;
+  if new.min_people is distinct from old.min_people then r := r || jsonb_build_object('min_people', jsonb_build_array(old.min_people, new.min_people)); end if;
+  if new.min_weeks is distinct from old.min_weeks then r := r || jsonb_build_object('min_weeks', jsonb_build_array(old.min_weeks, new.min_weeks)); end if;
+  if b <> '{}'::jsonb then
+    insert into public.activity (actor, actor_name, action, details) values (uid, public.actor_name(uid), 'budget', b);
+  end if;
+  if r <> '{}'::jsonb then
+    insert into public.activity (actor, actor_name, action, details) values (uid, public.actor_name(uid), 'rules', r);
+  end if;
+  return null;
+end $$;
+drop trigger if exists log_rules on public.rules;
+create trigger log_rules after update on public.rules for each row execute function public.log_rules();
+
+-- Grab verifies an organizer, or takes the verification away.
+create or replace function public.log_organizer()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+declare
+  uid uuid := (select auth.uid());
+begin
+  if uid is null or not public.is_staff() or new.verified is not distinct from old.verified then return null; end if;
+  insert into public.activity (actor, actor_name, action, organizer_id, subject)
+  values (uid, public.actor_name(uid), case when new.verified then 'verify' else 'unverify' end, new.id, new.org_name);
+  return null;
+end $$;
+drop trigger if exists log_organizer on public.organizers;
+create trigger log_organizer after update on public.organizers for each row execute function public.log_organizer();
+
+-- Earlier decisions and questions, so the history does not start empty.
+insert into public.activity (at, actor, actor_name, action, request_id, organizer_id, subject, details)
+select d.decided_at, d.decided_by, public.actor_name(d.decided_by), d.action, r.id, r.organizer_id, r.name,
+  jsonb_strip_nulls(jsonb_build_object('amount', case when d.action = 'approve' then r.approved_amount end, 'reason', d.reason,
+    'note', nullif(r.decision_note, '')))
+from public.decisions d join public.requests r on r.id = d.request_id
+where not exists (select 1 from public.activity a where a.request_id = d.request_id and a.action = d.action);
+insert into public.activity (at, actor, actor_name, action, request_id, organizer_id, subject, details)
+select r.reviewed_at, r.reviewed_by, public.actor_name(r.reviewed_by), 'info', r.id, r.organizer_id, r.name,
+  jsonb_strip_nulls(jsonb_build_object('note', nullif(r.decision_note, '')))
+from public.requests r
+where r.status = 'info' and r.reviewed_by is not null and r.reviewed_at is not null
+  and not exists (select 1 from public.activity a where a.request_id = r.id and a.action = 'info');
+
+-- Ends every session of one user. Only the admin function calls it, when it turns a Grab account off.
+create or replace function public.end_user_sessions(p_user uuid)
+returns void language sql security definer set search_path = ''
+as $$ delete from auth.sessions where user_id = p_user $$;
+revoke execute on function public.end_user_sessions(uuid) from public, anon, authenticated;
+grant execute on function public.end_user_sessions(uuid) to service_role;
+
 -- To make an account a demo account (run as admin in the SQL editor). A demo account signs in with email and
 -- password in any browser, stays signed in until Sign out, and is never linked to anyone's Telegram:
 --   update auth.users set raw_app_meta_data = raw_app_meta_data || '{"demo": true}'::jsonb where email = 'someone@example.com';
 
--- To make an existing account Grab staff (run as admin in the SQL editor):
+-- To make an account an admin, who adds Grab accounts on the Admin page (run as admin in the SQL editor):
+--   update auth.users set raw_app_meta_data = raw_app_meta_data || '{"admin": true}'::jsonb where email = 'someone@example.com';
+
+-- Grab accounts are made on the Admin page. To make an existing account Grab staff by hand (run as admin in the SQL editor):
 --   insert into public.staff (user_id, display_name)
 --   select id, 'Grab partnerships reviewer' from auth.users where email = 'someone@example.com';
 --   delete from public.organizers where id = (select id from auth.users where email = 'someone@example.com');

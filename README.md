@@ -18,42 +18,43 @@ Built for the Grab Cambodia event partnership challenge (Dichi Academy Techprene
 
 ## Accounts
 
-- **Organizers use Event Partner inside Telegram as a Mini App.** In a normal browser, the first page has a button that opens the bot. On a computer, organizers use Telegram Desktop, or send `/link` to the bot.
-- **Grab staff can also use the website** in any browser: open https://grab-event-partners.onrender.com/#grab (or tap Sign in under Grab staff on the first page) and sign in with email and password. The browser stays signed in until Sign out. An organizer account that signs in there is sent to Telegram.
-- **One-time browser link.** `/link` sends a link that opens Event Partner in a normal browser, signed in to the person's account. The link works once, within 15 minutes, and a new `/link` stops the older one. The database keeps only a hash of each link, and the `portal` function turns a link into a sign-in. The browser stays signed in until Sign out.
-- **Sign out.** The top bar has a Sign out button, and the bot has `/logout` (in Khmer: `/jenh`, or type ចាកចេញ). In Telegram, the person then sees the accounts linked to their Telegram (for example an organizer account and a staff account) and taps one to open it, or signs in with email. This also ends an email or demo session in the Mini App. Telegram stays linked, so bot messages still arrive. The account picked last opens next time.
-- **Organizers** open the bot, tap Open, and fill in a short form once (organization, contact name, phone). After that, Telegram signs them in every time. Telegram signs the launch data with the bot token, and the `tma` function checks that signature.
-- **Grab staff** open the same bot. The first time, they sign in with email and password inside the Mini App, and their Telegram is linked to their staff account. After that, Telegram signs them in.
-- **The bot speaks English and Khmer.** `/start` is English and `/khmer` is Khmer (Telegram commands can only use English letters). Every message has a button for the other language, and a `t.me/<bot>?start=km` link starts in Khmer. New people get two buttons: one for organizers, one for Grab staff (it opens the email sign-in). Chat notifications come in both languages.
-- **Grab staff** accounts are added by an admin (see the end of `supabase/schema.sql`). Organizers who joined with email before also sign in with email once.
-- Chat messages reach people through the bot, with a button that opens that chat. Staff who have not linked Telegram yet get an email.
-- The public ride page for event guests (`<site>/?ride=<code>`) opens in any browser. Organizers print their poster there: Print poster in the Mini App opens it.
-- Demo data uses `@example.com` emails: `reviewer@example.com` (Grab staff) and `riverside@example.com`, `techclub@example.com`, `english@example.com` and others (organizers).
-- **Two demo accounts work every time,** with email and password, inside Telegram or in any browser: `riverside@example.com` (organizer) and `reviewer@example.com` (Grab staff). In a browser, use Sign in with a demo account on the first page. They stay signed in until Sign out, and they are never linked to anyone's Telegram. The server marks them with `app_metadata.demo` (see the end of `supabase/schema.sql`). The passwords are shared privately.
+Everything happens on the website. Telegram only sends sign-in links and messages.
+
+- **Organizers** open the Telegram bot and tap **Open**. The Mini App shows one button that opens Event Partner in the browser, already signed in. The button holds a one-time link: it works once, within 15 minutes. On a computer, organizers send `/link` to the bot for the same kind of link.
+- **New organizers** do the same. The button opens a short sign-up form on the website (organization, contact name, phone). The account is linked to their Telegram, so Grab's messages come to the bot.
+- **Grab staff** sign in on the website with email and password: https://grab-event-partners.onrender.com/#grab (or Sign in under Grab staff on the first page). Grab staff cannot make accounts.
+- **The Event Partner team (admins)** make the Grab accounts. Sign in at the same page with the admin account. The Admin page has three tabs: Grab accounts (add an account, set a new password, turn an account off or on), History, and Your password. A turned-off account cannot sign in, and its sign-in ends.
+- **History.** Grab staff and admins see who did what, and when: each approve, decline, question, amount change, results, verification, budget and rule change, and each account change. Database triggers write it, so the app cannot skip or change it.
+- **Sign out.** The top bar has Sign out. In Telegram, `/logout` (Khmer: `/jenh`, or type ចាកចេញ) or **Switch account** in the Mini App shows the accounts linked to that Telegram, and the person taps one. Telegram stays linked, so bot messages still arrive.
+- **The bot speaks English and Khmer.** `/start` is English and `/khmer` is Khmer. Every message has a button for the other language, and a `t.me/<bot>?start=km` link starts in Khmer.
+- **Two demo accounts work every time** with email and password in any browser: `riverside@example.com` (organizer) and `reviewer@example.com` (Grab staff). Use Sign in with a demo account on the first page. The server marks them with `app_metadata.demo`. The passwords are shared privately.
+- Demo data uses `@example.com` emails. The public ride page for event guests (`<site>/?ride=<code>`) opens in any browser.
 
 ## Tech
 
 - Static site: `index.html`, `styles.css`, `app.js`, `config.js`. No build step.
-- Supabase: Postgres with row-level security, and Edge Functions: `tg-bot` (the Telegram bot), `tma` (sign-in and sign-out inside the Mini App), `portal` (the one-time browser links) and `notify` (chat messages by Telegram or email). `register` is an old endpoint that now only answers that the app opens in Telegram.
-- The same site is the Mini App. When Telegram opens it, the app loads `telegram-web-app.js` from telegram.org and uses Telegram's back button, haptics and colors.
+- Supabase: Postgres with row-level security, and Edge Functions: `tg-bot` (the Telegram bot), `tma` (the Mini App: the one-time link to open the website), `portal` (turns a link into a sign-in, and makes new organizer accounts), `admin` (the Admin page: Grab accounts) and `notify` (chat messages by Telegram or email). `register` is an old endpoint that now only answers that organizers start in Telegram.
+- The same site is the Mini App. When Telegram opens it, the app loads `telegram-web-app.js` from telegram.org and shows only the button that opens the website.
 - Libraries from jsDelivr: `@supabase/supabase-js` 2.45.4 and `qrcode-generator` 1.4.4.
 
 ## Security in short
 
 - The anon key in `config.js` is public by design. Row-level security decides what each account can read and change.
 - Organizers see only their own account and requests. They can't verify themselves, approve requests, change the rules or make themselves staff. Database triggers enforce this.
-- Staff status lives in a table that only an admin can change.
+- Staff status lives in a table that only an admin can change. Only an admin (`app_metadata.admin`, which the server sets) can call the `admin` function.
+- Each one-time link works once, within 15 minutes. The database keeps only a SHA-256 hash of it.
 - The public ride page reads a few safe fields through `ride_info(code)`.
 
 ## Set it up from scratch
 
 1. Create a Supabase project. Run `supabase/schema.sql` in the SQL editor.
-2. Deploy the functions: `supabase functions deploy tg-bot --no-verify-jwt`, `supabase functions deploy tma --no-verify-jwt`, `supabase functions deploy portal --no-verify-jwt` and `supabase functions deploy notify`.
+2. Deploy the functions: `supabase functions deploy tg-bot --no-verify-jwt`, `supabase functions deploy tma --no-verify-jwt`, `supabase functions deploy portal --no-verify-jwt`, `supabase functions deploy admin` and `supabase functions deploy notify`.
 3. Put your project URL and anon key in `config.js`.
 4. Deploy the folder as a static site. On Render: New Static Site, build command `echo "No build step"`, publish directory `.` (or use `render.yaml`).
 5. The Telegram bot: create it with @BotFather and copy its token. Add it as the Edge Function secret `TELEGRAM_BOT_TOKEN`. Then open `<project URL>/functions/v1/tg-bot?setup=1` once in a browser. It connects the bot, sets the Open button that starts the Mini App, and shows the bot's name on the website. Run it again after you change `APP_URL` or the bot.
-6. Optional: in Supabase Authentication settings, turn on leaked password protection.
-7. Optional, for chat emails: add an Edge Function secret `RESEND_API_KEY` (or `BREVO_API_KEY`), and `MAIL_FROM` if you have your own sender. Without a key, the chat works but sends no email. Resend without your own domain only delivers to the email you signed up with.
+6. The first admin: make an account in Supabase Authentication, then mark it as admin with the SQL at the end of `supabase/schema.sql`. Sign in with it on the website and add the Grab accounts on the Admin page.
+7. Optional: in Supabase Authentication settings, turn on leaked password protection.
+8. Optional, for chat emails: add an Edge Function secret `RESEND_API_KEY` (or `BREVO_API_KEY`), and `MAIL_FROM` if you have your own sender. Without a key, the chat works but sends no email. Resend without your own domain only delivers to the email you signed up with.
 
 ## Working as a team
 
@@ -61,7 +62,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md): how to run the site locally, how to ship
 
 ## Languages
 
-The EN / ខ្មែរ switch in the top bar changes every page, including the rider page, between English and Khmer. Each phone remembers its choice. The first time, the Mini App uses the language Telegram uses.
+The EN / ខ្មែរ switch in the top bar changes every page, including the rider page, between English and Khmer. Each phone remembers its choice. The first time, the Mini App uses the language Telegram uses, and the website it opens uses the same language.
 
 All Khmer text is in `i18n.js`, one line per sentence: `"English": "Khmer"`. To fix a word, change only the Khmer side. Keep `{braces}` and tags like `<b>` as they are. A line that is missing shows the English text.
 
