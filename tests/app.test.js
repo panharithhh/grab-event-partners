@@ -3,7 +3,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 const fs = require('fs');
 const crypto = require('crypto');
 const qrlib = require('qrcode-generator');
-const { tmaFake, fakeTelegram } = require('./telegram-fake');
+const { tmaFake, portalFake, fakeTelegram } = require('./telegram-fake');
 const ROOT = require('path').join(__dirname, '..') + '/';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const pad = n => String(n).padStart(2, '0');
@@ -47,7 +47,7 @@ function seed() {
 function makeFake(db) {
   let session = db.presetSession || null; const listeners = [];
   db.presetSession = null;
-  const tma = tmaFake(db);
+  const tma = tmaFake(db), portal = portalFake(db);
   const uid = () => session && session.user.id;
   const isStaff = () => db.staff.some(s => s.user_id === uid());
   const ownReq = id => db.requests.some(r => r.id === id && r.organizer_id === uid());
@@ -113,6 +113,7 @@ function makeFake(db) {
     functions: { invoke: async (name, { body }) => {
       if (name === 'notify') { (db.notified = db.notified || []).push(body.message_id); return { data: { sent: false, reason: 'test' }, error: null }; }
       if (name === 'tma') return { data: tma(body, uid()), error: null };
+      if (name === 'portal') return { data: portal(body), error: null };
       return { data: null, error: { message: 'non-2xx', context: { json: async () => ({ error: 'Organizers join through our Telegram bot now.' }) } } };
     } },
     auth: {
@@ -181,6 +182,35 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   ({ w, d, errors } = open('https://event-partner.onrender.com/?p=an-old-browser-link#grab/queue', db));
   await sleep(80);
   check('an old session or browser link does not open the app outside Telegram', !!d.querySelector('.join a.btn') && !d.querySelector('.tabs') && txt(d, '#who') === '', txt(d, 'h1'));
+  check('the page outside Telegram tells about /link', txt(d, '.join').includes('send /link to the bot'), txt(d, '.join'));
+  w.close();
+
+  // The bot's /link: a one-time link opens the app in a normal browser, for example on a computer.
+  const LINK = 'once-staff-code-0123456789abcdef', OLD_LINK = 'once-old-code-0123456789abcdefgh';
+  db.onceLinks = { [LINK]: { user: db.staff[0].user_id, expires: Date.now() + 15 * 60000 }, [OLD_LINK]: { user: db.staff[0].user_id, expires: Date.now() - 1000 } };
+  ({ w, d, errors } = open('https://event-partner.onrender.com/?once=' + LINK, db));
+  await sleep(150);
+  check('a one-time link opens the app in a browser', txt(d, 'h1') === 'Partnership review' && !!d.querySelector('.tabs'), txt(d, 'h1'));
+  check('the one-time code leaves the address at once', !/once/.test(w.location.href), w.location.href);
+  check('the bar has a Sign out button in a browser', !!d.getElementById('signout') && txt(d, '#who').includes('Grab staff'), txt(d, '#who'));
+  await go(w, '#grab/organizers');
+  check('the whole app works in that browser', !!d.querySelector('.tabs a[aria-current="page"][href="#grab/organizers"]'));
+  d.getElementById('signout').click(); await sleep(120);
+  check('Sign out in a browser goes back to the page that opens the bot', !!d.querySelector('.join a.btn') && txt(d, '#who') === '' && !d.querySelector('.tabs') && w.localStorage.getItem('ep-once') === null, txt(d, 'h1'));
+  check('no script errors with a one-time link', errors.length === 0, errors.join(' || '));
+  w.close();
+  ({ w, d, errors } = open('https://event-partner.onrender.com/?once=' + LINK, db));
+  await sleep(150);
+  check('a one-time link works only once', !d.querySelector('.tabs') && (txt(d, '.once-bad') || '').startsWith('This sign-in link no longer works.'), txt(d, '.once-bad'));
+  w.close();
+  ({ w, d, errors } = open('https://event-partner.onrender.com/?once=' + OLD_LINK, db));
+  await sleep(150);
+  check('a one-time link stops working after 15 minutes', !d.querySelector('.tabs') && !!d.querySelector('.once-bad'));
+  w.close();
+  db.presetSession = { id: crypto.randomUUID(), user: { id: db.staff[0].user_id, email: 'reviewer@example.com' } };
+  ({ w, d, errors } = open('https://event-partner.onrender.com/', db, x => x.localStorage.setItem('ep-once', db.staff[0].user_id)));
+  await sleep(150);
+  check('the browser stays signed in after a one-time link, until Sign out', txt(d, 'h1') === 'Partnership review', txt(d, 'h1'));
   w.close();
 
   // An organizer who joined with email before opens the Mini App and signs in with email once.
@@ -234,7 +264,7 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   await go(w, '#profile');
   setv(d, 'p-tg', '@riverside_new'); submit(w, d.getElementById('fProf')); await sleep(150);
   check('profile saves', db.organizers.find(o => o.email === 'riverside@example.com').telegram === '@riverside_new', txt(d, '#toast'));
-  check('there is no sign-out button: Telegram signs people in', !d.getElementById('out'));
+  check('the bar has a Sign out button', !!d.getElementById('signout') && txt(d, '#signout') === 'Sign out');
   check('no script errors in the organizer flow', errors.length === 0, errors.join(' || '));
   w.close();
 
@@ -449,6 +479,29 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   ({ w, d, errors } = open('https://event-partner.onrender.com/#tgWebAppData=x', db, x => { tg = fakeTelegram(x, 'tg-init-888', db.tgInit['tg-init-888']); }));
   await sleep(200);
   check('next time Telegram signs staff in by itself', txt(d, 'h1') === 'Partnership review', txt(d, 'h1'));
+  // Sign out inside Telegram, then choose an account. Telegram stays linked, so messages still arrive.
+  d.getElementById('signout').click(); await sleep(200);
+  const picks = () => [...d.querySelectorAll('[data-pick]')].map(b => b.dataset.pick).join();
+  check('Sign out in Telegram shows the accounts to open', txt(d, 'h1') === 'You are signed out' && picks() === 'staff' && txt(d, '[data-pick] b') === 'Grab partnerships reviewer' && txt(d, '#who') === '', txt(d, 'h1') + ' ' + picks());
+  check('Telegram stays linked after a sign-out', db.staff[0].tg_user_id === 888 && db.tgOpen[888] === null);
+  check('the list offers email sign-in and, with no organizer account, the sign-up form', !!d.querySelector('.tma-alt a[href="#signin"]') && !!d.querySelector('.tma-alt a[href="#join"]'));
+  w.close();
+  ({ w, d, errors } = open('https://event-partner.onrender.com/#tgWebAppData=x', db, x => { tg = fakeTelegram(x, 'tg-init-888', db.tgInit['tg-init-888']); }));
+  await sleep(200);
+  check('after a sign-out, Telegram does not sign in by itself', txt(d, 'h1') === 'You are signed out' && picks() === 'staff', txt(d, 'h1'));
+  await go(w, '#join');
+  check('the sign-up form has a back button to the list', !!d.getElementById('fTg') && tg.BackButton.isVisible);
+  setv(d, 'tg-org', 'Vanna Events'); setv(d, 'tg-phone', '+855 12 888 888'); submit(w, d.getElementById('fTg')); await sleep(250);
+  check('the same Telegram can also have an organizer account', txt(d, 'h1') === 'Vanna Events' && db.organizers.some(o => o.org_name === 'Vanna Events' && o.tg_chat_id === 888), txt(d, 'h1'));
+  d.getElementById('signout').click(); await sleep(200);
+  check('after a sign-out both accounts are in the list, organizer first', picks() === 'organizer,staff' && !d.querySelector('.tma-alt a[href="#join"]'), picks());
+  d.querySelector('[data-pick="staff"]').click(); await sleep(250);
+  check('tapping an account opens it', txt(d, 'h1') === 'Partnership review' && txt(d, '#who').includes('Grab staff'), txt(d, 'h1'));
+  check('no script errors with sign out in Telegram', errors.length === 0, errors.join(' || '));
+  w.close();
+  ({ w, d, errors } = open('https://event-partner.onrender.com/#tgWebAppData=x', db, x => { tg = fakeTelegram(x, 'tg-init-888', db.tgInit['tg-init-888']); }));
+  await sleep(200);
+  check('next time, the account picked last opens', txt(d, 'h1') === 'Partnership review', txt(d, 'h1'));
   w.close();
   ({ w, d, errors } = open('https://event-partner.onrender.com/#tgWebAppData=x', db, x => { tg = fakeTelegram(x, 'tg-init-forged', { id: 1 }); }));
   await sleep(150);

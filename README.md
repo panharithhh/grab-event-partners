@@ -18,7 +18,9 @@ Built for the Grab Cambodia event partnership challenge (Dichi Academy Techprene
 
 ## Accounts
 
-- **The whole app runs inside Telegram as a Mini App,** for organizers and Grab staff. In a normal browser, the site only shows a button that opens the bot. On a computer, people use Telegram Desktop.
+- **The whole app runs inside Telegram as a Mini App,** for organizers and Grab staff. In a normal browser, the site shows a button that opens the bot. On a computer, people use Telegram Desktop, or send `/link` to the bot.
+- **One-time browser link.** `/link` sends a link that opens Event Partner in a normal browser, signed in to the person's account. The link works once, within 15 minutes, and a new `/link` stops the older one. The database keeps only a hash of each link, and the `portal` function turns a link into a sign-in. The browser stays signed in until Sign out.
+- **Sign out.** The top bar has a Sign out button. In Telegram, the person then sees the accounts linked to their Telegram (for example an organizer account and a staff account) and taps one to open it, or signs in with email. Telegram stays linked, so bot messages still arrive. The account picked last opens next time.
 - **Organizers** open the bot, tap Open, and fill in a short form once (organization, contact name, phone). After that, Telegram signs them in every time. Telegram signs the launch data with the bot token, and the `tma` function checks that signature.
 - **Grab staff** open the same bot. The first time, they sign in with email and password inside the Mini App, and their Telegram is linked to their staff account. After that, Telegram signs them in.
 - **The bot speaks English and Khmer.** `/start` is English and `/khmer` is Khmer (Telegram commands can only use English letters). Every message has a button for the other language, and a `t.me/<bot>?start=km` link starts in Khmer. New people get two buttons: one for organizers, one for Grab staff (it opens the email sign-in). Chat notifications come in both languages.
@@ -30,7 +32,7 @@ Built for the Grab Cambodia event partnership challenge (Dichi Academy Techprene
 ## Tech
 
 - Static site: `index.html`, `styles.css`, `app.js`, `config.js`. No build step.
-- Supabase: Postgres with row-level security, and Edge Functions: `tg-bot` (the Telegram bot), `tma` (sign-in inside the Mini App) and `notify` (chat messages by Telegram or email). `portal` and `register` are old endpoints that now only answer that the app opens in Telegram.
+- Supabase: Postgres with row-level security, and Edge Functions: `tg-bot` (the Telegram bot), `tma` (sign-in and sign-out inside the Mini App), `portal` (the one-time browser links) and `notify` (chat messages by Telegram or email). `register` is an old endpoint that now only answers that the app opens in Telegram.
 - The same site is the Mini App. When Telegram opens it, the app loads `telegram-web-app.js` from telegram.org and uses Telegram's back button, haptics and colors.
 - Libraries from jsDelivr: `@supabase/supabase-js` 2.45.4 and `qrcode-generator` 1.4.4.
 
@@ -44,7 +46,7 @@ Built for the Grab Cambodia event partnership challenge (Dichi Academy Techprene
 ## Set it up from scratch
 
 1. Create a Supabase project. Run `supabase/schema.sql` in the SQL editor.
-2. Deploy the functions: `supabase functions deploy tg-bot --no-verify-jwt`, `supabase functions deploy tma --no-verify-jwt` and `supabase functions deploy notify`.
+2. Deploy the functions: `supabase functions deploy tg-bot --no-verify-jwt`, `supabase functions deploy tma --no-verify-jwt`, `supabase functions deploy portal --no-verify-jwt` and `supabase functions deploy notify`.
 3. Put your project URL and anon key in `config.js`.
 4. Deploy the folder as a static site. On Render: New Static Site, build command `echo "No build step"`, publish directory `.` (or use `render.yaml`).
 5. The Telegram bot: create it with @BotFather and copy its token. Add it as the Edge Function secret `TELEGRAM_BOT_TOKEN`. Then open `<project URL>/functions/v1/tg-bot?setup=1` once in a browser. It connects the bot, sets the Open button that starts the Mini App, and shows the bot's name on the website. Run it again after you change `APP_URL` or the bot.

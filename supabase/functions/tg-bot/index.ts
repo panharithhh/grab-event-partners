@@ -2,6 +2,9 @@
 //   /start   the welcome in English: one button for organizers, one for Grab staff
 //   /khmer   the same in Khmer. Telegram commands can only use English letters, so this is the Khmer /start.
 //            A t.me/<bot>?start=km link also starts in Khmer.
+//   /link    a one-time link that opens Event Partner in a normal browser, for example on a computer.
+//            It works once, within 15 minutes, for the account this person opens in the Mini App.
+//            The portal function turns it into a sign-in. Only a hash of each link is kept (public.login_links).
 //   /help    what the bot does
 // Each message has a button that shows it in the other language. What the bot says is in text.ts.
 // The notify function also sends messages through this bot, each with a button that opens the right chat.
@@ -12,7 +15,10 @@
 // It connects the bot, sets the commands, the menu button that opens the Mini App and the bot's description,
 // and saves the bot's name for the website.
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { COMMANDS, COMMANDS_KM, DESCRIPTION, help, type Lang, readMessage, readSwitch, SHORT_DESCRIPTION, TEXT, welcome } from "./text.ts";
+import {
+  type Account, COMMANDS, COMMANDS_KM, DESCRIPTION, help, type Kind, type Lang, LINK_MINUTES, linkMessage, onceCode, readMessage,
+  readSwitch, SHORT_DESCRIPTION, TEXT, welcome,
+} from "./text.ts";
 
 const TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
 const APP = (Deno.env.get("APP_URL") || "https://grab-event-partners.onrender.com").replace(/\/$/, "");
@@ -78,12 +84,23 @@ async function setup() {
   });
 }
 
-// Who this chat is: an organizer, a Grab staff member, or someone new.
-async function whoIs(chat: number) {
-  const { data: org } = await admin.from("organizers").select("org_name").eq("tg_chat_id", chat).maybeSingle();
-  if (org) return { org };
-  const { data: staff } = await admin.from("staff").select("display_name").eq("tg_user_id", chat).maybeSingle();
-  return { staff };
+// The Event Partner accounts linked to this chat (organizer first), and the one it has open in the Mini App
+// (the tma function keeps that choice). In a private chat, the chat id is the person's Telegram id.
+async function accountsOf(chat: number) {
+  const [o, s, c] = await Promise.all([
+    admin.from("organizers").select("id, org_name").eq("tg_chat_id", chat).maybeSingle(),
+    admin.from("staff").select("user_id, display_name").eq("tg_user_id", chat).maybeSingle(),
+    admin.from("tg_signin").select("account").eq("tg_id", chat).maybeSingle(),
+  ]);
+  const list: (Account & { id: string })[] = [];
+  if (o.data) list.push({ kind: "organizer", id: o.data.id, name: o.data.org_name });
+  if (s.data) list.push({ kind: "staff", id: s.data.user_id, name: s.data.display_name });
+  return { list, open: (c.data?.account ?? null) as Kind | null };
+}
+// Who this chat is: the account it opens, or null for someone new.
+async function current(chat: number) {
+  const { list, open } = await accountsOf(chat);
+  return list.find((a) => a.kind === open) ?? list[0] ?? null;
 }
 
 async function onMessage(m: any) {
@@ -92,9 +109,36 @@ async function onMessage(m: any) {
   const chat = m.chat.id as number;
   const { kind, lang } = readMessage(m.text ?? "", m.from?.language_code ?? "");
   if (kind === "help") return await tg("sendMessage", { chat_id: chat, ...options, ...help(APP, lang) });
-  // The old browser links are gone. Everything opens here in Telegram.
-  const prefix = kind === "moved" ? TEXT[lang].moved : "";
-  await tg("sendMessage", { chat_id: chat, ...options, ...welcome(APP, lang, await whoIs(chat), prefix) });
+  if (kind === "link") return await sendLink(chat, lang);
+  await tg("sendMessage", { chat_id: chat, ...options, ...welcome(APP, lang, await current(chat)) });
+}
+
+const randomCode = () => {
+  const b = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+async function sha256(text: string) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// /link: a one-time link that opens Event Partner in a browser, signed in to the account this chat opens.
+async function sendLink(chat: number, lang: Lang) {
+  const who = await current(chat);
+  if (!who) return await tg("sendMessage", { chat_id: chat, ...options, ...welcome(APP, lang, null, TEXT[lang].noAccount) });
+  // One link at a time: a new /link stops the older ones. Links older than a day are cleared out.
+  await admin.from("login_links").delete().eq("user_id", who.id);
+  await admin.from("login_links").delete().lt("created_at", new Date(Date.now() - 24 * 3600_000).toISOString());
+  const code = randomCode();
+  const { error } = await admin.from("login_links").insert({
+    user_id: who.id, code_hash: await sha256(code), expires_at: new Date(Date.now() + LINK_MINUTES * 60_000).toISOString(),
+  });
+  if (error) {
+    console.error("login link", error);
+    return await tg("sendMessage", { chat_id: chat, text: TEXT[lang].linkFailed });
+  }
+  // Telegram does not let anyone forward or save this message: the link signs in to the account.
+  await tg("sendMessage", { chat_id: chat, ...options, protect_content: true, ...linkMessage(APP, lang, who, code) });
 }
 
 // ភាសាខ្មែរ / English under a message: the same message in the other language.
@@ -106,7 +150,15 @@ async function onButton(q: any) {
     const lang: Lang = /^km/i.test(q.from?.language_code ?? "") ? "km" : "en";
     return await tg("answerCallbackQuery", { callback_query_id: q.id, text: TEXT[lang].oldButton });
   }
-  const body = sw.kind === "help" ? help(APP, sw.lang) : welcome(APP, sw.lang, await whoIs(msg.chat.id));
+  let body;
+  if (sw.kind === "link") {
+    // The same one-time link in the other language. Its code is in the link button of this message.
+    const btn = (msg.reply_markup?.inline_keyboard ?? []).flat().find((b: any) => typeof b?.url === "string");
+    const code = btn ? onceCode(btn.url) : null;
+    const who = (await accountsOf(msg.chat.id)).list.find((a) => a.kind === sw.account);
+    if (!code || !who) return await tg("answerCallbackQuery", { callback_query_id: q.id });
+    body = linkMessage(APP, sw.lang, who, code);
+  } else body = sw.kind === "help" ? help(APP, sw.lang) : welcome(APP, sw.lang, await current(msg.chat.id));
   await tg("editMessageText", { chat_id: msg.chat.id, message_id: msg.message_id, ...options, ...body });
   await tg("answerCallbackQuery", { callback_query_id: q.id });
 }

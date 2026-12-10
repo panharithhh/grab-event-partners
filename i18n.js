@@ -437,7 +437,7 @@ window.EP_KM = {
   "This account has no organizer profile. Ask Grab staff for access.": "គណនីនេះមិនមានប្រវត្តិរូបអ្នករៀបចំទេ។ សូមស្នើសុំសិទ្ធិពីបុគ្គលិក Grab។",
   "Event Partner opens in Telegram": "Event Partner បើកនៅក្នុង Telegram",
   "Organizers send their events in Telegram, and Grab staff review them there. Open the bot to start.": "អ្នករៀបចំផ្ញើព្រឹត្តិការណ៍របស់ពួកគេនៅក្នុង Telegram ហើយបុគ្គលិក Grab ពិនិត្យវានៅទីនោះ។ សូមបើកបូតដើម្បីចាប់ផ្តើម។",
-  "On a computer, use Telegram Desktop.": "នៅលើកុំព្យូទ័រ សូមប្រើកម្មវិធី Telegram សម្រាប់កុំព្យូទ័រ។",
+  "On a computer? Use Telegram Desktop, or send {cmd} to the bot. You get a one-time link that opens Event Partner in this browser.": "នៅលើកុំព្យូទ័រ? សូមប្រើកម្មវិធី Telegram សម្រាប់កុំព្យូទ័រ ឬផ្ញើ {cmd} ទៅបូត។ អ្នកនឹងទទួលបានតំណប្រើម្តង ដែលបើក Event Partner ក្នុងកម្មវិធីរុករកនេះ។",
   "The bot is being set up. Check back soon.": "បូតកំពុងត្រូវបានរៀបចំ។ សូមត្រឡប់មកវិញឆាប់ៗនេះ។",
   "Sign in with email": "ចូលគណនីដោយអ៊ីមែល",
   "You sign in with Telegram. Status: {s}.": "អ្នកចូលគណនីតាម Telegram។ ស្ថានភាព៖ {s}។",
@@ -456,7 +456,18 @@ window.EP_KM = {
   "Check your answers and try again.": "សូមពិនិត្យចម្លើយរបស់អ្នក ហើយសាកល្បងម្តងទៀត។",
   "The account could not be created. Try again.": "មិនអាចបង្កើតគណនីបានទេ។ សូមសាកល្បងម្តងទៀត។",
   "For Grab staff, and organizers who joined with email. You do this once: next time, Telegram signs you in.": "សម្រាប់បុគ្គលិក Grab និងអ្នករៀបចំដែលបានចុះឈ្មោះដោយអ៊ីមែល។ អ្នកធ្វើវាតែម្តង៖ លើកក្រោយ Telegram នឹងឱ្យអ្នកចូលគណនីដោយស្វ័យប្រវត្តិ។",
-  "New organizer? Set up your account.": "អ្នករៀបចំថ្មី? រៀបចំគណនីរបស់អ្នក។"
+  "New organizer? Set up your account.": "អ្នករៀបចំថ្មី? រៀបចំគណនីរបស់អ្នក។",
+  "Sign out": "ចាកចេញ",
+  "Sign out?": "ចាកចេញពីគណនី?",
+  "You can then open another account, or this one again. Event Partner messages still come to this Telegram.": "បន្ទាប់មក អ្នកអាចបើកគណនីផ្សេង ឬគណនីនេះម្តងទៀត។ សារពី Event Partner នៅតែមកកាន់ Telegram នេះ។",
+  "To open Event Partner in this browser again, send {cmd} to the bot for a new link.": "ដើម្បីបើក Event Partner ក្នុងកម្មវិធីរុករកនេះម្តងទៀត សូមផ្ញើ {cmd} ទៅបូត ដើម្បីទទួលតំណថ្មី។",
+  "Could not sign out. Try again.": "មិនអាចចាកចេញបានទេ។ សូមសាកល្បងម្តងទៀត។",
+  "You are signed out": "អ្នកបានចាកចេញហើយ",
+  "Choose the account to open.": "ជ្រើសរើសគណនីដែលអ្នកចង់បើក។",
+  "That account could not be opened. Try again.": "មិនអាចបើកគណនីនោះបានទេ។ សូមសាកល្បងម្តងទៀត។",
+  "Signing you in.": "កំពុងចូលគណនី។",
+  "This sign-in link no longer works. Each link works once, for 15 minutes. Send {cmd} to the bot for a new one.": "តំណចូលគណនីនេះលែងប្រើបានហើយ។ តំណនីមួយៗប្រើបានតែម្តង ក្នុងរយៈពេល 15 នាទី។ សូមផ្ញើ {cmd} ទៅបូត ដើម្បីទទួលតំណថ្មី។",
+  "Event Partner could not sign you in. Check your connection, then open the link again.": "Event Partner មិនអាចឱ្យអ្នកចូលគណនីបានទេ។ សូមពិនិត្យការតភ្ជាប់អ៊ីនធឺណិត រួចបើកតំណនេះម្តងទៀត។"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

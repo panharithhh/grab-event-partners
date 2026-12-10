@@ -337,8 +337,34 @@ create policy "docs read own or staff" on storage.objects for select to authenti
 
 -- Access through Telegram (supabase/functions/tg-bot and tma).
 -- The whole app runs inside the Telegram Mini App. The tma function signs people in from Telegram's signed launch data.
--- portal_links, devices and login_requests below were for opening the app in a normal browser with a link from the bot.
--- That way in is closed now, and nothing uses these three tables. They can be dropped.
+
+-- The account each Telegram user has open in the Mini App: 'organizer', 'staff', or null after they sign out.
+-- With no row, the Mini App opens their organizer account first, then their staff account.
+-- Signing out does not unlink Telegram, so Event Partner messages still arrive.
+create table if not exists public.tg_signin (
+  tg_id bigint primary key,
+  account text check (account in ('organizer', 'staff')),
+  updated_at timestamptz not null default now()
+);
+alter table public.tg_signin enable row level security;
+
+-- One-time links from the bot's /link. Each one opens Event Partner once in a normal browser, for example on a
+-- computer, within 15 minutes (supabase/functions/portal). Only a SHA-256 hash of the link is kept.
+create table if not exists public.login_links (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  code_hash text not null unique,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  used_at timestamptz
+);
+create index if not exists login_links_user on public.login_links (user_id);
+alter table public.login_links enable row level security;
+-- Only the server functions use these two tables.
+revoke all on public.tg_signin, public.login_links from anon, authenticated;
+
+-- portal_links, devices and login_requests below were for the old browser links, which needed a Confirm in Telegram.
+-- Nothing uses these three tables now. They can be dropped.
 
 -- One personal portal link per organizer. Only the server reads it.
 create table if not exists public.portal_links (

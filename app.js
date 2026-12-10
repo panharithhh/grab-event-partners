@@ -17,6 +17,9 @@
     return /^km\b/i.test(navigator.language || '') ? 'km' : 'en';
   }
   let LANG = pickLang();
+  // The bot's Khmer buttons and links add ?lang=km. That choice wins and is kept.
+  const ASKED = (q => (q === 'km' || q === 'en' ? q : null))(new URLSearchParams(location.search).get('lang'));
+  if (ASKED) { LANG = ASKED; try { localStorage.setItem('ep-lang', LANG); } catch (e) { /* the choice lasts until the page closes */ } }
   const T = (s, v) => {
     let o = LANG === 'km' && KM[s] ? KM[s] : s;
     if (v) o = o.replace(/\{(\w+)\}/g, (m, k) => (k in v ? String(v[k]) : m));
@@ -47,16 +50,21 @@
     return;
   }
   const sb = window.supabase.createClient(cfg.url, cfg.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
-  // The ride page for event guests (/?ride=<code>) opens in any browser. The app itself runs only inside Telegram.
+  // The ride page for event guests (/?ride=<code>) opens in any browser. The app itself runs inside Telegram,
+  // or in a normal browser after a one-time link from the bot's /link (/?once=<code>).
   const RIDE = new URLSearchParams(location.search).get('ride');
+  const ONCE = (c => (c && /^[\w-]{20,100}$/.test(c) ? c : null))(new URLSearchParams(location.search).get('once'));
+  const ONCE_KEY = 'ep-once'; // the account a one-time link opened in this browser
   const POSTER = !!RIDE && new URLSearchParams(location.search).get('poster') === '1'; // the organizer came to print the poster
   // Inside the Telegram Mini App. Telegram adds its launch data to the address when it opens the app, and its
   // script (loaded at the start, only then) gives us Telegram.WebApp. TG stays null in a normal browser.
   let IN_TG = /tgWebAppData=/.test(location.hash);
   try { IN_TG = IN_TG || !!sessionStorage.getItem('__telegram__initParams'); } catch (e) { /* storage is blocked */ }
   let TG = null;
+  // The one-time code leaves the address at once, so it is not kept in the browser's history.
+  if (!IN_TG && !RIDE && /[?&](once|lang)=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
   const S = { user: null, staff: null, me: null, role: null, rules: null, reqs: [], orgs: [], msgs: [], dec: [], chan: null, open: new Set(), loadedAt: 0, ready: false, loading: '', err: null,
-    bot: undefined, tgNew: null, tgEmail: false };
+    bot: undefined, tgNew: null, tgOut: null, tgEmail: false, once: ONCE, onceBad: '', onceUser: null };
 
   /* ---------- helpers ---------- */
   const $ = (s, el = document) => el.querySelector(s);
@@ -389,28 +397,9 @@
   async function boot() {
     S.ready = false;
     if (RIDE) { drawBar(); S.ready = true; return renderRide(RIDE); }
-    // In a normal browser: a page that sends people to the bot. Everyone uses the app inside Telegram.
-    if (!TG) { S.user = null; drawBar(); S.ready = true; loadBot(); return renderOutside(); }
-    let session = null;
-    try { session = (await sb.auth.getSession()).data.session; } catch (e) { session = null; }
-    // Telegram says who this is, and the tma function turns that into a sign-in.
     S.user = null; // so a sign-out here does not start another boot
-    app.innerHTML = loadingHtml(N('Opening Event Partner.'));
-    const r = await tmaCall('signin');
-    const cannot = () => { S.role = 'error'; S.err = new Error(N('Event Partner could not sign you in. Close it and open it again from the bot.')); drawBar(); S.ready = true; drawError(); };
-    if (r.state === 'approved') {
-      if (!session || session.user.id !== r.user) {
-        if (session) await sb.auth.signOut({ scope: 'local' });
-        const v = await sb.auth.verifyOtp({ token_hash: r.token_hash, type: 'email' });
-        session = v.error ? null : v.data.session;
-      }
-      if (!session) return cannot();
-      S.tgNew = null;
-    } else if (r.state === 'new') {
-      // Someone Telegram does not know yet gets the sign-up form. A person who just signed in with email stays in.
-      if (session && !S.tgEmail) { await sb.auth.signOut({ scope: 'local' }); session = null; }
-      S.tgNew = r;
-    } else return cannot();
+    const session = TG ? await tgSession() : await browserSession();
+    if (session === false) return; // the error page is showing
     S.user = session ? session.user : null;
     S.staff = null; S.me = null; S.role = null; S.reqs = []; S.orgs = []; S.msgs = []; S.open.clear(); S.err = null;
     if (S.chan) { try { sb.removeChannel(S.chan); } catch (e) { /* already closed */ } S.chan = null; }
@@ -433,6 +422,88 @@
       drawError();
     }
   }
+  // Inside Telegram: Telegram says who this is, and the tma function turns that into a sign-in.
+  // Gives the session, null when no one is signed in (the sign-up form or the account list shows), or false.
+  async function tgSession() {
+    let session = null;
+    try { session = (await sb.auth.getSession()).data.session; } catch (e) { session = null; }
+    // Someone who just signed in with email, and whose Telegram could not be linked, stays in that account.
+    if (S.tgEmail && session) return session;
+    app.innerHTML = loadingHtml(N('Opening Event Partner.'));
+    const r = await tmaCall('signin');
+    S.tgNew = null; S.tgOut = null;
+    if (r.state === 'approved') {
+      if (!session || session.user.id !== r.user) {
+        if (session) await sb.auth.signOut({ scope: 'local' });
+        const v = await sb.auth.verifyOtp({ token_hash: r.token_hash, type: 'email' });
+        session = v.error ? null : v.data.session;
+      }
+      if (session) return session;
+    } else if (r.state === 'new' || r.state === 'out') {
+      // Someone Telegram does not know yet gets the sign-up form. After a sign-out: their accounts to choose from.
+      if (session) await sb.auth.signOut({ scope: 'local' });
+      S.tgNew = { name: r.name || '' };
+      if (r.state === 'out') S.tgOut = r;
+      return null;
+    }
+    S.role = 'error'; S.err = new Error(N('Event Partner could not sign you in. Close it and open it again from the bot.')); drawBar(); S.ready = true; drawError();
+    return false;
+  }
+  // In a normal browser, only a one-time link from the bot (/link) signs people in. Gives the session, or null.
+  async function browserSession() {
+    let session = null;
+    try { session = (await sb.auth.getSession()).data.session; } catch (e) { session = null; }
+    const code = S.once;
+    S.once = null; S.onceBad = '';
+    if (code) {
+      app.innerHTML = loadingHtml(N('Signing you in.'));
+      const r = await portalCall(code);
+      let v = null;
+      if (r.state === 'approved') {
+        if (session && session.user.id !== r.user) await sb.auth.signOut({ scope: 'local' });
+        v = await sb.auth.verifyOtp({ token_hash: r.token_hash, type: 'email' });
+      }
+      if (v && !v.error && v.data.session) {
+        session = v.data.session;
+        S.onceUser = session.user.id;
+        try { localStorage.setItem(ONCE_KEY, session.user.id); } catch (e) { /* it lasts until the page closes */ }
+      } else S.onceBad = r.state === 'error' ? 'error' : 'used';
+    }
+    // A session from before Event Partner moved into Telegram does not open the app here.
+    let mark = S.onceUser;
+    try { mark = localStorage.getItem(ONCE_KEY) || mark; } catch (e) { /* storage is blocked */ }
+    if (session && session.user.id !== mark) { await sb.auth.signOut({ scope: 'local' }); session = null; }
+    return session;
+  }
+  async function portalCall(code) {
+    try {
+      const { data, error } = await sb.functions.invoke('portal', { body: { action: 'exchange', code } });
+      if (!error) return data || { state: 'error' };
+      try { const j = await error.context.json(); if (j && j.state) return j; } catch (e) { /* no answer from the server */ }
+    } catch (e) { /* no connection */ }
+    return { state: 'error' };
+  }
+
+  // Sign out. In Telegram, the list of this person's accounts shows next. Telegram stays linked, so messages
+  // still arrive. In a browser, it takes a new one-time link from the bot to come back.
+  async function signOut() {
+    const body = TG ? T('You can then open another account, or this one again. Event Partner messages still come to this Telegram.')
+      : T('To open Event Partner in this browser again, send {cmd} to the bot for a new link.', { cmd: '/link' });
+    if (!(await ask(T('Sign out?'), body, T('Sign out')))) return;
+    const btn = $('#signout');
+    if (btn) btn.disabled = true;
+    if (TG) {
+      const r = await tmaCall('signout');
+      if (!r || !r.ok) { if (btn) btn.disabled = false; toast(T('Could not sign out. Try again.'), true); return; }
+    }
+    S.user = null; // so the sign-out below does not start a second boot
+    S.tgEmail = false; S.onceUser = null;
+    try { localStorage.removeItem(ONCE_KEY); } catch (e) { /* storage is blocked */ }
+    try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { /* the session is gone already */ }
+    history.replaceState(null, '', location.pathname);
+    boot();
+  }
+
   function drawError() {
     app.innerHTML = '<section class="band"><div class="wrap narrow"><h1>' + T('Something went wrong') + '</h1><p class="meta">' + esc(friendly(S.err)) + '</p><div class="row-end"><button class="btn main" id="retry" type="button">' + T('Try again') + '</button></div></div></section>';
     $('#retry').onclick = boot;
@@ -442,7 +513,8 @@
     if (!S.user) { who.innerHTML = ''; return; }
     const name = S.staff ? S.staff.display_name : S.me ? S.me.org_name : S.user.email;
     const role = S.staff ? T('Grab staff') : S.me ? T('Organizer') : '';
-    who.innerHTML = '<span class="whoname">' + esc(name) + '</span>' + (role ? '<span class="chip role">' + role + '</span>' : '');
+    who.innerHTML = '<span class="whoname">' + esc(name) + '</span>' + (role ? '<span class="chip role">' + role + '</span>' : '') +
+      '<button class="btn ghost small signout" type="button" id="signout">' + T('Sign out') + '</button>';
   }
 
   function route() {
@@ -451,12 +523,13 @@
   }
   function routeView() {
     if (RIDE) return;
-    if (!TG) return renderOutside();
+    if (!TG && !S.user) return renderOutside();
     let h = decodeURIComponent(location.hash.slice(1));
-    // Signed out: the sign-up form for organizers, or email sign-in for Grab staff.
-    if (!S.user) return h === 'signin' ? renderSignin() : renderTgJoin();
+    // Signed out in Telegram: the sign-up form for organizers, or email sign-in for Grab staff.
+    // After a sign-out: the accounts linked to this Telegram.
+    if (!S.user) return h === 'signin' ? renderSignin() : h === 'join' || !S.tgOut ? renderTgJoin() : renderPicker();
     // Someone already signed in who tapped the bot's staff sign-in button: their first page.
-    if (h === 'signin') { history.replaceState(null, '', location.pathname); h = ''; }
+    if (h === 'signin' || h === 'join') { history.replaceState(null, '', location.pathname); h = ''; }
     if (!S.role || S.role === 'error') return;
     if (S.role === 'staff') { const p = (h.startsWith('grab/') ? h.slice(5) : 'queue').split('/'); return renderStaff(TABS.includes(p[0]) ? p[0] : 'queue', p[1] || null); }
     if (S.role === 'organizer') {
@@ -496,17 +569,11 @@
     // Long forms scroll. A swipe down should scroll them, not close the app.
     try { if (tgAtLeast('7.7')) TG.disableVerticalSwipes(); } catch (e) { /* an older Telegram */ }
     try { TG.BackButton.onClick(goBack); } catch (e) { /* an older Telegram */ }
-    // The bot's Khmer buttons open the app with ?lang=km: that choice wins and is kept.
-    // Otherwise, the first time, the app speaks the language Telegram uses.
-    const asked = new URLSearchParams(location.search).get('lang');
+    // The first time, unless a bot button asked for a language (?lang=), the app speaks the language Telegram uses.
     let saved = null;
     try { saved = localStorage.getItem('ep-lang'); } catch (e) { /* storage is blocked */ }
     const code = TG.initDataUnsafe && TG.initDataUnsafe.user && TG.initDataUnsafe.user.language_code;
-    if (asked === 'km' || asked === 'en') {
-      LANG = asked;
-      try { localStorage.setItem('ep-lang', LANG); } catch (e) { /* the choice lasts until the app closes */ }
-      drawLang();
-    } else if (!saved && code) { LANG = /^km/i.test(code) ? 'km' : 'en'; drawLang(); }
+    if (!ASKED && !saved && code) { LANG = /^km/i.test(code) ? 'km' : 'en'; drawLang(); }
     // Telegram's launch data sits in the address, where this app keeps the page it shows. The bot's buttons say
     // which page to open with ?go=, for example ?go=messages/<id>.
     const go = new URLSearchParams(location.search).get('go') || '';
@@ -521,7 +588,7 @@
     return { state: 'error' };
   }
   // Telegram's back button: shown on pages inside a section, and it goes up one level.
-  const backTo = h => /^(new|profile|signin|edit\/.+)$/.test(h) ? '' : /^messages\/.+/.test(h) ? 'messages' : /^grab\/messages\/.+/.test(h) ? 'grab/messages' : null;
+  const backTo = h => /^(new|profile|signin|edit\/.+)$/.test(h) || (h === 'join' && !S.user && S.tgOut) ? '' : /^messages\/.+/.test(h) ? 'messages' : /^grab\/messages\/.+/.test(h) ? 'grab/messages' : null;
   function syncBack() {
     if (!TG) return;
     const h = decodeURIComponent(location.hash.slice(1));
@@ -576,6 +643,31 @@
     });
   }
 
+  // After a sign-out in Telegram: the accounts linked to this Telegram, one tap each, or email sign-in.
+  function renderPicker() {
+    const list = (S.tgOut && S.tgOut.accounts) || [];
+    const chev = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const rows = list.map(a => '<button class="pick" type="button" data-pick="' + esc(a.kind) + '"><b>' + esc(a.name) + '</b><span class="chip role">' +
+      (a.kind === 'staff' ? T('Grab staff') : T('Organizer')) + '</span>' + chev + '</button>').join('');
+    app.innerHTML = `<section class="band tma-join"><div class="wrap">
+  <h1>${T('You are signed out')}</h1>
+  <p class="lede">${T('Choose the account to open.')}</p>
+  <div class="picks">${rows}</div>
+  <p class="small tma-alt"><a href="#signin">${T('Sign in with email')}</a></p>
+  ${list.some(a => a.kind === 'organizer') ? '' : '<p class="small tma-alt"><a href="#join">' + T('New organizer? Set up your account.') + '</a></p>'}
+</div></section>`;
+    $$('[data-pick]', app).forEach(b => {
+      b.onclick = async () => {
+        const all = $$('[data-pick]', app);
+        all.forEach(x => { x.disabled = true; });
+        const r = await tmaCall('pick', { kind: b.dataset.pick });
+        if (r && r.ok) { S.tgOut = null; boot(); return; }
+        all.forEach(x => { x.disabled = false; });
+        toast(T('That account could not be opened. Try again.'), true);
+      };
+    });
+  }
+
   /* ---------- sign in ---------- */
   // Grab staff, and organizers who joined with email before, sign in with email once inside Telegram.
   // Their Telegram is then linked to the account, so the Mini App signs them in by itself from then on.
@@ -611,6 +703,10 @@
 
   // Outside Telegram: what Event Partner is for, and a button that opens the bot.
   function renderOutside() {
+    loadBot();
+    const cmd = { cmd: '<code>/link</code>' };
+    const bad = S.onceBad === 'used' ? T('This sign-in link no longer works. Each link works once, for 15 minutes. Send {cmd} to the bot for a new one.', cmd)
+      : S.onceBad === 'error' ? T('Event Partner could not sign you in. Check your connection, then open the link again.') : '';
     const bot = S.bot ? '<a class="btn main big" href="' + esc(botUrl()) + '" rel="noopener">' + T('Open the Telegram bot') + '</a>'
       : '<span class="btn main big" aria-disabled="true">' + T('Open the Telegram bot') + '</span>' + (S.bot === '' ? '<p class="small">' + T('The bot is being set up. Check back soon.') + '</p>' : '');
     // A sample ticket shows what organizers get: their event, where it stands, and the steps ahead.
@@ -632,10 +728,11 @@
     <p class="note">${T('Grab supports events in kind, never with cash. Event Partner is not an official Grab service.')}</p>
   </div>
   <div class="card auth"><div class="join">
+    ${bad ? '<p class="once-bad" role="alert">' + bad + '</p>' : ''}
     <h2>${T('Event Partner opens in Telegram')}</h2>
     <p class="join-lede">${T('Organizers send their events in Telegram, and Grab staff review them there. Open the bot to start.')}</p>
     ${bot}
-    <p class="small">${T('On a computer, use Telegram Desktop.')}</p>
+    <p class="small">${T('On a computer? Use Telegram Desktop, or send {cmd} to the bot. You get a one-time link that opens Event Partner in this browser.', cmd)}</p>
   </div></div>
 </div></section>`;
   }
@@ -1384,6 +1481,7 @@ ${past.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e
     try { if (/^(t\.me|telegram\.me)$/.test(url.hostname)) TG.openTelegramLink(url.href); else TG.openLink(url.href); } catch (e) { window.open(url.href, '_blank'); }
   });
   window.addEventListener('hashchange', () => { window.scrollTo(0, 0); route(); });
+  who.addEventListener('click', ev => { if (ev.target.closest('#signout')) signOut(); });
   document.addEventListener('visibilitychange', async () => {
     if (document.hidden || !S.user || !['staff', 'organizer'].includes(S.role)) return;
     if (Date.now() - S.loadedAt < 30000) return;

@@ -3,7 +3,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 const fs = require('fs');
 const crypto = require('crypto');
 const qrlib = require('qrcode-generator');
-const { tmaFake, fakeTelegram } = require('./telegram-fake');
+const { tmaFake, portalFake, fakeTelegram } = require('./telegram-fake');
 const ROOT = require('path').join(__dirname, '..') + '/';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const pad = n => String(n).padStart(2, '0');
@@ -47,7 +47,7 @@ function seed() {
 
 function makeFake(db) {
   let session = null; const listeners = [];
-  const tma = tmaFake(db);
+  const tma = tmaFake(db), portal = portalFake(db);
   const uid = () => session && session.user.id;
   const isStaff = () => db.staff.some(s => s.user_id === uid());
   const visible = t => t === 'app_settings' ? (db.app_settings || []) : t === 'decisions' ? (isStaff() ? db.decisions : []) : t === 'messages' ? (isStaff() ? db.messages : db.messages.filter(m => db.requests.some(r => r.id === m.request_id && r.organizer_id === uid()))) : t === 'rules' ? db.rules : t === 'staff' ? db.staff.filter(r => r.user_id === uid()) : t === 'organizers' ? (isStaff() ? db.organizers : db.organizers.filter(r => r.id === uid())) : (isStaff() ? db.requests : db.requests.filter(r => r.organizer_id === uid()));
@@ -111,6 +111,7 @@ function makeFake(db) {
     functions: { invoke: async (name, { body }) => {
       if (name === 'notify') return { data: { sent: false }, error: null };
       if (name === 'tma') return { data: tma(body, uid()), error: null };
+      if (name === 'portal') return { data: portal(body), error: null };
       return { data: null, error: { message: 'non-2xx', context: { json: async () => ({ error: 'Organizers join through our Telegram bot now.' }) } } };
     } },
     auth: {
@@ -212,6 +213,11 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   let left = leftovers(d, allow()); check('Khmer page outside Telegram has no English left', !left.length && !!d.querySelector('.join a.btn'), left.join(' '));
   check('in Khmer, the bot link starts the bot in Khmer', d.querySelector('.join a.btn').getAttribute('href') === 'https://t.me/EventPartnerBot?start=km', d.querySelector('.join a.btn').getAttribute('href'));
   w.close();
+  // A one-time link from the Khmer bot opens the page in Khmer. This one was used before.
+  ({ w, d, errors } = openWith('https://event-partner.onrender.com/?once=used-code-0123456789abcdefgh&lang=km', db));
+  await sleep(120);
+  left = leftovers(d, allow()); check('Khmer note for a used one-time link has no English left', !left.length && !!d.querySelector('.once-bad') && d.documentElement.lang === 'km', left.join(' '));
+  w.close();
 
   // The organizer, inside Telegram, in Khmer.
   ({ w, d, errors } = openTg(db, { id: 3201, first_name: 'Riverside', language_code: 'en' }, { lang: 'km' }));
@@ -271,6 +277,9 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   check('Khmer: decline dialog', w.__dlg && w.__dlg.t === KM['Decline this request?'] && w.__dlg.ok === KM['Decline'], JSON.stringify(w.__dlg));
   check('Khmer: decline toast', txt(d, '#toast') === KM['Declined. The organizer keeps the free kit.'], txt(d, '#toast'));
   left = leftovers(d, allow()); check('Khmer staff page after a decision has no English left', !left.length, left.join(' '));
+  d.getElementById('signout').click(); await sleep(200);
+  check('Khmer: sign-out dialog', w.__dlg && w.__dlg.t === KM['Sign out?'] && w.__dlg.ok === KM['Sign out'], JSON.stringify(w.__dlg));
+  left = leftovers(d, allow()); check('Khmer account list after a sign-out has no English left', !left.length && txt(d, 'h1') === KM['You are signed out'], left.join(' '));
   check('no script errors (Khmer run)', errors.length === 0, errors.join(' | '));
 
   w.close();

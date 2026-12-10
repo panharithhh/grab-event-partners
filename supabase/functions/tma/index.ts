@@ -1,7 +1,10 @@
 // Signs people in inside the Telegram Mini App. Telegram signs the launch data (initData) with the bot token,
 // so the server knows who the Telegram user is, with no password and no link.
-//   signin    an organizer, or Grab staff who linked their Telegram, gets a one-time sign-in token.
-//             Someone new gets { state: "new" } and the app shows the sign-up form.
+//   signin    the account this Telegram user has open (an organizer, or Grab staff who linked their Telegram)
+//             gets a one-time sign-in token. After a sign-out: { state: "out", accounts } and the app shows
+//             the accounts to choose from. Someone new gets { state: "new" } and the app shows the sign-up form.
+//   pick      after a sign-out, the person chose one of their accounts. It opens from now on.
+//   signout   the person signed out. Their Telegram stays linked, so Event Partner messages still arrive.
 //   register  a new organizer sends their organization, contact name and phone. The account is made and signed in.
 //   link      someone who signed in with email inside the Mini App links their Telegram,
 //             so next time the Mini App signs them in by itself.
@@ -77,6 +80,8 @@ Deno.serve(async (req: Request) => {
   try {
     switch (body.action) {
       case "signin": return reply(await signin(tgUser));
+      case "pick": return reply(await pick(tgUser, body.kind));
+      case "signout": return reply({ ok: !(await setOpen(tgUser.id, null)).error });
       case "register": return reply(await register(tgUser, body));
       case "link": return reply(await link(req, tgUser));
     }
@@ -100,12 +105,39 @@ async function token(userId: string) {
   return { state: "approved", token_hash: data.properties.hashed_token, user: userId };
 }
 
+type Kind = "organizer" | "staff";
+type Account = { kind: Kind; id: string; name: string };
+
+// The accounts linked to this Telegram user (organizer first), and the one they have open:
+// undefined if they never chose, null after they signed out.
+async function accountsOf(tgId: number) {
+  const [o, s, c] = await Promise.all([
+    admin.from("organizers").select("id, org_name").eq("tg_chat_id", tgId).maybeSingle(),
+    admin.from("staff").select("user_id, display_name").eq("tg_user_id", tgId).maybeSingle(),
+    admin.from("tg_signin").select("account").eq("tg_id", tgId).maybeSingle(),
+  ]);
+  const list: Account[] = [];
+  if (o.data) list.push({ kind: "organizer", id: o.data.id, name: o.data.org_name });
+  if (s.data) list.push({ kind: "staff", id: s.data.user_id, name: s.data.display_name });
+  return { list, open: c.data ? (c.data.account as Kind | null) : undefined };
+}
+const setOpen = (tgId: number, account: Kind | null) =>
+  admin.from("tg_signin").upsert({ tg_id: tgId, account, updated_at: new Date().toISOString() });
+
 async function signin(u: TgUser): Promise<Record<string, unknown>> {
-  const { data: org } = await admin.from("organizers").select("id").eq("tg_chat_id", u.id).maybeSingle();
-  if (org) return token(org.id);
-  const { data: staff } = await admin.from("staff").select("user_id").eq("tg_user_id", u.id).maybeSingle();
-  if (staff) return token(staff.user_id);
-  return { state: "new", name: [u.first_name, u.last_name].filter(Boolean).join(" ").slice(0, 120) };
+  const { list, open } = await accountsOf(u.id);
+  const name = [u.first_name, u.last_name].filter(Boolean).join(" ").slice(0, 120);
+  if (open === null && list.length) return { state: "out", name, accounts: list.map((a) => ({ kind: a.kind, name: a.name })) };
+  const a = list.find((x) => x.kind === open) ?? list[0];
+  return a ? token(a.id) : { state: "new", name };
+}
+
+async function pick(u: TgUser, kind: unknown) {
+  const { list } = await accountsOf(u.id);
+  const a = list.find((x) => x.kind === kind);
+  if (!a) return { ok: false };
+  const { error } = await setOpen(u.id, a.kind);
+  return { ok: !error };
 }
 
 const clean = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
@@ -113,8 +145,12 @@ const clean = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 async function register(u: TgUser, b: Record<string, unknown>) {
   const org = clean(b.org_name, 120), name = clean(b.contact_name, 120), phone = clean(b.phone, 40);
   if (org.length < 2 || name.length < 2 || !/^\+?[\d\s\-().]{6,20}$/.test(phone)) return { state: "bad" };
-  const known = await signin(u);
-  if (known.state !== "new") return known; // already has an account: sign in instead
+  const { list } = await accountsOf(u.id);
+  const known = list.find((a) => a.kind === "organizer");
+  if (known) { // already has an organizer account: sign in instead
+    await setOpen(u.id, "organizer");
+    return token(known.id);
+  }
 
   // The sign-in system needs an email address. This one is never used to send mail.
   const email = `tg-${u.id}@telegram.example.com`;
@@ -138,12 +174,18 @@ async function register(u: TgUser, b: Record<string, unknown>) {
     console.error("link chat", linkErr);
     return { state: "error" };
   }
+  await setOpen(u.id, "organizer");
   return token(id);
 }
 
 // Grab staff, or an organizer who joined with email, signed in with email inside the Mini App.
-// Their Telegram is linked to that account, so the Mini App signs them in by itself next time.
+// Their Telegram is linked to that account, and it is the one that opens next time.
 async function link(req: Request, u: TgUser) {
+  const r = await linkAccount(req, u);
+  if (r.ok && r.as) await setOpen(u.id, r.as as Kind);
+  return r;
+}
+async function linkAccount(req: Request, u: TgUser): Promise<{ ok: boolean; as?: Kind }> {
   const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   const { data } = await admin.auth.getUser(jwt);
   const who = data?.user;
