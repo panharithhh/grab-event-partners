@@ -230,7 +230,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('wrong password shows an error', txt(d, '#err') === 'The email or password is not right.', txt(d, '#err'));
   await signIn(w, d, 'reviewer@example.com', 'EventDemo-7419');
   check('staff lands on review', txt(d, 'h1') === 'Partnership review', txt(d, 'h1'));
-  check('staff have a History tab and no admin tabs', [...d.querySelectorAll('.tabs a')].map(a => a.getAttribute('href')).join() === '#grab/queue,#grab/messages,#grab/all,#grab/organizers,#grab/results,#grab/budget,#grab/rules,#grab/history', [...d.querySelectorAll('.tabs a')].map(a => a.getAttribute('href')).join());
+  check('staff have a History tab and no admin tabs', [...d.querySelectorAll('.tabs a')].map(a => a.getAttribute('href')).join() === '#grab/queue,#grab/messages,#grab/all,#grab/organizers,#grab/budget,#grab/rules,#grab/history', [...d.querySelectorAll('.tabs a')].map(a => a.getAttribute('href')).join());
   const kpis = () => [...d.querySelectorAll('.top .kpi')].map(k => k.textContent.replace(/\s+/g, ' ').trim()).join(' / ');
   const month = new Date().toLocaleDateString('en-GB', { month: 'long' });
   check('staff header shows only the month budget and what was spent', kpis() === '$2,000budget for ' + month + ' / $975spent in ' + month && !d.querySelector('.find'), kpis());
@@ -316,12 +316,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   d.querySelector('[data-verify="' + eng.id + '"]').click(); await sleep(150);
   check('verify organizer', db.organizers.find(o => o.id === eng.id).verified === true);
   await go(w, '#grab/results');
-  const ins = [...d.querySelectorAll('.insight .card b')].map(b => b.textContent);
-  check('results insight', ins[0] === '$5.22' && ins[1] === '$12.50' && ins[2] === '4', ins.join(', '));
-  const firstRow = d.querySelector('#tab tbody tr');
-  firstRow.querySelector('[name=rides]').value = '700';
-  firstRow.querySelector('[data-save]').click(); await sleep(150);
-  check('results save', db.requests.some(r => r.result_rides === 700), txt(d, '#toast'));
+  check('there is no Results tab', !d.querySelector('.tabs a[href="#grab/results"]'));
   await go(w, '#grab/rules');
   const rf = d.getElementById('fRules');
   check('scoring rules have no budget fields', !rf.elements.budget && !rf.elements.max_off && !!d.querySelector('#tab a[href="#grab/budget"]'));
@@ -345,14 +340,14 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('the history is a day at a time, newest first', txt(d, '.aday') === 'Today' && hist[0].includes('Grab partnerships reviewer changed the budget') && hist[0].includes('Monthly budget ($): 2,000 to 15,000'), hist[0]);
   check('the history shows who approved what, for how much and why', hist.some(h => h.includes('Grab partnerships reviewer approved Riverside Concert Night') && h.includes('Up to $1,025 in support') && h.includes('Reason: Big student crowd, late finish, verified partner.')), hist.join(' | '));
   check('the history shows the question Grab asked', hist.some(h => h.includes('Grab partnerships reviewer asked for more details about English Speech Final') && h.includes('Asked: Please confirm the venue capacity.')), hist.join(' | '));
-  check('the history shows the verification, the results and the rule change', hist.some(h => h.includes('verified Youth English Club')) && hist.some(h => h.includes('saved the results of') && h.includes('700 rides')) && hist.some(h => h.includes('changed the scoring rules') && h.includes('Review line (score): 60 to 80')), hist.join(' | '));
+  check('the history shows the verification and the rule change', hist.some(h => h.includes('verified Youth English Club')) && hist.some(h => h.includes('changed the scoring rules') && h.includes('Review line (score): 60 to 80')), hist.join(' | '));
   check('each change has its time', [...d.querySelectorAll('.alog time')].every(t => /^\d\d:\d\d$/.test(t.textContent)));
   check('no script errors in app', errors.length === 0, errors.join(' || '));
   w.close();
   ({ w, d, errors } = open(SITE + '#grab/history', db));
   await sleep(120);
   await signIn(w, d, 'reviewer@example.com', 'EventDemo-7419');
-  check('after sign-in, a bookmarked History page opens', !!d.querySelector('.tabs a[aria-current="page"][href="#grab/history"]') && rowsOf(d).length >= 6, rowsOf(d).length);
+  check('after sign-in, a bookmarked History page opens', !!d.querySelector('.tabs a[aria-current="page"][href="#grab/history"]') && rowsOf(d).length >= 5, rowsOf(d).length);
   w.close();
 
   // Grab's message comes to the organizer in Telegram. Its button is a one-time link to that chat.

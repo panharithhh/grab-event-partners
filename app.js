@@ -140,8 +140,8 @@
   }
   const tabBar = links => '<div class="tabs"><div class="wrap"><nav aria-label="' + esc(T('Sections')) + '">' + links + '</nav><button class="btn small ghost" id="refresh" type="button" aria-label="' + esc(T('Refresh')) + '">' + REFRESH_ICON + '<span class="lbl">' + T('Refresh') + '</span></button></div></div>';
   const OTABS = [['requests', '#', N('Your requests')], ['messages', '#messages', N('Messages')], ['past', '#past', N('Past events')]];
-  const TABS = ['queue', 'messages', 'all', 'organizers', 'results', 'budget', 'rules', 'history'];
-  const TAB_LABEL = { queue: N('Needs a decision'), messages: N('Messages'), all: N('All requests'), organizers: N('Organizers'), results: N('Results'), budget: N('Budget'), rules: N('Scoring rules'), history: N('History') };
+  const TABS = ['queue', 'messages', 'all', 'organizers', 'budget', 'rules', 'history'];
+  const TAB_LABEL = { queue: N('Needs a decision'), messages: N('Messages'), all: N('All requests'), organizers: N('Organizers'), budget: N('Budget'), rules: N('Scoring rules'), history: N('History') };
   // The Admin page.
   const ATABS = [['accounts', N('Grab accounts')], ['history', N('History')], ['password', N('Your password')]];
   // The CSV export stays in English, so that sheets and other tools can read it the same way.
@@ -1104,7 +1104,6 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
     else if (tab === 'messages') { tabMessages(el, chatId); updateChatBadge(); chatReady(); }
     else if (tab === 'all') tabAll(el, rk);
     else if (tab === 'organizers') tabOrgs(el);
-    else if (tab === 'results') tabResults(el);
     else if (tab === 'budget') tabBudget(el);
     else if (tab === 'history') el.innerHTML = historyHtml();
     else tabRules(el);
@@ -1317,29 +1316,6 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
       '<div class="scroll"><table class="stack"><thead><tr><th>' + H.o + '</th><th>' + H.c + '</th><th>' + H.e + '</th><th>' + H.p + '</th><th>Telegram</th><th class="n">' + H.r + '</th><th>' + H.s + '</th><th></th></tr></thead><tbody>' +
       S.orgs.map(o => '<tr><td data-l="' + esc(H.o) + '"><b>' + esc(o.org_name) + '</b></td><td data-l="' + esc(H.c) + '">' + esc(o.contact_name) + '</td><td class="nw" data-l="' + esc(H.e) + '">' + (o.email ? esc(o.email) : o.tg_chat_id ? '<span class="meta">' + T('Joined with Telegram') + '</span>' : '') + '</td><td class="nw" data-l="' + esc(H.p) + '">' + esc(o.phone) + '</td><td data-l="Telegram">' + esc(o.telegram) + '</td><td class="n" data-l="' + esc(H.r) + '">' + count(o.id) + '</td><td data-l="' + esc(H.s) + '">' + (o.verified ? '<span class="chip ok">' + T('Verified') + '</span>' : '<span class="chip warn">' + T('Not verified') + '</span>') + '</td><td data-l="' + esc(H.a) + '"><button class="btn small' + (o.verified ? '' : ' main') + '" type="button" data-verify="' + esc(o.id) + '" data-to="' + (o.verified ? 0 : 1) + '">' + (o.verified ? T('Remove verification') : T('Verify')) + '</button></td></tr>').join('') +
       '</tbody></table></div>';
-  }
-  function tabResults(el) {
-    const line = num(S.rules.review_line);
-    const past = S.reqs.filter(r => daysTo(r.event_date) < 0 && r.status === 'approved').map(r => ({ q: r, c: calc(r) })).sort((a, b) => b.c.dt - a.c.dt);
-    const done = past.filter(x => num(x.q.result_new_users) > 0);
-    const per = list => { const s = list.reduce((t, x) => t + num(x.q.result_spent), 0), u = list.reduce((t, x) => t + num(x.q.result_new_users), 0); return u ? s / u : null; };
-    const hi = per(done.filter(x => x.c.score >= line)), lo = per(done.filter(x => x.c.score < line));
-    const cents = v => v == null ? T('n/a') : '$' + v.toFixed(2);
-    const H = { e: T('Event'), d: T('Date'), s: T('Score'), a: T('Approved'), g: T('Grab spent ($)'), r: T('Rides'), u: T('New users'), p: T('Per new user'), x: T('Action') };
-    el.innerHTML = `<div class="sec-head"><h2 class="sr">${T('Results after events')}</h2><p class="meta">${T('The four past events are sample data for the demo. Enter real numbers after each event to check that the score picks the right events.')}</p></div>
-<div class="insight">
-  <div class="card"><b>${cents(hi)}</b><span class="meta">${T('per new Grab user, events at or above the review line')}</span></div>
-  <div class="card"><b>${cents(lo)}</b><span class="meta">${T('per new Grab user, events below the review line')}</span></div>
-  <div class="card"><b>${done.length}</b><span class="meta">${T('finished events with results')}</span></div>
-</div>
-${past.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e + '</th><th>' + H.d + '</th><th class="n">' + H.s + '</th><th class="n">' + H.a + '</th><th class="n">' + H.g + '</th><th class="n">' + H.r + '</th><th class="n">' + H.u + '</th><th class="n">' + H.p + '</th><th></th></tr></thead><tbody>' + past.map(x => {
-      const r = x.q, has = r.result_rides != null, pnu = num(r.result_new_users) ? cents(num(r.result_spent) / num(r.result_new_users)) : '';
-      return '<tr data-id="' + esc(r.id) + '"><td data-l="' + esc(H.e) + '"><b>' + esc(r.name) + '</b></td><td data-l="' + esc(H.d) + '">' + esc(fdate(r.event_date)) + '</td><td class="n" data-l="' + esc(H.s) + '">' + x.c.score + '</td><td class="n" data-l="' + esc(H.a) + '">' + money(r.approved_amount) + '</td>' +
-        '<td class="n" data-l="' + esc(H.g) + '"><input type="number" min="0" name="spent" value="' + (has ? esc(r.result_spent ?? '') : '') + '" aria-label="' + esc(T('Grab spent for {n}', { n: r.name })) + '"></td>' +
-        '<td class="n" data-l="' + esc(H.r) + '"><input type="number" min="0" name="rides" value="' + (has ? esc(r.result_rides) : '') + '" aria-label="' + esc(T('Rides for {n}', { n: r.name })) + '"></td>' +
-        '<td class="n" data-l="' + esc(H.u) + '"><input type="number" min="0" name="newu" value="' + (has ? esc(r.result_new_users ?? '') : '') + '" aria-label="' + esc(T('New users for {n}', { n: r.name })) + '"></td>' +
-        '<td class="n" data-l="' + esc(H.p) + '">' + pnu + '</td><td data-l="' + esc(H.x) + '"><button class="btn small" type="button" data-save="' + esc(r.id) + '">' + T('Save') + '</button></td></tr>';
-    }).join('') + '</tbody></table></div>' : '<div class="empty">' + T('No finished events yet.') + '</div>'}`;
   }
   function tabRules(el) {
     const R = S.rules;
@@ -1778,15 +1754,6 @@ ${tabBar(ATABS.map(t => '<a href="#admin/' + t[0] + '" class="' + (t[0] === tab 
       vf.disabled = true;
       try { await q(sb.from('organizers').update({ verified: vf.dataset.to === '1' }).eq('id', vf.dataset.verify).select().single()); await loadAll(); renderStaff('organizers'); toast(vf.dataset.to === '1' ? T('Organizer verified.') : T('Verification removed.')); }
       catch (e) { vf.disabled = false; toast(friendly(e), true); }
-      return;
-    }
-    const sv = t.closest('[data-save]');
-    if (sv) {
-      const tr = sv.closest('tr'), g = n => tr.querySelector('[name=' + n + ']').value;
-      const patch = { result_spent: g('spent') === '' ? null : Math.max(0, +g('spent')), result_rides: g('rides') === '' ? null : Math.max(0, Math.round(+g('rides'))), result_new_users: g('newu') === '' ? null : Math.max(0, Math.round(+g('newu'))) };
-      sv.disabled = true;
-      try { await q(sb.from('requests').update(patch).eq('id', sv.dataset.save).select().single()); await loadAll(); renderStaff('results'); toast(T('Results saved.')); }
-      catch (e) { sv.disabled = false; toast(friendly(e), true); }
       return;
     }
     const ac = t.closest('[data-acc-pw],[data-acc-off],[data-acc-on]');
