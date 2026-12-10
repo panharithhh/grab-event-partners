@@ -116,14 +116,13 @@
   const YNG = [[N('75% or more'), 5], [N('50 to 75%'), 4], [N('25 to 50%'), 2], [N('Less than 25%'), 1]];
   const PARK = [[N('Easy and free'), 0], [N('Limited'), 2], [N('Very hard or none'), 3]];
   const END = [[N('Before 6 pm'), 0], [N('6 to 9 pm'), 1], [N('After 9 pm'), 2]];
-  const PRF = [[N('Ticket sales data'), 5], [N('Registration list'), 4], [N('Numbers from a past edition'), 3], [N('Walk-in event, no registration'), 2], [N('Social media interest only'), 1], [N('No proof yet'), 0]];
   const VIS = [[N('Booth on the main walking path'), 2], [N('Stage slot or mention'), 1], [N('Grab logo on posters and tickets'), 1], [N('Grab pickup point at the venue'), 1]];
   // The four scored questions, in the same order as the weights. Each one earns 0 to 5 points.
   // The last item is the organizer's optional free-text field for that question. It does not change the score.
   const QS = [
     [N('Audience fit'), N('Mostly students or young adults, and 75% or more are under 25'), N('Form: who attends and the age mix. Check photos from past events.'), 'audience_note'],
     [N('Likely mobility demand'), N('Parking is very hard and it ends after 9 pm'), N('Form: parking and end time. Check Google Maps or visit.'), 'travel_note'],
-    [N('Measurable value'), N('Ticket sales data'), N('The proof link before the event, and the ride numbers after it.'), 'measure_note'],
+    [N('Measurable value'), N('Estimates of people who see Grab and Grab rides, and a PDF or photos'), N('The estimates before the event, and the ride numbers after it.'), 'measure_note'],
     [N('Brand visibility'), N('Booth on the main path, stage slot, logo and a pickup point'), N('The sponsor package and the site map.'), 'brand_note']
   ];
   const NOTE_MAX = 500;
@@ -160,9 +159,13 @@
   const pts = (list, idx) => Math.min(5, (idx || []).reduce((t, i) => t + (list[i] ? list[i][1] : 0), 0));
   function calc(r) {
     const R = S.rules;
-    const proof = num(r.proof), vis = pts(VIS, r.visibility);
+    // Measurable value: the organizer's own estimates (2 points each) and a PDF or photos (1 point).
+    // A request sent before the estimates existed keeps the score from its old proof answer.
+    const est = r.est_reach != null || r.est_rides != null;
+    const proof = est ? (r.est_reach != null ? 2 : 0) + (r.est_rides != null ? 2 : 0) + (r.doc_path || (Array.isArray(r.brand_images) && r.brand_images.length) ? 1 : 0)
+      : r.id ? num(r.proof) : 0, vis = pts(VIS, r.visibility);
     // Audience fit: who attends and the age mix. Mobility: parking and end time.
-    // Measurable value: proof of the crowd. Brand visibility: what Grab gets.
+    // Brand visibility: what Grab gets.
     const s = [(num(r.audience) + num(r.under25)) / 2, Math.min(5, num(r.parking) + num(r.ends)), proof, vis];
     const wt = wsum();
     const p = s.map((v, i) => v / 5 * num(R.weights[i]) / wt * 100);
@@ -808,7 +811,7 @@
   // Advice for an open request, without points. Each tip shows only when that answer can still improve.
   function tipsHtml(c) {
     const out = [];
-    if (c.proof < 5) out.push(T('Add ticket sales data or a registration list.'));
+    if (c.proof < 4) out.push(T('Add your estimates of the people who will see Grab and the Grab rides.'));
     if (c.vis < 5) out.push(T('Give Grab more visibility, such as a booth on the main walking path or a stage mention.'));
     return out.length ? '<details class="more"><summary>' + T('How to make your request stronger') + '</summary><ul class="tips">' + out.map(t => '<li>' + t + '</li>').join('') + '</ul></details>' : '';
   }
@@ -934,7 +937,6 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       ${noteBox(1, T('More about how guests travel (optional)'), T('For example, no bus stop nearby, or guests leave after midnight.'))}
     </div>
     <div class="formsec"><h2>${T('What Grab gets')}</h2>
-      <div class="est" id="r-est" aria-live="polite"></div>
       <h3 class="sub">${T('Brand visibility')}</h3>
       <fieldset id="r-vis"><legend>${T('Where people will see Grab')}</legend>${VIS.map((o, i) => box('vis', i, o, d.visibility)).join('')}</fieldset>
       <div class="f"><label for="r-img">${T('Photos of where Grab will show (optional)')}</label>
@@ -942,8 +944,10 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         <input id="r-img" type="file" accept="image/jpeg,image/png,image/webp" multiple>
         <span class="hint">${T('Up to 4 photos, 5 MB each. For example, the booth spot, the stage, or sponsor logos at a past event.')}</span></div>
       <h3 class="sub">${T('Measurable value')}</h3>
-      <div class="f"><label for="r-proof">${T('How do you know how many people will come?')}</label><select id="r-proof">${PRF.map(o => opt(o[1], T(o[0]), d.proof)).join('')}</select></div>
-      <div class="f"><label for="r-plink">${T('Link to the proof (optional)')}</label><input id="r-plink" type="url" maxlength="300" placeholder="https://" value="${esc(d.proof_link)}"><span class="hint">${T('For example, ticket sales from BookMe+. Leave it empty for a walk-in event.')}</span></div>
+      <div class="two">
+        <div class="f"><label for="r-reach">${T('People who will see Grab (optional)')}</label><input id="r-reach" type="number" min="0" step="50" inputmode="numeric" value="${d.est_reach == null ? '' : esc(d.est_reach)}"><span class="hint">${T('Your own estimate.')}</span></div>
+        <div class="f"><label for="r-erides">${T('Grab rides you expect (optional)')}</label><input id="r-erides" type="number" min="0" step="10" inputmode="numeric" value="${d.est_rides == null ? '' : esc(d.est_rides)}"><span class="hint">${T('Your own estimate.')}</span></div>
+      </div>
       <div class="f"><label for="r-doc">${T('Attach a PDF (optional)')}</label><input id="r-doc" type="file" accept="application/pdf,.pdf"><span class="hint">${d.doc_name ? T('Attached: {f}. Choose a new file to replace it.', { f: esc(d.doc_name) }) : T('For example, a proposal, ticket report or site map. Up to 10 MB.')}</span></div>
       ${noteBox(3, T('Anything else Grab gets (optional)'), T('For example, a Grab photo booth, or a survey of guests after the event.'))}
     </div>
@@ -967,9 +971,10 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         created_at: ex ? ex.created_at : null,
         name: val('r-name').trim(), event_type: +val('r-type'), event_date: val('r-date'), venue: val('r-venue').trim(),
         people: Math.max(0, Math.round(+val('r-people') || 0)), in_area: val('r-area') === '1', rival_sponsor: val('r-rival') === '1',
-        audience: +val('r-aud'), under25: +val('r-u25'), parking: +val('r-park'), ends: +val('r-ends'), proof: +val('r-proof'),
-        proof_link: val('r-plink').trim(), visibility: $$('#r-vis input:checked').map(i => +i.value),
-        ask_rides: $('#r-rides').checked, ask_app: $('#r-app').checked, booth_fee: Math.max(0, Math.round(+val('r-booth') || 0)), notes: val('r-notes').trim()
+        audience: +val('r-aud'), under25: +val('r-u25'), parking: +val('r-park'), ends: +val('r-ends'), proof: ex ? num(ex.proof) : 0,
+        proof_link: ex ? ex.proof_link || '' : '', visibility: $$('#r-vis input:checked').map(i => +i.value),
+        ask_rides: $('#r-rides').checked, ask_app: $('#r-app').checked, booth_fee: Math.max(0, Math.round(+val('r-booth') || 0)), notes: val('r-notes').trim(),
+        est_reach: val('r-reach') === '' ? null : Math.max(0, Math.round(+val('r-reach') || 0)), est_rides: val('r-erides') === '' ? null : Math.max(0, Math.round(+val('r-erides') || 0))
       };
       QS.forEach((x, i) => { const el = $('#r-n' + i); v[x[3]] = el ? el.value.trim().slice(0, NOTE_MAX) : (d[x[3]] || ''); });
       return v;
@@ -1004,12 +1009,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       if (k || a) drawShots();
     });
     drawShots();
-    // The estimate in "What Grab gets": people at the event, how many may ride with Grab, and the rides.
-    const draw = () => {
-      const v = read(), c = calc(v);
-      $('#live').innerHTML = liveHtml(v, c);
-      $('#r-est').innerHTML = '<b>' + T('Estimate for Grab') + '</b><dl><div><dt>' + T('People at the event') + '</dt><dd>' + fmt(v.people) + '</dd></div><div><dt>' + T('May ride with Grab') + '</dt><dd>' + T('about {n}', { n: fmt(Math.round(c.riders)) }) + '</dd></div><div><dt>' + T('Grab rides') + '</dt><dd>' + T('about {n}', { n: fmt(Math.round(c.rides)) }) + '</dd></div></dl>';
-    };
+    const draw = () => { const v = read(); $('#live').innerHTML = liveHtml(v, calc(v)); };
     f.addEventListener('input', draw);
     f.addEventListener('change', draw);
     draw();
@@ -1020,7 +1020,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         : !v.event_date ? ['r-date', T('Add the event date.')]
         : v.venue.length < 2 ? ['r-venue', T('Add the venue.')]
         : v.people < 1 ? ['r-people', T('Add how many people you expect.')]
-        : v.proof_link && !isUrl(v.proof_link) ? ['r-plink', T('The proof link must start with http:// or https://.')] : null;
+        : null;
       if (bad) { err.textContent = bad[1]; $('#' + bad[0]).focus(); return; }
       const file = $('#r-doc').files && $('#r-doc').files[0];
       if (file && !/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { err.textContent = T('The file must be a PDF.'); $('#r-doc').focus(); return; }
@@ -1125,7 +1125,8 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
       [T('Venue'), esc(r.venue || T('Venue not given'))],
       [T('People expected'), T('{n}, Grab plans for {p}', { n: fmt(r.people), p: fmt(c.plan) })],
       [T('Asks for'), esc(asks(r))],
-      [T('Proof'), proof]
+      r.proof_link ? [T('Proof'), proof] : null,
+      r.est_reach != null || r.est_rides != null ? [T("Organizer's estimate"), T('{a} people see Grab, {b} Grab rides', { a: r.est_reach != null ? fmt(r.est_reach) : '?', b: r.est_rides != null ? fmt(r.est_rides) : '?' })] : null
     ].concat(noteRows(r), [
       r.notes ? [T('Notes'), esc(r.notes)] : null,
       [T('Contact'), [org.contact_name, org.phone || T('no phone'), org.telegram || T('no Telegram'), org.email].filter(Boolean).map(esc).join(', ')]

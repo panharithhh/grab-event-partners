@@ -178,10 +178,9 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('new request form opens', !!d.getElementById('fReq') && txt(d, '#live h2') === 'Instant check', txt(d, '#live h2'));
   setv(d, 'r-name', 'Test Film Night'); setv(d, 'r-venue', 'Cinema hall, Phnom Penh'); setv(d, 'r-people', '2000'); setv(d, 'r-booth', '200');
   const heads = [...d.querySelectorAll('#fReq .formsec h2')].map(x => x.textContent);
-  check('form has the questions, with brand visibility and measurable value under What Grab gets, and no points', heads.slice(1, 5).join(' | ') === 'Audience fit | Likely mobility demand | What Grab gets | What you ask from Grab' && [...d.querySelectorAll('#fReq h3.sub')].map(h => h.textContent).join() === 'Brand visibility,Measurable value' && txt(d, '#r-est').includes('People at the event') && !/points|\+\d/.test(d.getElementById('fReq').textContent), heads.join(' | '));
+  check('form has the questions, with brand visibility and measurable value under What Grab gets, and no points', heads.slice(1, 5).join(' | ') === 'Audience fit | Likely mobility demand | What Grab gets | What you ask from Grab' && [...d.querySelectorAll('#fReq h3.sub')].map(h => h.textContent).join() === 'Brand visibility,Measurable value' && !d.getElementById('r-proof') && !d.getElementById('r-plink') && !!d.getElementById('r-reach') && !!d.getElementById('r-erides') && !/points|\+\d/.test(d.getElementById('fReq').textContent), heads.join(' | '));
   setv(d, 'r-n3', 'A Grab photo booth at the entrance.');
-  d.getElementById('r-proof').value = '2'; d.getElementById('r-proof').dispatchEvent(new w.Event('change', { bubbles: true }));
-  check('a walk-in event needs no proof link', [...d.querySelectorAll('#r-proof option')].some(o => o.value === '2' && o.textContent === 'Walk-in event, no registration'));
+  setv(d, 'r-reach', '2500'); setv(d, 'r-erides', '300');
   Object.defineProperty(d.getElementById('r-doc'), 'files', { value: [new w.File(['%PDF-1.4'], 'film-night-plan.pdf', { type: 'application/pdf' })] });
   // Brand photos: up to 4, images only.
   const pickImgs = list => { const inp = d.getElementById('r-img'); Object.defineProperty(inp, 'files', { value: list, configurable: true }); inp.dispatchEvent(new w.Event('change', { bubbles: true })); };
@@ -200,7 +199,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('the newest request is at the top', txt(d, '.card.req h3') === 'Test Film Night', [...d.querySelectorAll('.card.req h3')].map(h => h.textContent).join(', '));
   check('the ticket shows the day it was sent', /^Sent \d{1,2} [A-Z][a-z]{2}/.test(txt(d, '.card.req .tl li')), txt(d, '.card.req .tl li'));
   const mine = db.requests.find(r => r.name === 'Test Film Night');
-  check('stored with booth fee, owner and walk-in proof', mine && mine.proof === 2 && mine.booth_fee === 200 && mine.organizer_id === river.id && mine.status === 'submitted');
+  check('stored with booth fee, owner and the estimates', mine && mine.est_reach === 2500 && mine.est_rides === 300 && mine.booth_fee === 200 && mine.organizer_id === river.id && mine.status === 'submitted');
   check('PDF is uploaded into the organizer folder', mine && mine.doc_name === 'film-night-plan.pdf' && mine.doc_path.startsWith(mine.organizer_id + '/') && (db.files || {})[mine.doc_path] === 'film-night-plan.pdf', mine && mine.doc_path);
   check('brand photos are uploaded into the organizer folder', mine && mine.brand_images.length === 2 && mine.brand_images.every(p => p.startsWith(mine.organizer_id + '/')) && /\.jpg$/.test(mine.brand_images[0]) && /\.png$/.test(mine.brand_images[1]) && (db.files || {})[mine.brand_images[0]] === 'booth.jpg', mine && JSON.stringify(mine.brand_images));
   check('the organizer sees the photos on the request', d.querySelectorAll('.card.req .shots .shot').length === 2);

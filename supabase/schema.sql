@@ -329,6 +329,10 @@ alter table public.requests
   add column if not exists doc_name text not null default '' check (char_length(doc_name) <= 200);
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('docs', 'docs', false, 10485760, '{application/pdf}') on conflict (id) do nothing;
+-- The organizer's own estimates for "What Grab gets": how many people will see Grab, and how many Grab rides.
+alter table public.requests
+  add column if not exists est_reach integer check (est_reach between 0 and 10000000),
+  add column if not exists est_rides integer check (est_rides between 0 and 10000000);
 -- Up to 4 photos of where Grab's brand will show (booth spot, stage, a past event), in the same private bucket.
 alter table public.requests add column if not exists brand_images text[] not null default '{}'
   check (cardinality(brand_images) <= 4);
