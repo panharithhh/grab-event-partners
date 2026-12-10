@@ -75,7 +75,7 @@ function openWith(url, db, { lang, navLang, before } = {}) {
   return { w, d: w.document, errors };
 }
 // Start: Telegram shows the bot's Start button in English, so the Khmer text names it as it is.
-const OK = /^(Grab|AI|QR|CSV|PDF|MB|BookMe|Google|Maps|Telegram|Event|Partner|EN|English|Start|http|https|yourname)$/;
+const OK = /^(Grab|AI|QR|CSV|PDF|JPG|PNG|WebP|MB|BookMe|Google|Maps|Telegram|Event|Partner|EN|English|Start|http|https|yourname)$/;
 function allowList(db, extra) {
   const a = [];
   db.organizers.forEach(o => a.push(o.org_name, o.contact_name, o.email, o.phone, o.telegram));

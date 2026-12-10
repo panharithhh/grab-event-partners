@@ -183,6 +183,17 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('form has the 4 questions and no points', heads.slice(1, 5).join(' | ') === 'Audience fit | Likely mobility demand | Measurable value | Brand visibility' && !/points|\+\d/.test(d.getElementById('fReq').textContent), heads.join(' | '));
   setv(d, 'r-n3', 'A Grab photo booth at the entrance.');
   Object.defineProperty(d.getElementById('r-doc'), 'files', { value: [new w.File(['%PDF-1.4'], 'film-night-plan.pdf', { type: 'application/pdf' })] });
+  // Brand photos: up to 4, images only.
+  const pickImgs = list => { const inp = d.getElementById('r-img'); Object.defineProperty(inp, 'files', { value: list, configurable: true }); inp.dispatchEvent(new w.Event('change', { bubbles: true })); };
+  const img = (n, type, size) => { const f = new w.File(['x'], n, { type }); if (size) Object.defineProperty(f, 'size', { value: size }); return f; };
+  pickImgs([img('plan.gif', 'image/gif')]);
+  check('a photo must be JPG, PNG or WebP', txt(d, '#err') === 'Photos must be JPG, PNG or WebP.' && d.querySelectorAll('#r-shots .shotx').length === 0, txt(d, '#err'));
+  pickImgs([img('big.jpg', 'image/jpeg', 6 * 1024 * 1024)]);
+  check('a photo must be 5 MB or smaller', txt(d, '#err') === 'Each photo must be 5 MB or smaller.', txt(d, '#err'));
+  pickImgs([img('booth.jpg', 'image/jpeg'), img('stage.png', 'image/png'), img('a.jpg', 'image/jpeg'), img('b.jpg', 'image/jpeg'), img('c.jpg', 'image/jpeg')]);
+  check('at most 4 photos', d.querySelectorAll('#r-shots .shotx').length === 4 && txt(d, '#err') === 'You can add up to 4 photos.', d.querySelectorAll('#r-shots .shotx').length);
+  d.querySelector('#r-shots [data-unadd="3"]').click(); d.querySelector('#r-shots [data-unadd="2"]').click(); await sleep(10);
+  check('Remove takes a photo out', d.querySelectorAll('#r-shots .shotx').length === 2);
   check('instant check shows the 4 checks and no score', d.querySelectorAll('#live .checks li').length === 4 && !d.querySelector('#live .num') && !/score|points/i.test(txt(d, '#live')), txt(d, '#live'));
   submit(w, d.getElementById('fReq')); await sleep(150);
   check('new request saved and listed', d.querySelectorAll('.card.req').length === 2 && txt(d, '#toast').startsWith('Sent'), d.querySelectorAll('.card.req').length + ' / ' + txt(d, '#toast'));
@@ -191,10 +202,16 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   const mine = db.requests.find(r => r.name === 'Test Film Night');
   check('stored with booth fee and owner', mine && mine.booth_fee === 200 && mine.organizer_id === river.id && mine.status === 'submitted');
   check('PDF is uploaded into the organizer folder', mine && mine.doc_name === 'film-night-plan.pdf' && mine.doc_path.startsWith(mine.organizer_id + '/') && (db.files || {})[mine.doc_path] === 'film-night-plan.pdf', mine && mine.doc_path);
+  check('brand photos are uploaded into the organizer folder', mine && mine.brand_images.length === 2 && mine.brand_images.every(p => p.startsWith(mine.organizer_id + '/')) && /\.jpg$/.test(mine.brand_images[0]) && /\.png$/.test(mine.brand_images[1]) && (db.files || {})[mine.brand_images[0]] === 'booth.jpg', mine && JSON.stringify(mine.brand_images));
+  check('the organizer sees the photos on the request', d.querySelectorAll('.card.req .shots .shot').length === 2);
   check('free-text note is stored', mine && mine.brand_note === 'A Grab photo booth at the entrance.' && mine.audience_note === '', mine && mine.brand_note);
   await go(w, '#edit/' + mine.id);
+  await sleep(60);
+  check('edit shows the saved photos', d.querySelectorAll('#r-shots .shotx').length === 2 && !!d.querySelector('#r-shots img').getAttribute('src'));
+  d.querySelector('#r-shots [data-unkeep="1"]').click(); await sleep(10);
   setv(d, 'r-notes', 'Updated note'); submit(w, d.getElementById('fReq')); await sleep(150);
   check('edit saves', db.requests.find(r => r.id === mine.id).notes === 'Updated note' && txt(d, '#toast').startsWith('Saved'), txt(d, '#toast'));
+  check('a removed photo is dropped on save', db.requests.find(r => r.id === mine.id).brand_images.length === 1);
   d.querySelector('[data-withdraw="' + mine.id + '"]').click(); await sleep(150);
   check('withdraw removes the request', !db.requests.some(r => r.id === mine.id) && d.querySelectorAll('.card.req').length === 1);
   await go(w, '#profile');

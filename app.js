@@ -267,6 +267,9 @@
   // The four scored questions as bars: what the ranking is based on, for a first look.
   const barsHtml = c => { const wt = wsum(); return '<div class="bars4">' + QS.map((x, i) => { const m = num(S.rules.weights[i]) / wt * 100; return '<div class="br"><span>' + T(x[0]) + '</span><span class="mt8"><span style="width:' + (m ? c.p[i] / m * 100 : 0) + '%"></span></span><span class="v">' + T('{a} of {b}', { a: Math.round(c.p[i]), b: Math.round(m) }) + '</span></div>'; }).join('') + '</div>'; };
   // A button that opens the organizer's PDF through a link that works for 10 minutes.
+  // Brand photos: each opens the full photo. The picture loads from a short-lived link (see fillShots).
+  const shotsHtml = paths => '<div class="shots">' + paths.map(p => '<button class="shot" type="button" data-doc="' + esc(p) + '" aria-label="' + T('Open photo') + '"><img alt="" data-img="' + esc(p) + '"></button>').join('') + '</div>';
+  const imgsOf = r => Array.isArray(r.brand_images) ? r.brand_images : [];
   const docBtn = r => '<button class="btn small" type="button" data-doc="' + esc(r.doc_path) + '">' + T('Open PDF') + '</button> <span class="meta">' + esc(r.doc_name) + '</span>';
   // Why staff approved or declined a request (staff only).
   const reasonOf = id => { const d = S.dec.find(x => x.request_id === id); return d ? d.reason : ''; };
@@ -833,6 +836,7 @@
       (r.decision_note ? '<p class="msg"><b>' + T('Message from Grab:') + '</b> ' + esc(r.decision_note) + '</p>' : '') +
       levelHtml(r, c) + resultsHtml(r) +
       (r.doc_path ? '<div class="doc"><span>' + T('Attached: {f}', { f: esc(r.doc_name) }) + '</span><button class="btn small" type="button" data-doc="' + esc(r.doc_path) + '">' + T('Open PDF') + '</button></div>' : '') +
+      (imgsOf(r).length ? shotsHtml(imgsOf(r)) : '') +
       (c.dt >= 0 ? kitHtml(r) : '') +
       (open ? tipsHtml(c) : '') +
       (acts ? '<div class="row-end">' + acts + '</div>' : '') +
@@ -948,6 +952,10 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     </div>
     <div class="formsec">${secHead(3)}
       <fieldset id="r-vis"><legend>${T('What Grab gets')}</legend>${VIS.map((o, i) => box('vis', i, o, d.visibility)).join('')}</fieldset>
+      <div class="f"><label for="r-img">${T('Photos of where Grab will show (optional)')}</label>
+        <div class="shots edit" id="r-shots"></div>
+        <input id="r-img" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+        <span class="hint">${T('Up to 4 photos, 5 MB each. For example, the booth spot, the stage, or sponsor logos at a past event.')}</span></div>
       ${noteBox(3, T("Other ideas for Grab's brand (optional)"), T('For example, a Grab photo booth or Grab colors on the stage.'))}
     </div>
     <div class="formsec"><h2>${T('What you ask from Grab')}</h2>
@@ -978,6 +986,35 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       return v;
     };
     const f = $('#fReq');
+    // Brand photos: the ones already saved (keep), and new ones picked in this form (added). Each has a Remove button.
+    const keep = ex ? imgsOf(ex).slice() : [];
+    let added = [];
+    const drawShots = () => {
+      const old = keep.map((p, i) => '<span class="shotx"><img alt="" data-img="' + esc(p) + '"><button class="btn small" type="button" data-unkeep="' + i + '">' + T('Remove') + '</button></span>');
+      const fresh = added.map((x, i) => '<span class="shotx"><img alt="" src="' + x.url + '"><button class="btn small" type="button" data-unadd="' + i + '">' + T('Remove') + '</button></span>');
+      $('#r-shots').innerHTML = old.concat(fresh).join('');
+      $('#r-shots').hidden = !(keep.length + added.length);
+    };
+    $('#r-img').addEventListener('change', ev => {
+      const files = [...(ev.target.files || [])];
+      ev.target.value = '';
+      const errEl = $('#err');
+      errEl.textContent = '';
+      for (const file of files) {
+        if (keep.length + added.length >= 4) { errEl.textContent = T('You can add up to 4 photos.'); break; }
+        if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { errEl.textContent = T('Photos must be JPG, PNG or WebP.'); continue; }
+        if (file.size > 5 * 1024 * 1024) { errEl.textContent = T('Each photo must be 5 MB or smaller.'); continue; }
+        added.push({ file, url: URL.createObjectURL ? URL.createObjectURL(file) : '' });
+      }
+      drawShots();
+    });
+    $('#r-shots').addEventListener('click', ev => {
+      const k = ev.target.closest('[data-unkeep]'), a = ev.target.closest('[data-unadd]');
+      if (k) keep.splice(+k.dataset.unkeep, 1);
+      if (a) { const x = added.splice(+a.dataset.unadd, 1)[0]; try { URL.revokeObjectURL(x.url); } catch (e) { /* nothing to free */ } }
+      if (k || a) drawShots();
+    });
+    drawShots();
     const draw = () => { const v = read(); $('#live').innerHTML = liveHtml(v, calc(v)); };
     f.addEventListener('input', draw);
     f.addEventListener('change', draw);
@@ -1006,6 +1043,16 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
           if (up.error) throw up.error;
           row.doc_path = path; row.doc_name = file.name.slice(0, 200);
         }
+        // New brand photos go into the same private folder.
+        const paths = keep.slice();
+        for (const x of added) {
+          const ext = x.file.type === 'image/png' ? 'png' : x.file.type === 'image/webp' ? 'webp' : 'jpg';
+          const path = S.user.id + '/' + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + paths.length) + '.' + ext;
+          const up = await sb.storage.from('docs').upload(path, x.file, { contentType: x.file.type, upsert: false });
+          if (up.error) throw up.error;
+          paths.push(path);
+        }
+        row.brand_images = paths;
         if (ex) await q(sb.from('requests').update(row).eq('id', ex.id).select().single());
         else await q(sb.from('requests').insert(row).select().single());
         await loadAll();
@@ -1077,7 +1124,8 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
       [T('Cost estimate'), cost],
       [T('Suggested'), suggest],
       r.status === 'info' ? [T('Waiting for the organizer'), esc(r.decision_note)] : null,
-      r.doc_path ? [T('Document'), docBtn(r)] : null
+      r.doc_path ? [T('Document'), docBtn(r)] : null,
+      imgsOf(r).length ? [T('Brand photos'), shotsHtml(imgsOf(r))] : null
     ];
     const more = [
       [T('Venue'), esc(r.venue || T('Venue not given'))],
@@ -1213,7 +1261,7 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
       '<span class="chip ' + pill[0] + '">' + esc(pill[1]) + '</span>' +
       (f ? '' : '<span class="track" aria-hidden="true"><span class="fill' + (c.score < line ? ' low' : '') + '" style="width:' + c.score + '%"></span><span class="thr" style="left:' + line + '%"></span></span>') +
       '</span><span class="sc">' + (f ? '<span class="small">' + T('No score') + '</span>' : c.score) + '</span></button>' +
-      '<div class="det" id="d-' + id + '"' + (o ? '' : ' hidden') + '>' + scoreHtml(c) + kvHtml([[T('Asks for'), esc(asks(r))], [T('Cost estimate'), money(c.cost)]].concat(noteRows(r), [r.doc_path ? [T('Document'), docBtn(r)] : null, reasonOf(r.id) ? [T('Why this decision'), esc(reasonOf(r.id))] : null, r.decision_note ? [T('Message from Grab'), esc(r.decision_note)] : null])) + '</div></li>';
+      '<div class="det" id="d-' + id + '"' + (o ? '' : ' hidden') + '>' + scoreHtml(c) + kvHtml([[T('Asks for'), esc(asks(r))], [T('Cost estimate'), money(c.cost)]].concat(noteRows(r), [r.doc_path ? [T('Document'), docBtn(r)] : null, imgsOf(r).length ? [T('Brand photos'), shotsHtml(imgsOf(r))] : null, reasonOf(r.id) ? [T('Why this decision'), esc(reasonOf(r.id))] : null, r.decision_note ? [T('Message from Grab'), esc(r.decision_note)] : null])) + '</div></li>';
   }
   function tabAll(el, rk) {
     const line = num(S.rules.review_line), mark = '<li class="div" aria-hidden="true">' + T('Review line: score {l}', { l: line }) + '</li>';
@@ -1648,6 +1696,24 @@ ${tabBar(ATABS.map(t => '<a href="#admin/' + t[0] + '" class="' + (t[0] === tab 
     ta.style.height = 'auto';
     ta.style.height = Math.min(140, ta.scrollHeight) + 'px';
   });
+  // Photo thumbnails load from short-lived links to the private files. A link is kept for 9 of its 10 minutes.
+  const shotUrls = new Map();
+  let shotTimer = 0;
+  function fillShots() {
+    $$('img[data-img]:not([src])').forEach(async img => {
+      const p = img.dataset.img, hit = shotUrls.get(p);
+      if (hit && hit.until > Date.now()) { img.src = hit.url; return; }
+      img.setAttribute('src', '');
+      img.onerror = () => { const box = img.closest('.shot, .shotx'); if (box) box.classList.add('gone'); };
+      try {
+        const { data, error } = await sb.storage.from('docs').createSignedUrl(p, 600);
+        if (error || !data) throw error;
+        shotUrls.set(p, { url: data.signedUrl, until: Date.now() + 540000 });
+        img.src = data.signedUrl;
+      } catch (e) { img.closest('.shot, .shotx') && img.closest('.shot, .shotx').classList.add('gone'); }
+    });
+  }
+  if (window.MutationObserver) new MutationObserver(() => { clearTimeout(shotTimer); shotTimer = setTimeout(fillShots, 30); }).observe(app, { childList: true, subtree: true });
   app.addEventListener('click', async ev => {
     const t = ev.target;
     const cp = t.closest('[data-copy]');

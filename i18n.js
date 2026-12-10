@@ -577,6 +577,14 @@ window.EP_KM = {
   "Check the details and try again.": "សូមពិនិត្យព័ត៌មាន ហើយព្យាយាមម្តងទៀត។",
   "Event Partner could not make your account. Try again in a minute.": "Event Partner មិនអាចបង្កើតគណនីរបស់អ្នកបានទេ។ សូមព្យាយាមម្តងទៀតក្នុងរយៈពេលមួយនាទី។",
   "Your account is ready. Sign in with your email and password.": "គណនីរបស់អ្នករួចរាល់ហើយ។ សូមចូលគណនីដោយអ៊ីមែល និងពាក្យសម្ងាត់របស់អ្នក។",
+  "Open photo": "បើករូបថត",
+  "Photos of where Grab will show (optional)": "រូបថតកន្លែងដែល Grab នឹងបង្ហាញ (មិនចាំបាច់)",
+  "Up to 4 photos, 5 MB each. For example, the booth spot, the stage, or sponsor logos at a past event.": "រហូតដល់ ៤ រូប ទំហំមិនលើស 5 MB ក្នុងមួយរូប។ ឧទាហរណ៍ កន្លែងស្តង់ ឆាក ឬស្លាកសញ្ញាអ្នកឧបត្ថម្ភនៅព្រឹត្តិការណ៍មុន។",
+  "Remove": "ដកចេញ",
+  "You can add up to 4 photos.": "អ្នកអាចបន្ថែមរូបថតបានរហូតដល់ ៤ រូប។",
+  "Photos must be JPG, PNG or WebP.": "រូបថតត្រូវតែជា JPG, PNG ឬ WebP។",
+  "Each photo must be 5 MB or smaller.": "រូបថតនីមួយៗត្រូវមានទំហំ 5 MB ឬតូចជាងនេះ។",
+  "Brand photos": "រូបថតម៉ាក",
 };
 
 /* Day and month names for dates, Sunday first and January first. */

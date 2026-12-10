@@ -329,6 +329,10 @@ alter table public.requests
   add column if not exists doc_name text not null default '' check (char_length(doc_name) <= 200);
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('docs', 'docs', false, 10485760, '{application/pdf}') on conflict (id) do nothing;
+-- Up to 4 photos of where Grab's brand will show (booth spot, stage, a past event), in the same private bucket.
+alter table public.requests add column if not exists brand_images text[] not null default '{}'
+  check (cardinality(brand_images) <= 4);
+update storage.buckets set allowed_mime_types = '{application/pdf,image/jpeg,image/png,image/webp}' where id = 'docs';
 -- Organizers upload only into their own folder (named by their user id). Staff read every file.
 create policy "docs upload own folder" on storage.objects for insert to authenticated
   with check (bucket_id = 'docs' and (storage.foldername(name))[1] = (select auth.uid())::text);

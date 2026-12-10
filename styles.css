@@ -539,3 +539,14 @@ html[lang=km] .btn{white-space:normal;line-height:1.4;text-align:center;padding-
 html[lang=km] .small,html[lang=km] .meta,html[lang=km] .hint,html[lang=km] .tl li,html[lang=km] .checks,html[lang=km] .br,html[lang=km] th,html[lang=km] .chip,html[lang=km] .stub .wd,html[lang=km] .stub .mo,html[lang=km] .stub .when{font-size:14px}
 html[lang=km] .chip{line-height:1.7}
 html[lang=km] .stub .dd{line-height:1.1}
+/* Brand photos: small square thumbnails that open the full photo. */
+.shots{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.shots[hidden]{display:none}
+.shot,.shotx{position:relative;width:96px;height:96px;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--fill)}
+.shot{cursor:zoom-in}
+.shot img,.shotx img{display:block;width:100%;height:100%;object-fit:cover}
+.shot img[src=""],.shotx img[src=""]{visibility:hidden}
+.shot.gone,.shotx.gone{display:none}
+.shots.edit .shotx{width:120px;height:120px}
+.shotx .btn{position:absolute;right:6px;bottom:6px;min-height:30px;padding:0 10px;font-size:13px;background:var(--paper)}
+.card.req .shots{margin:12px 0}
