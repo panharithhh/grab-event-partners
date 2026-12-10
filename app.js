@@ -1016,8 +1016,8 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
   const orgOf = id => S.orgs.find(o => o.id === id) || {};
   function defaultNote(kind, amount, r) {
     if (kind === 'approve') return r && num(r.booth_fee) > 0
-      ? T('Approved: up to {m} in support, including the booth fee. Please put the Grab QR code on your tickets, posts and signs.', { m: money(amount) })
-      : T('Approved: up to {m} in support. Please put the Grab QR code on your tickets, posts and signs.', { m: money(amount) });
+      ? T('Approved: up to {m} in support, including the booth fee. Grab looks forward to your event.', { m: money(amount) })
+      : T('Approved: up to {m} in support. Grab looks forward to your event.', { m: money(amount) });
     return T("Thank you for your request. Grab can't fund this event this time. Your free kit still works.");
   }
   function qCard(x) {
@@ -1057,8 +1057,8 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
     <details class="more"><summary>${T('More details')}</summary>${barsHtml(c)}${kvHtml(more)}${past}<h4>${T('Checks')}</h4><ul class="checks">${c.checks.map(k => '<li class="' + (k[1] ? 'ok' : 'no') + '"><b>' + (k[1] ? T('Pass') : T('Fail')) + '</b> ' + T('{a}. {b}', { a: esc(k[0]), b: esc(k[2]) }) + '</li>').join('')}</ul></details>
   </div>
   <div class="qact">
-    <div class="ai ai-${p.act}"><span class="ai-k">${T('AI suggestion')}</span><b>${ACT[p.act]()}</b><p>${esc(p.text)}</p></div>
-    <button class="btn main" type="button" data-decide="${esc(r.id)}">${T('Decide')}</button>
+    <div class="ai ai-${p.act}"><span class="ai-k">${T('AI suggestion')}</span><p>${esc(p.text)}</p></div>
+    <div class="acts">${['approve', 'info', 'decline'].map(a => '<button type="button" class="act act-' + a + (a === p.act ? ' pick' : '') + '" data-decide="' + esc(r.id) + '" data-act="' + a + '"><span>' + ACT[a]() + '</span>' + (a === p.act ? '<em>' + T('AI pick') + '</em>' : '') + '</button>').join('')}</div>
   </div>
 </article>`;
   }
@@ -1077,26 +1077,26 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
   '</tbody></table></div>' : ''}`;
     $$('[data-decide]', el).forEach(b => b.addEventListener('click', () => {
       const x = rk.rows.find(y => y.q.id === b.dataset.decide);
-      if (x) openDecide(x);
+      if (x) openDecide(x, b.dataset.act);
     }));
   }
   // The suggestion on each card. For now it is fixed text made from the score and the budget, not a model.
   // act: what to do. text: why. ask: the message for "ask for details or suggest".
-  const ACT = { approve: () => T('Approve'), info: () => T('Ask for details or suggest'), decline: () => T('Decline') };
-  const terms = () => T('Terms: 1. Use the support only for this event. 2. Put the Grab QR code on your tickets, posts and signs. 3. Send your event results in Event Partner within 7 days after the event. 4. Tell Grab before you change the date, venue or size of the event. Grab can stop the support if the event changes.');
+  const ACT = { approve: () => T('Approve'), info: () => T('Ask for details'), decline: () => T('Decline') };
+  const terms = () => T('Terms: 1. Use the support only for this event. 2. Send your event results in Event Partner within 7 days after the event. 3. Tell Grab before you change the date, venue or size of the event. Grab can stop the support if the event changes.');
   function aiPick(x) {
     const s = x.c.score, left = money(x.sugg);
-    const ask = x.st === 'part' ? T('Thank you for your request. Grab can support up to {m} this month. Please lower your ask to {m}, show the Grab QR code in more places, and send your request again.', { m: left })
+    const ask = x.st === 'part' ? T('Thank you for your request. Grab can support up to {m} this month. Please lower your ask to {m} and send your request again.', { m: left })
       : x.st === 'wait' ? T('Thank you for your request. The budget for this month is used up. Please move your ask to next month or make it smaller, then send your request again.')
-      : T('Thank you for your request. Please tell us where people will see the Grab QR code, and add photos or links from your past events. Then send your request again.');
+      : T('Thank you for your request. Please tell us how people will see Grab at your event, and add photos or links from your past events. Then send your request again.');
     if (x.st === 'wait') return s < 70 ? { act: 'decline', ask, text: T('Score {s}. No budget is left this month, and the plan is not strong enough to wait.', { s }) }
       : { act: 'info', ask, text: T('Good event, score {s}, but no budget is left this month.', { s }) };
     if (x.st === 'part') return { act: 'info', ask, text: T('Good event, score {s}, but it asks for {c} and only {m} is left this month.', { s, c: money(x.c.cost), m: left }) };
     if (s >= 75) return { act: 'approve', ask, text: T('Score {s}, within budget, {n} people expected.', { s, n: fmt(x.q.people) }) };
     return { act: 'info', ask, text: T('Score {s}, close to the review line of {l}. Ask for more proof that many people will see Grab.', { s, l: num(S.rules.review_line) }) };
   }
-  // The decision pop-up: the suggestion, the three choices, and only the boxes the chosen one needs.
-  function openDecide(x) {
+  // The decision pop-up for the button staff clicked: only the boxes that decision needs.
+  function openDecide(x, act) {
     const r = x.q, org = orgOf(r.organizer_id), p = aiPick(x);
     let d = $('#decide');
     if (!d) { d = document.createElement('dialog'); d.id = 'decide'; d.className = 'decide'; d.setAttribute('aria-labelledby', 'decT'); document.body.appendChild(d); }
@@ -1104,9 +1104,8 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
     const WHY = { approve: T('Why approve? Only Grab sees this.'), info: T('Why ask? Only Grab sees this. Optional.'), decline: T('Why decline? Only Grab sees this.') };
     const MSG = { approve: T('Message to the organizer'), info: T('Message to the organizer'), decline: T('Message to the organizer. Optional.') };
     d.innerHTML = `<form novalidate>
+<p class="dk dk-${act}">${ACT[act]()}</p>
 <h2 id="decT">${esc(r.name)}</h2>
-<div class="ai ai-${p.act}"><span class="ai-k">${T('AI suggestion')}</span><b>${ACT[p.act]()}</b><p>${esc(p.text)}</p></div>
-<fieldset class="picks3"><legend>${T('Your decision')}</legend>${['approve', 'info', 'decline'].map(a => '<label class="pk pk-' + a + '"><input type="radio" name="act" value="' + a + '"' + (a === p.act ? ' checked' : '') + '><span>' + ACT[a]() + '</span>' + (a === p.act ? '<em>' + T('AI pick') + '</em>' : '') + '</label>').join('')}</fieldset>
 <label data-for="approve">${T('Amount to approve ($)')}<input type="number" min="0" step="10" name="amount" value="${Math.round(x.sugg || 0)}"></label>
 <label><span data-why></span><textarea name="reason" maxlength="500"></textarea></label>
 <label><span data-msg></span><textarea name="note" maxlength="600"></textarea></label>
@@ -1119,7 +1118,7 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
     let typed = false;
     const draft = a => a === 'approve' ? defaultNote('approve', Math.max(0, Math.round(+el.amount.value || 0)), r) : a === 'info' ? p.ask : '';
     const show = () => {
-      const a = el.act.value;
+      const a = act;
       $$('[data-for]', f).forEach(n => { n.hidden = n.dataset.for !== a; });
       $('[data-why]', f).textContent = WHY[a]; $('[data-msg]', f).textContent = MSG[a];
       el.note.placeholder = a === 'decline' ? defaultNote('decline') : '';
@@ -1128,15 +1127,14 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
       if (!typed) el.note.value = draft(a);
       err.textContent = '';
     };
-    $$('input[name=act]', f).forEach(i => i.addEventListener('change', show));
     el.note.addEventListener('input', () => { typed = true; });
-    el.amount.addEventListener('input', () => { if (!typed && el.act.value === 'approve') el.note.value = draft('approve'); });
+    el.amount.addEventListener('input', () => { if (!typed && act === 'approve') el.note.value = draft('approve'); });
     const shut = () => { if (d.open) { if (d.close) d.close(); else d.open = false; } };
     $('[data-cancel]', f).addEventListener('click', shut);
     show();
     f.addEventListener('submit', async ev => {
       ev.preventDefault();
-      const act = el.act.value, amount = Math.max(0, Math.round(+el.amount.value || 0)), note = el.note.value.trim(), reason = el.reason.value.trim();
+      const amount = Math.max(0, Math.round(+el.amount.value || 0)), note = el.note.value.trim(), reason = el.reason.value.trim();
       if (act === 'approve' && !(amount > 0)) { err.textContent = T('Enter the amount to approve.'); el.amount.focus(); return; }
       if (act !== 'info' && reason.length < 3) { err.textContent = T('Write a short reason for this decision.'); el.reason.focus(); return; }
       if (act === 'info' && !note) { err.textContent = T('Write which details you need.'); el.note.focus(); return; }

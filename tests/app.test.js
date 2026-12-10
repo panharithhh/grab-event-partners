@@ -218,14 +218,18 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   docRow.querySelector('[data-doc]').click(); await sleep(60);
   check('Open PDF opens a short-lived link in a new tab', !!w.__opened && w.__opened.location.href === 'https://files.example/org/concert-plan.pdf?token=t', w.__opened && w.__opened.location.href);
   check('score bars sit under More details', !!q1[0].querySelector('.more .bars4') && !q1[0].querySelector('.qbody > .bars4'));
-  // The card shows the suggestion. Decide opens the pop-up with the suggestion picked.
-  check('card shows the AI suggestion', txt(q1[0], '.ai b') === 'Ask for details or suggest' && txt(q1[0], '.ai p').includes('only $1,025 is left'), txt(q1[0], '.ai'));
-  q1[0].querySelector('[data-decide]').click(); await sleep(30);
+  // The card shows the suggestion and three buttons. Each button opens the pop-up for that decision.
+  const pick = c => [...c.querySelectorAll('.act')].map(x => x.dataset.act + (x.classList.contains('pick') ? '*' : '')).join(' ');
+  check('card shows the AI suggestion and the three decisions', txt(q1[0], '.ai p').includes('only $1,025 is left') && pick(q1[0]) === 'approve info* decline' && txt(q1[0], '.act.pick em') === 'AI pick', pick(q1[0]));
+  q1[0].querySelector('[data-act=info]').click(); await sleep(30);
   let dec = d.getElementById('decide'), df = dec.querySelector('form');
-  check('Decide opens the pop-up with the AI pick chosen', dec.open && df.elements.act.value === 'info' && txt(dec, '.pk em') === 'AI pick' && df.elements.note.value.includes('lower your ask to $1,025'), df.elements.act.value);
-  check('ask shows the resubmit note, not the amount or terms', !dec.querySelector('[data-for=info]').hidden && dec.querySelector('[data-for=approve]').hidden);
-  df.querySelector('input[value=approve]').click(); await sleep(20);
-  check('approve shows the amount, the terms and the default message', !dec.querySelector('.terms').hidden && df.elements.amount.value === '1025' && df.elements.note.value.startsWith('Approved: up to $1,025') && txt(dec, '[data-go]') === 'Approve', txt(dec, '[data-go]'));
+  check('Ask for details opens its pop-up with the suggested message', dec.open && txt(dec, '.dk') === 'Ask for details' && df.elements.note.value.includes('lower your ask to $1,025') && !dec.querySelector('[data-for=info]').hidden && dec.querySelector('[data-for=approve]').hidden, txt(dec, '.dk'));
+  dec.querySelector('[data-cancel]').click(); await sleep(20);
+  check('Cancel closes the pop-up', !dec.open);
+  q1[0].querySelector('[data-act=approve]').click(); await sleep(30);
+  dec = d.getElementById('decide'); df = dec.querySelector('form');
+  check('Approve shows the amount, the terms and the default message', !dec.querySelector('.terms').hidden && df.elements.amount.value === '1025' && df.elements.note.value === 'Approved: up to $1,025 in support. Grab looks forward to your event.' && txt(dec, '[data-go]') === 'Approve', df.elements.note.value);
+  check('no QR code in the decision texts', !/QR/.test(dec.textContent + df.elements.note.value));
   submit(w, df); await sleep(120);
   check('approve needs a short reason', txt(dec, '.err') === 'Write a short reason for this decision.' && db.requests.find(r => r.name === 'Riverside Concert Night').status === 'submitted', txt(dec, '.err'));
   df.elements.reason.value = 'Big student crowd, late finish, verified partner.';
@@ -233,16 +237,17 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   const concert = db.requests.find(r => r.name === 'Riverside Concert Night');
   check('the pop-up closes after a decision', !dec.open);
   check('reason is saved for staff only', db.decisions.length === 1 && db.decisions[0].action === 'approve' && db.decisions[0].reason.startsWith('Big student crowd'), JSON.stringify(db.decisions));
-  check('approve saves status and amount, with the terms', concert.status === 'approved' && concert.approved_amount === 1025 && concert.decision_note.startsWith('Approved: up to $1,025') && concert.decision_note.includes('Terms: 1. Use the support only for this event.'), concert.decision_note);
+  check('approve saves status and amount, with the terms', concert.status === 'approved' && concert.approved_amount === 1025 && concert.decision_note.startsWith('Approved: up to $1,025') && concert.decision_note.includes('Terms: 1. Use the support only for this event.') && !/QR/.test(concert.decision_note), concert.decision_note);
   const apMsg = db.messages.find(m => m.request_id === concert.id && m.kind === 'approve');
   check('the approval goes into the chat and is emailed', !!apMsg && apMsg.from_staff && apMsg.body.startsWith('Approved: up to $1,025') && (db.notified || []).includes(apMsg.id), JSON.stringify(db.messages.map(m => [m.kind, m.body])));
   check('queue now has 1 card', d.querySelectorAll('.qcard').length === 1, d.querySelectorAll('.qcard').length);
   const q2 = d.querySelector('.qcard');
-  q2.querySelector('[data-decide]').click(); await sleep(30);
+  q2.querySelector('[data-act=approve]').click(); await sleep(30);
   dec = d.getElementById('decide'); df = dec.querySelector('form');
-  df.querySelector('input[value=approve]').click(); await sleep(20);
   check('unverified organizer button says verify', txt(dec, '[data-go]') === 'Verify and approve', txt(dec, '[data-go]'));
-  df.querySelector('input[value=info]').click(); await sleep(20);
+  dec.querySelector('[data-cancel]').click(); await sleep(20);
+  q2.querySelector('[data-act=info]').click(); await sleep(30);
+  dec = d.getElementById('decide'); df = dec.querySelector('form');
   df.elements.note.value = ''; submit(w, df); await sleep(60);
   check('ask needs a message', txt(dec, '.err') === 'Write which details you need.', txt(dec, '.err'));
   df.elements.note.value = 'Please confirm the venue capacity.';

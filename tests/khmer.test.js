@@ -173,12 +173,13 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
     left = leftovers(d, allow()); check('Khmer staff tab "' + tab + '" has no English left', !left.length, left.join(' '));
   }
   await go(w, '#grab/queue');
-  d.querySelector('[data-decide]').click(); await sleep(30);
-  let dec = d.getElementById('decide'), qf = dec.querySelector('form');
-  check('Khmer: the decision pop-up', dec.open && txt(dec, '.ai-k') === KM['AI suggestion'] && txt(dec, 'legend') === KM['Your decision']);
+  left = leftovers(d, allow()); check('Khmer card buttons have no English left', !left.length, left.join(' '));
+  let dec, qf;
   for (const a of ['approve', 'info', 'decline']) {
-    qf.querySelector('input[value=' + a + ']').click(); await sleep(20);
-    left = leftovers(d, allow()); check('Khmer pop-up "' + a + '" has no English left', !left.length, left.join(' '));
+    d.querySelector('.qcard [data-act=' + a + ']').click(); await sleep(30);
+    dec = d.getElementById('decide'); qf = dec.querySelector('form');
+    left = leftovers(d, allow()); check('Khmer pop-up "' + a + '" has no English left', dec.open && !left.length, left.join(' '));
+    if (a !== 'decline') { dec.querySelector('[data-cancel]').click(); await sleep(20); }
   }
   qf.elements.reason.value = 'ចំណតងាយស្រួល ភ្ញៀវមិនត្រូវការជិះ។';
   submit(w, qf); await sleep(150);

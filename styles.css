@@ -291,20 +291,23 @@ details.more summary:hover{color:var(--g)}
 /* The decision pop-up */
 dialog.decide{width:min(560px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);overflow:auto;padding:24px}
 .decide form{display:grid;gap:14px}
-.decide .ai{background:var(--cloud)}
 .decide label{display:grid;gap:6px;font-size:14px;font-weight:600}
 .decide input[type=number],.decide textarea{width:100%;min-height:48px;padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:var(--paper);font-size:16px}
 .decide textarea{min-height:84px;font-size:15px;resize:vertical}
+.decide textarea[name=note]{min-height:132px}
+.decide [hidden]{display:none!important}
 .decide input[type=number]:focus,.decide textarea:focus{outline:none;border-color:var(--g);box-shadow:0 0 0 3px rgba(0,177,79,.18)}
-.picks3{display:grid;gap:8px;margin:0;padding:0;border:0}
-.picks3 legend{margin-bottom:8px;padding:0;font-size:14px;font-weight:600}
-.decide .pk{display:flex;align-items:center;gap:10px;min-height:52px;padding:10px 14px;border:2px solid var(--line);border-radius:999px;font-size:16px;font-weight:700;cursor:pointer}
-.pk input{width:18px;height:18px;margin:0;accent-color:var(--ink)}
-.pk em{margin-left:auto;padding:2px 9px;border-radius:999px;background:var(--cloud);font-size:12px;font-style:normal;font-weight:600;color:var(--ink2)}
-.pk-approve{color:var(--g700)}.pk-info{color:var(--amber)}.pk-decline{color:var(--red)}
-.pk-approve:has(input:checked){border-color:var(--g);background:var(--g50)}
-.pk-info:has(input:checked){border-color:#E8A100;background:var(--amberbg)}
-.pk-decline:has(input:checked){border-color:var(--red);background:var(--redbg)}
+/* The three decisions on each card. The colour says which one; "AI pick" marks the suggestion. */
+.acts{display:grid;gap:8px}
+.act{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:8px 16px;border:2px solid currentColor;border-radius:999px;background:var(--paper);font-size:16px;font-weight:700;cursor:pointer;transition:background .15s var(--ease)}
+.act-approve{color:var(--g700)}.act-info{color:var(--amber)}.act-decline{color:var(--red)}
+.act-approve:hover{background:var(--g50)}.act-info:hover{background:var(--amberbg)}.act-decline:hover{background:var(--redbg)}
+.act.pick.act-approve{background:var(--g);border-color:var(--g);color:#fff}
+.act.pick.act-info{background:#E8A100;border-color:#E8A100;color:var(--ink)}
+.act.pick.act-decline{background:var(--red);border-color:var(--red);color:#fff}
+.act em{padding:1px 8px;border-radius:999px;background:rgba(255,255,255,.9);color:var(--ink);font-size:12px;font-style:normal;font-weight:600}
+.dk{font-size:14px;font-weight:700}.dk-approve{color:var(--g700)}.dk-info{color:var(--amber)}.dk-decline{color:var(--red)}
+.decide h2{margin-top:-8px}
 .terms{display:grid;gap:6px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;font-size:14px}
 .terms p{color:var(--ink2)}
 .decide .row-end{margin-top:4px}
