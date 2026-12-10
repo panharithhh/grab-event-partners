@@ -502,7 +502,10 @@
     S.user = null; // so the sign-out below does not start a second boot
     S.onceUser = null;
     try { localStorage.removeItem(ONCE_KEY); } catch (e) { /* storage is blocked */ }
-    try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { /* the session is gone already */ }
+    // Tell the server, but do not wait long. If the server has ended the session already, it answers 403 and the
+    // library keeps the old sign-in. So this browser forgets the sign-in itself, whatever the server says.
+    try { await Promise.race([sb.auth.signOut({ scope: 'local' }), new Promise(r => setTimeout(r, 3000))]); } catch (e) { /* the session is gone already */ }
+    try { Object.keys(localStorage).filter(k => /^sb-.*-auth-token/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (e) { /* storage is blocked */ }
   }
   async function portalCall(action, body) {
     try {
