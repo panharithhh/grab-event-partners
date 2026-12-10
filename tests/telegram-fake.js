@@ -8,6 +8,7 @@ const tokenFor = (db, id) => { db.tokens = db.tokens || {}; const t = 'tok-' + c
 // db.tgOpen keeps the account each Telegram user has open: 'organizer', 'staff', or null after a sign-out.
 exports.tmaFake = function tmaFake(db) {
   db.tgOpen = db.tgOpen || {};
+  db.tgOutAt = db.tgOutAt || {}; // when each Telegram user last signed out: in the app, or with the bot's /logout
   return function tma(body, uid) {
     const u = (db.tgInit || {})[body.init];
     if (!u) return { state: 'invalid' };
@@ -21,13 +22,13 @@ exports.tmaFake = function tmaFake(db) {
     };
     const name = [u.first_name, u.last_name].filter(Boolean).join(' ');
     const signin = () => {
-      const list = accounts(), open = db.tgOpen[u.id];
-      if (open === null && list.length) return { state: 'out', name, accounts: list.map(a => ({ kind: a.kind, name: a.name })) };
+      const list = accounts(), open = db.tgOpen[u.id], out_at = db.tgOutAt[u.id] || null;
+      if (open === null && list.length) return { state: 'out', name, out_at, accounts: list.map(a => ({ kind: a.kind, name: a.name })) };
       const a = list.find(x => x.kind === open) || list[0];
-      return a ? tokenFor(db, a.id) : { state: 'new', name };
+      return a ? Object.assign(tokenFor(db, a.id), { out_at }) : { state: 'new', name, out_at };
     };
     if (body.action === 'signin') return signin();
-    if (body.action === 'signout') { db.tgOpen[u.id] = null; return { ok: true }; }
+    if (body.action === 'signout') { db.tgOpen[u.id] = null; db.tgOutAt[u.id] = new Date().toISOString(); return { ok: true }; }
     if (body.action === 'pick') {
       const a = accounts().find(x => x.kind === body.kind);
       if (!a) return { ok: false };
@@ -65,6 +66,12 @@ exports.tmaFake = function tmaFake(db) {
       return { ok: true, as: 'organizer' };
     }
   };
+};
+
+// The bot's /logout (supabase/functions/tg-bot): this Telegram user is signed out of Event Partner.
+exports.botLogout = function botLogout(db, tgId) {
+  (db.tgOpen = db.tgOpen || {})[tgId] = null;
+  (db.tgOutAt = db.tgOutAt || {})[tgId] = new Date(Date.now() + 1).toISOString();
 };
 
 // A fake of supabase/functions/portal. db.onceLinks maps a one-time code from the bot's /link to its account.

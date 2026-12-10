@@ -24,13 +24,16 @@ export const TEXT = {
       "<b>Event organizers</b> ask Grab to support their events there.\n" +
       "<b>Grab staff</b> review the requests there. The first time, sign in with the email and password you were given. After that, Telegram signs you in.\n\n" +
       "On a computer, open this chat in Telegram Desktop, or send /link. The bot sends a one-time link that opens Event Partner in your browser.\n\n" +
-      "To use another account, tap <b>Sign out</b> at the top of Event Partner.\n\nភាសាខ្មែរ: /khmer",
+      "To use another account, send /logout, or tap <b>Sign out</b> at the top of Event Partner.\n\nភាសាខ្មែរ: /khmer",
     link: (name: string, kind: Kind) => `Your one-time link is ready. It opens Event Partner in a browser, for example on a computer, ` +
       `and signs you in as <b>${html(name)}</b> (${kind === "staff" ? "Grab staff" : "organizer"}).\n\n` +
       `The link works once, within ${LINK_MINUTES} minutes. Do not share it.`,
     linkButton: "Open in a browser",
     noAccount: "You need an Event Partner account before you can use /link. Set one up first.\n\n",
     linkFailed: "The link could not be made. Try again in a minute.",
+    logout: "You are signed out of Event Partner. Tap the button to choose an account, or to sign in with another one.",
+    logoutButton: "Choose an account",
+    failed: "That did not work. Try again in a minute.",
     other: "ភាសាខ្មែរ",
     oldButton: "This button no longer works. Event Partner opens here in Telegram now.",
   },
@@ -48,13 +51,16 @@ export const TEXT = {
       "<b>អ្នករៀបចំព្រឹត្តិការណ៍</b> ស្នើសុំ Grab ឱ្យគាំទ្រព្រឹត្តិការណ៍របស់ពួកគេនៅទីនោះ។\n" +
       "<b>បុគ្គលិក Grab</b> ពិនិត្យសំណើនៅទីនោះ។ លើកដំបូង សូមចូលគណនីដោយអ៊ីមែល និងពាក្យសម្ងាត់ដែលអ្នកបានទទួល។ លើកក្រោយ Telegram នឹងឱ្យអ្នកចូលគណនីដោយស្វ័យប្រវត្តិ។\n\n" +
       "នៅលើកុំព្យូទ័រ សូមបើកការជជែកនេះក្នុងកម្មវិធី Telegram សម្រាប់កុំព្យូទ័រ ឬផ្ញើ /link។ បូតនឹងផ្ញើតំណប្រើម្តង ដែលបើក Event Partner ក្នុងកម្មវិធីរុករករបស់អ្នក។\n\n" +
-      "ដើម្បីប្រើគណនីផ្សេង សូមចុច <b>ចាកចេញ</b> នៅខាងលើ Event Partner។\n\nEnglish: /start",
+      "ដើម្បីប្រើគណនីផ្សេង សូមផ្ញើ /jenh ឬចុច <b>ចាកចេញ</b> នៅខាងលើ Event Partner។\n\nEnglish: /start",
     link: (name: string, kind: Kind) => `តំណប្រើម្តងរបស់អ្នករួចរាល់ហើយ។ វាបើក Event Partner ក្នុងកម្មវិធីរុករក ឧទាហរណ៍នៅលើកុំព្យូទ័រ ` +
       `ហើយឱ្យអ្នកចូលគណនីជា <b>${html(name)}</b> (${kind === "staff" ? "បុគ្គលិក Grab" : "អ្នករៀបចំ"})។\n\n` +
       `តំណនេះប្រើបានតែម្តង ក្នុងរយៈពេល ${LINK_MINUTES} នាទី។ កុំចែករំលែកវាជាមួយអ្នកដទៃ។`,
     linkButton: "បើកក្នុងកម្មវិធីរុករក",
     noAccount: "អ្នកត្រូវមានគណនី Event Partner មុននឹងប្រើ /link បាន។ សូមបង្កើតគណនីជាមុនសិន។\n\n",
     linkFailed: "មិនអាចបង្កើតតំណបានទេ។ សូមព្យាយាមម្តងទៀតក្នុងរយៈពេលមួយនាទី។",
+    logout: "អ្នកបានចាកចេញពី Event Partner ហើយ។ ចុចប៊ូតុងខាងក្រោម ដើម្បីជ្រើសរើសគណនី ឬចូលគណនីផ្សេង។",
+    logoutButton: "ជ្រើសរើសគណនី",
+    failed: "មិនបានសម្រេចទេ។ សូមព្យាយាមម្តងទៀតក្នុងរយៈពេលមួយនាទី។",
     other: "English",
     oldButton: "ប៊ូតុងនេះលែងប្រើបានហើយ។ ឥឡូវនេះ Event Partner បើកនៅក្នុង Telegram។",
   },
@@ -72,21 +78,26 @@ export const COMMANDS = [
   { command: "start", description: "Start in English" },
   { command: "khmer", description: "ចាប់ផ្តើមជាភាសាខ្មែរ (Start in Khmer)" },
   { command: "link", description: "One-time link to open Event Partner in a browser" },
+  { command: "logout", description: "Sign out, to switch account" },
+  { command: "jenh", description: "ចាកចេញ ដើម្បីប្តូរគណនី (Sign out in Khmer)" },
   { command: "help", description: "Help / ជំនួយ" },
 ];
 export const COMMANDS_KM = [
   { command: "start", description: "ចាប់ផ្តើមជាភាសាអង់គ្លេស" },
   { command: "khmer", description: "ចាប់ផ្តើមជាភាសាខ្មែរ" },
   { command: "link", description: "តំណប្រើម្តង ដើម្បីបើក Event Partner ក្នុងកម្មវិធីរុករក" },
+  { command: "logout", description: "ចាកចេញជាភាសាអង់គ្លេស" },
+  { command: "jenh", description: "ចាកចេញ ដើម្បីប្តូរគណនី" },
   { command: "help", description: "ជំនួយ" },
 ];
 
-const KHMER_WORDS = /^(ខ្មែរ|ភាសាខ្មែរ|ចាប់ផ្តើម|ចាប់ផ្ដើម|ជំនួយ)$/;
+const KHMER_WORDS = /^(ខ្មែរ|ភាសាខ្មែរ|ចាប់ផ្តើម|ចាប់ផ្ដើម|ជំនួយ|ចាកចេញ|ចេញ)$/;
 
 // What a message asks for, and in which language to answer.
 // /start is English, /khmer and "/start km" (from a t.me/<bot>?start=km link) are Khmer. Other messages follow
 // the language of the person's Telegram. /link (or the old /newlink) asks for a one-time browser link.
-export function readMessage(text: string, telegramLang = ""): { kind: "welcome" | "help" | "link"; lang: Lang } {
+// /logout signs out, so the person can switch account. /jenh (Khmer for "leave") is the Khmer /logout.
+export function readMessage(text: string, telegramLang = ""): { kind: "welcome" | "help" | "link" | "logout"; lang: Lang } {
   const t = String(text ?? "").trim();
   const cmd = t.startsWith("/") ? t.split(/[\s@]/)[0].toLowerCase() : "";
   const payload = (t.split(/\s+/)[1] ?? "").toLowerCase();
@@ -96,20 +107,26 @@ export function readMessage(text: string, telegramLang = ""): { kind: "welcome" 
   if (cmd === "/english" || cmd === "/en") return { kind: "welcome", lang: "en" };
   if (cmd === "/help") return { kind: "help", lang: own };
   if (cmd === "/link" || cmd === "/newlink") return { kind: "link", lang: payload === "km" ? "km" : payload === "en" ? "en" : own };
-  if (KHMER_WORDS.test(t)) return { kind: t === "ជំនួយ" ? "help" : "welcome", lang: "km" };
+  if (cmd === "/logout" || cmd === "/signout") return { kind: "logout", lang: payload === "km" ? "km" : payload === "en" ? "en" : own };
+  if (cmd === "/jenh" || cmd === "/chenh") return { kind: "logout", lang: "km" };
+  // Khmer words, with or without "/": ចាប់ផ្តើម (start), ជំនួយ (help), ចាកចេញ (sign out). Telegram's command menu only
+  // takes English letters, so these work when typed.
+  const word = t.replace(/^\//, "").split(/\s/)[0];
+  if (KHMER_WORDS.test(word)) return { kind: word === "ជំនួយ" ? "help" : word.endsWith("ចេញ") ? "logout" : "welcome", lang: "km" };
   return { kind: "welcome", lang: own };
 }
 
 // The button under each message that shows it in the other language: "lang:km:welcome", "lang:en:help".
 // A /link message also says whose link it is: "lang:km:link:o" (organizer) or "lang:km:link:s" (Grab staff).
-type Switch = { lang: Lang; kind: "welcome" | "help" } | { lang: Lang; kind: "link"; account: Kind };
-export const switchData = (to: Lang, kind: "welcome" | "help" | "link", account?: Kind) =>
+type Plain = "welcome" | "help" | "logout";
+type Switch = { lang: Lang; kind: Plain } | { lang: Lang; kind: "link"; account: Kind };
+export const switchData = (to: Lang, kind: Plain | "link", account?: Kind) =>
   `lang:${to}:${kind}` + (kind === "link" ? ":" + (account === "staff" ? "s" : "o") : "");
 export function readSwitch(data: string): Switch | null {
-  const m = /^lang:(en|km):(welcome|help|link)(?::([os]))?$/.exec(String(data ?? ""));
+  const m = /^lang:(en|km):(welcome|help|logout|link)(?::([os]))?$/.exec(String(data ?? ""));
   if (!m || (m[2] === "link") !== !!m[3]) return null;
   if (m[2] === "link") return { lang: m[1] as Lang, kind: "link", account: m[3] === "s" ? "staff" : "organizer" };
-  return { lang: m[1] as Lang, kind: m[2] as "welcome" | "help" };
+  return { lang: m[1] as Lang, kind: m[2] as Plain };
 }
 
 // The Mini App address for a button. Khmer buttons open the app in Khmer; English ones keep the app's own choice.
@@ -144,6 +161,14 @@ export function linkMessage(app: string, lang: Lang, who: Account, code: string)
   return {
     text: t.link(who.name, who.kind),
     reply_markup: { inline_keyboard: [[{ text: t.linkButton, url: onceUrl(app, lang, code) }], [{ text: t.other, callback_data: switchData(other, "link", who.kind) }]] },
+  };
+}
+// The answer to /logout: a button that opens Event Partner, where the person chooses an account.
+export function logoutMessage(app: string, lang: Lang) {
+  const t = TEXT[lang], other: Lang = lang === "en" ? "km" : "en";
+  return {
+    text: t.logout,
+    reply_markup: { inline_keyboard: [[{ text: t.logoutButton, web_app: { url: appUrl(app, lang) } }], [{ text: t.other, callback_data: switchData(other, "logout") }]] },
   };
 }
 export function help(app: string, lang: Lang) {

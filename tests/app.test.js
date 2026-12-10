@@ -3,7 +3,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 const fs = require('fs');
 const crypto = require('crypto');
 const qrlib = require('qrcode-generator');
-const { tmaFake, portalFake, fakeTelegram } = require('./telegram-fake');
+const { tmaFake, portalFake, fakeTelegram, botLogout } = require('./telegram-fake');
 const ROOT = require('path').join(__dirname, '..') + '/';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const pad = n => String(n).padStart(2, '0');
@@ -147,12 +147,13 @@ function open(url, db, before) {
   return { w, d: w.document, errors };
 }
 // Opens the Mini App as a Telegram user, the way Telegram opens it: launch data in the address, ?go= for the page.
-function openTg(db, user, go, more) {
+// prep runs before the app starts, for example to put back what the Mini App kept in storage last time.
+function openTg(db, user, go, more, prep) {
   const init = 'tg-init-' + user.id;
   (db.tgInit = db.tgInit || {})[init] = user;
   let tg = null;
   const q = [go ? 'go=' + go : '', more || ''].filter(Boolean).join('&');
-  const r = open('https://event-partner.onrender.com/' + (q ? '?' + q : '') + '#tgWebAppData=x', db, x => { tg = fakeTelegram(x, init, user); });
+  const r = open('https://event-partner.onrender.com/' + (q ? '?' + q : '') + '#tgWebAppData=x', db, x => { tg = fakeTelegram(x, init, user); if (prep) prep(x); });
   return Object.assign(r, { tg });
 }
 // The Telegram accounts of the people in the tests.
@@ -564,6 +565,35 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   await sleep(200);
   check('a demo account stays open even on a Telegram that has its own account', txt(d, 'h1') === 'Demo Events', txt(d, 'h1'));
   check('no script errors with the demo accounts in Telegram', errors.length === 0, errors.join(' || '));
+  w.close();
+
+  // /logout (or /jenh) in the bot: next time, the Mini App asks which account to use. Telegram stays linked.
+  const judge = { id: 4401, first_name: 'Judge', language_code: 'en' };
+  const demoSession = () => ({ id: crypto.randomUUID(), user: { id: demoStaff, email: 'demo-staff@example.com', app_metadata: { demo: true } } });
+  botLogout(db, judge.id);
+  db.presetSession = demoSession();
+  ({ w, d, errors, tg } = openTg(db, judge));
+  await sleep(200);
+  check('after /logout in the bot, a demo account is signed out of the Mini App', !!d.getElementById('fTg') && txt(d, '#who') === '', txt(d, 'h1'));
+  await go(w, '#signin');
+  setv(d, 'in-email', 'demo-staff@example.com'); setv(d, 'in-pw', 'staff123'); submit(w, d.getElementById('fIn')); await sleep(250);
+  const kept = w.localStorage.getItem('ep-tg-out');
+  check('after /logout, the demo account can sign in again', txt(d, 'h1') === 'Partnership review' && kept === db.tgOutAt[judge.id], txt(d, 'h1'));
+  w.close();
+  db.presetSession = demoSession();
+  ({ w, d, errors, tg } = openTg(db, judge, '', '', x => x.localStorage.setItem('ep-tg-out', kept)));
+  await sleep(200);
+  check('a demo account signed in after /logout stays signed in', txt(d, 'h1') === 'Partnership review', txt(d, 'h1'));
+  w.close();
+  botLogout(db, TGU.river.id);
+  delete db.presetSession;
+  ({ w, d, errors, tg } = openTg(db, TGU.river));
+  await sleep(200);
+  check('after /logout, a linked account shows the accounts to choose from', txt(d, 'h1') === 'You are signed out' && [...d.querySelectorAll('[data-pick]')].map(b => b.dataset.pick).join() === 'organizer', txt(d, 'h1'));
+  check('/logout keeps Telegram linked, so messages still arrive', db.organizers.some(o => o.email === 'riverside@example.com' && Number(o.tg_chat_id) === TGU.river.id));
+  d.querySelector('[data-pick="organizer"]').click(); await sleep(250);
+  check('after /logout, tapping the account opens it again', txt(d, 'h1') === 'Riverside Live', txt(d, 'h1'));
+  check('no script errors after /logout', errors.length === 0, errors.join(' || '));
   w.close();
   console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
   process.exitCode = fails ? 1 : 0;

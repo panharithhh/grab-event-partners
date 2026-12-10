@@ -341,11 +341,14 @@ create policy "docs read own or staff" on storage.objects for select to authenti
 -- The account each Telegram user has open in the Mini App: 'organizer', 'staff', or null after they sign out.
 -- With no row, the Mini App opens their organizer account first, then their staff account.
 -- Signing out does not unlink Telegram, so Event Partner messages still arrive.
+-- signed_out_at: when this Telegram user last signed out, in the Mini App or with /logout in the bot. An email or demo
+-- session that the Mini App started before then ends on the next open.
 create table if not exists public.tg_signin (
   tg_id bigint primary key,
   account text check (account in ('organizer', 'staff')),
   updated_at timestamptz not null default now()
 );
+alter table public.tg_signin add column if not exists signed_out_at timestamptz;
 alter table public.tg_signin enable row level security;
 
 -- One-time links from the bot's /link. Each one opens Event Partner once in a normal browser, for example on a

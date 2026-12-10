@@ -64,10 +64,15 @@
   // The one-time code leaves the address at once, so it is not kept in the browser's history.
   if (!IN_TG && !RIDE && /[?&](once|lang)=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
   const S = { user: null, staff: null, me: null, role: null, rules: null, reqs: [], orgs: [], msgs: [], dec: [], chan: null, open: new Set(), loadedAt: 0, ready: false, loading: '', err: null,
-    bot: undefined, tgNew: null, tgOut: null, tgEmail: false, once: ONCE, onceBad: '', onceUser: null };
+    bot: undefined, tgNew: null, tgOut: null, tgOutAt: '', tgEmail: false, once: ONCE, onceBad: '', onceUser: null };
   // The demo accounts (the server marks them demo) sign in with email and password, in Telegram or in any browser.
   // They stay signed in until Sign out, and they are never linked to anyone's Telegram.
   const isDemo = u => !!(u && u.app_metadata && u.app_metadata.demo);
+  // When this Telegram last signed out (in the app, or with /logout in the bot), as the server said when the
+  // current Mini App session began. A later sign-out ends an email or demo session too.
+  const OUT_KEY = 'ep-tg-out';
+  const keepOut = v => { try { localStorage.setItem(OUT_KEY, v || ''); } catch (e) { /* storage is blocked */ } };
+  const seenOut = () => { try { return localStorage.getItem(OUT_KEY) || ''; } catch (e) { return ''; } };
 
   /* ---------- helpers ---------- */
   const $ = (s, el = document) => el.querySelector(s);
@@ -430,19 +435,24 @@
   async function tgSession() {
     let session = null;
     try { session = (await sb.auth.getSession()).data.session; } catch (e) { session = null; }
-    // Someone who just signed in with email, and whose Telegram could not be linked, stays in that account.
-    // So does a demo account, every time.
-    if (session && (S.tgEmail || isDemo(session.user))) return session;
     app.innerHTML = loadingHtml(N('Opening Event Partner.'));
     const r = await tmaCall('signin');
+    const known = r.state === 'approved' || r.state === 'new' || r.state === 'out';
+    if (known) S.tgOutAt = r.out_at || '';
     S.tgNew = null; S.tgOut = null;
+    // Someone who signed in with email, and whose Telegram could not be linked, stays in that account. So does a
+    // demo account, every time. Until this Telegram signs out: in the app, or with /logout in the bot.
+    if (session && (S.tgEmail || isDemo(session.user))) {
+      if (!known || S.tgOutAt === seenOut()) return session;
+      S.tgEmail = false;
+    }
     if (r.state === 'approved') {
       if (!session || session.user.id !== r.user) {
         if (session) await sb.auth.signOut({ scope: 'local' });
         const v = await sb.auth.verifyOtp({ token_hash: r.token_hash, type: 'email' });
         session = v.error ? null : v.data.session;
       }
-      if (session) return session;
+      if (session) { keepOut(S.tgOutAt); return session; }
     } else if (r.state === 'new' || r.state === 'out') {
       // Someone Telegram does not know yet gets the sign-up form. After a sign-out: their accounts to choose from.
       if (session) await sb.auth.signOut({ scope: 'local' });
@@ -709,6 +719,7 @@
         return;
       }
       if (location.hash === '#signin') history.replaceState(null, '', location.pathname);
+      if (inTg) keepOut(S.tgOutAt);
       // Link this Telegram account, so next time the Mini App signs this person in by itself. Never a demo account.
       if (inTg && !isDemo(user)) {
         const l = await tmaCall('link');

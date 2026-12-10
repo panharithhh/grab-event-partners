@@ -5,6 +5,8 @@
 //             the accounts to choose from. Someone new gets { state: "new" } and the app shows the sign-up form.
 //   pick      after a sign-out, the person chose one of their accounts. It opens from now on.
 //   signout   the person signed out. Their Telegram stays linked, so Event Partner messages still arrive.
+//             The bot's /logout does the same. Every signin answer says when this Telegram last signed out (out_at),
+//             so the Mini App also ends an email or demo session that started before then.
 //   register  a new organizer sends their organization, contact name and phone. The account is made and signed in.
 //   link      someone who signed in with email inside the Mini App links their Telegram,
 //             so next time the Mini App signs them in by itself. Demo accounts (app_metadata.demo) are never linked.
@@ -81,7 +83,7 @@ Deno.serve(async (req: Request) => {
     switch (body.action) {
       case "signin": return reply(await signin(tgUser));
       case "pick": return reply(await pick(tgUser, body.kind));
-      case "signout": return reply({ ok: !(await setOpen(tgUser.id, null)).error });
+      case "signout": return reply({ ok: !(await signOut(tgUser.id)).error });
       case "register": return reply(await register(tgUser, body));
       case "link": return reply(await link(req, tgUser));
     }
@@ -108,28 +110,32 @@ async function token(userId: string) {
 type Kind = "organizer" | "staff";
 type Account = { kind: Kind; id: string; name: string };
 
-// The accounts linked to this Telegram user (organizer first), and the one they have open:
-// undefined if they never chose, null after they signed out.
+// The accounts linked to this Telegram user (organizer first), the one they have open (undefined if they never
+// chose, null after they signed out), and when they last signed out.
 async function accountsOf(tgId: number) {
   const [o, s, c] = await Promise.all([
     admin.from("organizers").select("id, org_name").eq("tg_chat_id", tgId).maybeSingle(),
     admin.from("staff").select("user_id, display_name").eq("tg_user_id", tgId).maybeSingle(),
-    admin.from("tg_signin").select("account").eq("tg_id", tgId).maybeSingle(),
+    admin.from("tg_signin").select("account, signed_out_at").eq("tg_id", tgId).maybeSingle(),
   ]);
   const list: Account[] = [];
   if (o.data) list.push({ kind: "organizer", id: o.data.id, name: o.data.org_name });
   if (s.data) list.push({ kind: "staff", id: s.data.user_id, name: s.data.display_name });
-  return { list, open: c.data ? (c.data.account as Kind | null) : undefined };
+  return { list, open: c.data ? (c.data.account as Kind | null) : undefined, outAt: (c.data?.signed_out_at ?? null) as string | null };
 }
 const setOpen = (tgId: number, account: Kind | null) =>
   admin.from("tg_signin").upsert({ tg_id: tgId, account, updated_at: new Date().toISOString() });
+const signOut = (tgId: number) => {
+  const now = new Date().toISOString();
+  return admin.from("tg_signin").upsert({ tg_id: tgId, account: null, signed_out_at: now, updated_at: now });
+};
 
 async function signin(u: TgUser): Promise<Record<string, unknown>> {
-  const { list, open } = await accountsOf(u.id);
+  const { list, open, outAt } = await accountsOf(u.id);
   const name = [u.first_name, u.last_name].filter(Boolean).join(" ").slice(0, 120);
-  if (open === null && list.length) return { state: "out", name, accounts: list.map((a) => ({ kind: a.kind, name: a.name })) };
+  if (open === null && list.length) return { state: "out", name, out_at: outAt, accounts: list.map((a) => ({ kind: a.kind, name: a.name })) };
   const a = list.find((x) => x.kind === open) ?? list[0];
-  return a ? token(a.id) : { state: "new", name };
+  return a ? { ...(await token(a.id)), out_at: outAt } : { state: "new", name, out_at: outAt };
 }
 
 async function pick(u: TgUser, kind: unknown) {

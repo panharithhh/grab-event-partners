@@ -1,7 +1,7 @@
 // Run with: deno test supabase/functions/tg-bot/text_test.ts
 import {
-  appUrl, COMMANDS, COMMANDS_KM, DESCRIPTION, help, linkMessage, onceCode, onceUrl, readMessage, readSwitch, SHORT_DESCRIPTION, switchData,
-  TEXT, welcome,
+  appUrl, COMMANDS, COMMANDS_KM, DESCRIPTION, help, linkMessage, logoutMessage, onceCode, onceUrl, readMessage, readSwitch, SHORT_DESCRIPTION,
+  switchData, TEXT, welcome,
 } from "./text.ts";
 
 function eq(a: unknown, b: unknown, what: string) {
@@ -22,6 +22,14 @@ Deno.test("/start is English, /khmer and a ?start=km link are Khmer", () => {
   eq(readMessage("/link"), { kind: "link", lang: "en" }, "/link");
   eq(readMessage("/link", "km"), { kind: "link", lang: "km" }, "/link with Telegram set to Khmer");
   eq(readMessage("/newlink km"), { kind: "link", lang: "km" }, "the old /newlink");
+  eq(readMessage("/logout"), { kind: "logout", lang: "en" }, "/logout");
+  eq(readMessage("/logout@Grabeventsponsorship_bot", "km"), { kind: "logout", lang: "km" }, "/logout with Telegram set to Khmer");
+  eq(readMessage("/jenh"), { kind: "logout", lang: "km" }, "/jenh is the Khmer /logout");
+  eq(readMessage("/chenh"), { kind: "logout", lang: "km" }, "/chenh, another spelling");
+  eq(readMessage("ចាកចេញ"), { kind: "logout", lang: "km" }, "the Khmer word for sign out");
+  eq(readMessage("/ចាកចេញ"), { kind: "logout", lang: "km" }, "the Khmer word with a slash");
+  eq(readMessage("/ជំនួយ"), { kind: "help", lang: "km" }, "Khmer help with a slash");
+  eq(readMessage("/ចាប់ផ្តើម"), { kind: "welcome", lang: "km" }, "Khmer start with a slash");
   eq(readMessage("hello", "km-KH"), { kind: "welcome", lang: "km" }, "other text");
 });
 
@@ -32,6 +40,7 @@ Deno.test("the language button switches between the two", () => {
   eq(readSwitch(switchData("en", "link", "organizer")), { lang: "en", kind: "link", account: "organizer" }, "an organizer link to English");
   eq(readSwitch("lang:km:link"), null, "a link switch must say whose link");
   eq(readSwitch("lang:km:help:s"), null, "only links say whose");
+  eq(readSwitch(switchData("km", "logout")), { lang: "km", kind: "logout" }, "a /logout answer to Khmer");
   eq(readSwitch("ok:123"), null, "an old Confirm button");
   eq(readSwitch(""), null, "nothing");
 });
@@ -54,6 +63,9 @@ Deno.test("new people choose organizer or Grab staff; people we know get one but
   eq(k(help(APP, "km")), [["បើក Event Partner " + APP + "/?lang=km"], ["English lang:en:help"]], "help, Khmer");
   if (!welcome(APP, "en", null, TEXT.en.noAccount).text.startsWith("You need an Event Partner account before you can use /link.")) throw new Error("the no-account note comes first");
   for (const l of ["en", "km"] as const) if (!TEXT[l].help.includes("/link")) throw new Error("help tells about /link in " + l);
+  if (!TEXT.en.help.includes("/logout") || !TEXT.km.help.includes("/jenh")) throw new Error("help tells how to switch account");
+  eq(k(logoutMessage(APP, "en")), [["Choose an account " + APP + "/"], ["ភាសាខ្មែរ lang:km:logout"]], "/logout, English");
+  eq(k(logoutMessage(APP, "km")), [["ជ្រើសរើសគណនី " + APP + "/?lang=km"], ["English lang:en:logout"]], "/jenh, Khmer");
 });
 
 Deno.test("/link sends a one-time browser link, and the language button keeps the same link", () => {
@@ -76,7 +88,7 @@ Deno.test("everything fits Telegram's limits", () => {
     if (!/^[a-z0-9_]{1,32}$/.test(c.command)) throw new Error("bad command " + c.command);
     if (!c.description.length || c.description.length > 256) throw new Error("bad description for " + c.command);
   }
-  for (const d of ["welcome", "help", "link"] as const) for (const l of ["en", "km"] as const) {
+  for (const d of ["welcome", "help", "logout", "link"] as const) for (const l of ["en", "km"] as const) {
     if (new TextEncoder().encode(switchData(l, d, "organizer")).length > 64) throw new Error("callback data too long");
   }
   for (const l of ["en", "km"] as const) {

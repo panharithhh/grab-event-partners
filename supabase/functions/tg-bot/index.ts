@@ -5,6 +5,8 @@
 //   /link    a one-time link that opens Event Partner in a normal browser, for example on a computer.
 //            It works once, within 15 minutes, for the account this person opens in the Mini App.
 //            The portal function turns it into a sign-in. Only a hash of each link is kept (public.login_links).
+//   /logout  signs this Telegram out of Event Partner, so the person can switch account. /jenh is the Khmer one.
+//            The Mini App then shows the accounts to choose from, and also ends an email or demo session.
 //   /help    what the bot does
 // Each message has a button that shows it in the other language. What the bot says is in text.ts.
 // The notify function also sends messages through this bot, each with a button that opens the right chat.
@@ -16,8 +18,8 @@
 // and saves the bot's name for the website.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import {
-  type Account, COMMANDS, COMMANDS_KM, DESCRIPTION, help, type Kind, type Lang, LINK_MINUTES, linkMessage, onceCode, readMessage,
-  readSwitch, SHORT_DESCRIPTION, TEXT, welcome,
+  type Account, COMMANDS, COMMANDS_KM, DESCRIPTION, help, type Kind, type Lang, LINK_MINUTES, linkMessage, logoutMessage, onceCode,
+  readMessage, readSwitch, SHORT_DESCRIPTION, TEXT, welcome,
 } from "./text.ts";
 
 const TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
@@ -110,7 +112,22 @@ async function onMessage(m: any) {
   const { kind, lang } = readMessage(m.text ?? "", m.from?.language_code ?? "");
   if (kind === "help") return await tg("sendMessage", { chat_id: chat, ...options, ...help(APP, lang) });
   if (kind === "link") return await sendLink(chat, lang);
+  if (kind === "logout") return await logOut(chat, lang);
   await tg("sendMessage", { chat_id: chat, ...options, ...welcome(APP, lang, await current(chat)) });
+}
+
+// /logout: the next time this person opens the Mini App, they choose an account, or sign in with another one.
+// Telegram stays linked to their accounts, so Event Partner messages still arrive. Unused /link links stop working.
+async function logOut(chat: number, lang: Lang) {
+  const now = new Date().toISOString();
+  const { error } = await admin.from("tg_signin").upsert({ tg_id: chat, account: null, signed_out_at: now, updated_at: now });
+  if (error) {
+    console.error("logout", error);
+    return await tg("sendMessage", { chat_id: chat, text: TEXT[lang].failed });
+  }
+  const { list } = await accountsOf(chat);
+  if (list.length) await admin.from("login_links").delete().in("user_id", list.map((a) => a.id)).is("used_at", null);
+  await tg("sendMessage", { chat_id: chat, ...options, ...logoutMessage(APP, lang) });
 }
 
 const randomCode = () => {
@@ -158,7 +175,8 @@ async function onButton(q: any) {
     const who = (await accountsOf(msg.chat.id)).list.find((a) => a.kind === sw.account);
     if (!code || !who) return await tg("answerCallbackQuery", { callback_query_id: q.id });
     body = linkMessage(APP, sw.lang, who, code);
-  } else body = sw.kind === "help" ? help(APP, sw.lang) : welcome(APP, sw.lang, await current(msg.chat.id));
+  } else if (sw.kind === "logout") body = logoutMessage(APP, sw.lang);
+  else body = sw.kind === "help" ? help(APP, sw.lang) : welcome(APP, sw.lang, await current(msg.chat.id));
   await tg("editMessageText", { chat_id: msg.chat.id, message_id: msg.message_id, ...options, ...body });
   await tg("answerCallbackQuery", { callback_query_id: q.id });
 }
