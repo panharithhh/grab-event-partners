@@ -550,3 +550,11 @@ html[lang=km] .stub .dd{line-height:1.1}
 .shots.edit .shotx{width:120px;height:120px}
 .shotx .btn{position:absolute;right:6px;bottom:6px;min-height:30px;padding:0 10px;font-size:13px;background:var(--paper)}
 .card.req .shots{margin:12px 0}
+/* "What Grab gets" in the request form: the estimate, then two smaller headings. */
+.formsec h3.sub{margin:22px 0 12px;font-size:16px}
+.est{display:grid;gap:10px;padding:16px 18px;border-radius:14px;background:var(--g50)}
+.est b{font-size:14px;color:var(--g800)}
+.est dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0}
+.est dt{font-size:13px;color:var(--ink2)}
+.est dd{margin:2px 0 0;font:800 22px/1.15 var(--disp);font-stretch:125%;color:var(--ink)}
+@media(max-width:480px){.est dl{gap:8px}.est dd{font-size:18px}.est dt{font-size:12px}}

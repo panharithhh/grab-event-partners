@@ -58,7 +58,7 @@ create table public.requests (
   under25 smallint not null check (under25 in (1, 2, 4, 5)),
   parking smallint not null check (parking in (0, 2, 3)),
   ends smallint not null check (ends between 0 and 2),
-  proof smallint not null check (proof in (0, 1, 3, 4, 5)),
+  proof smallint not null check (proof in (0, 1, 2, 3, 4, 5)), -- 2: a walk-in event with no registration
   visibility smallint[] not null default '{}' check (visibility <@ array[0,1,2,3]::smallint[]),
   promotion smallint[] not null default '{}' check (promotion <@ array[0,1,2,3]::smallint[]),
   ask_rides boolean not null default true,

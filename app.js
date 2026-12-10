@@ -116,7 +116,7 @@
   const YNG = [[N('75% or more'), 5], [N('50 to 75%'), 4], [N('25 to 50%'), 2], [N('Less than 25%'), 1]];
   const PARK = [[N('Easy and free'), 0], [N('Limited'), 2], [N('Very hard or none'), 3]];
   const END = [[N('Before 6 pm'), 0], [N('6 to 9 pm'), 1], [N('After 9 pm'), 2]];
-  const PRF = [[N('Ticket sales data'), 5], [N('Registration list'), 4], [N('Numbers from a past edition'), 3], [N('Social media interest only'), 1], [N('No proof yet'), 0]];
+  const PRF = [[N('Ticket sales data'), 5], [N('Registration list'), 4], [N('Numbers from a past edition'), 3], [N('Walk-in event, no registration'), 2], [N('Social media interest only'), 1], [N('No proof yet'), 0]];
   const VIS = [[N('Booth on the main walking path'), 2], [N('Stage slot or mention'), 1], [N('Grab logo on posters and tickets'), 1], [N('Grab pickup point at the venue'), 1]];
   // The four scored questions, in the same order as the weights. Each one earns 0 to 5 points.
   // The last item is the organizer's optional free-text field for that question. It does not change the score.
@@ -933,19 +933,19 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       </div>
       ${noteBox(1, T('More about how guests travel (optional)'), T('For example, no bus stop nearby, or guests leave after midnight.'))}
     </div>
-    <div class="formsec">${secHead(2)}
-      <div class="f"><label for="r-proof">${T('What can you show?')}</label><select id="r-proof">${PRF.map(o => opt(o[1], T(o[0]), d.proof)).join('')}</select></div>
-      <div class="f"><label for="r-plink">${T('Link to the proof')}</label><input id="r-plink" type="url" maxlength="300" placeholder="https://" value="${esc(d.proof_link)}"><span class="hint">${T('A shared folder or screenshot link, for example ticket sales from BookMe+.')}</span></div>
-      <div class="f"><label for="r-doc">${T('Attach a PDF (optional)')}</label><input id="r-doc" type="file" accept="application/pdf,.pdf"><span class="hint">${d.doc_name ? T('Attached: {f}. Choose a new file to replace it.', { f: esc(d.doc_name) }) : T('For example, a proposal, ticket report or site map. Up to 10 MB.')}</span></div>
-      ${noteBox(2, T('Other ways Grab can measure results (optional)'), T('For example, we can share the guest list or a survey after the event.'))}
-    </div>
-    <div class="formsec">${secHead(3)}
-      <fieldset id="r-vis"><legend>${T('What Grab gets')}</legend>${VIS.map((o, i) => box('vis', i, o, d.visibility)).join('')}</fieldset>
+    <div class="formsec"><h2>${T('What Grab gets')}</h2>
+      <div class="est" id="r-est" aria-live="polite"></div>
+      <h3 class="sub">${T('Brand visibility')}</h3>
+      <fieldset id="r-vis"><legend>${T('Where people will see Grab')}</legend>${VIS.map((o, i) => box('vis', i, o, d.visibility)).join('')}</fieldset>
       <div class="f"><label for="r-img">${T('Photos of where Grab will show (optional)')}</label>
         <div class="shots edit" id="r-shots"></div>
         <input id="r-img" type="file" accept="image/jpeg,image/png,image/webp" multiple>
         <span class="hint">${T('Up to 4 photos, 5 MB each. For example, the booth spot, the stage, or sponsor logos at a past event.')}</span></div>
-      ${noteBox(3, T("Other ideas for Grab's brand (optional)"), T('For example, a Grab photo booth or Grab colors on the stage.'))}
+      <h3 class="sub">${T('Measurable value')}</h3>
+      <div class="f"><label for="r-proof">${T('How do you know how many people will come?')}</label><select id="r-proof">${PRF.map(o => opt(o[1], T(o[0]), d.proof)).join('')}</select></div>
+      <div class="f"><label for="r-plink">${T('Link to the proof (optional)')}</label><input id="r-plink" type="url" maxlength="300" placeholder="https://" value="${esc(d.proof_link)}"><span class="hint">${T('For example, ticket sales from BookMe+. Leave it empty for a walk-in event.')}</span></div>
+      <div class="f"><label for="r-doc">${T('Attach a PDF (optional)')}</label><input id="r-doc" type="file" accept="application/pdf,.pdf"><span class="hint">${d.doc_name ? T('Attached: {f}. Choose a new file to replace it.', { f: esc(d.doc_name) }) : T('For example, a proposal, ticket report or site map. Up to 10 MB.')}</span></div>
+      ${noteBox(3, T('Anything else Grab gets (optional)'), T('For example, a Grab photo booth, or a survey of guests after the event.'))}
     </div>
     <div class="formsec"><h2>${T('What you ask from Grab')}</h2>
       <p class="meta">${T('Grab supports events in kind. It does not give cash.')}</p>
@@ -971,7 +971,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         proof_link: val('r-plink').trim(), visibility: $$('#r-vis input:checked').map(i => +i.value),
         ask_rides: $('#r-rides').checked, ask_app: $('#r-app').checked, booth_fee: Math.max(0, Math.round(+val('r-booth') || 0)), notes: val('r-notes').trim()
       };
-      QS.forEach((x, i) => { v[x[3]] = val('r-n' + i).trim().slice(0, NOTE_MAX); });
+      QS.forEach((x, i) => { const el = $('#r-n' + i); v[x[3]] = el ? el.value.trim().slice(0, NOTE_MAX) : (d[x[3]] || ''); });
       return v;
     };
     const f = $('#fReq');
@@ -1004,7 +1004,12 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       if (k || a) drawShots();
     });
     drawShots();
-    const draw = () => { const v = read(); $('#live').innerHTML = liveHtml(v, calc(v)); };
+    // The estimate in "What Grab gets": people at the event, how many may ride with Grab, and the rides.
+    const draw = () => {
+      const v = read(), c = calc(v);
+      $('#live').innerHTML = liveHtml(v, c);
+      $('#r-est').innerHTML = '<b>' + T('Estimate for Grab') + '</b><dl><div><dt>' + T('People at the event') + '</dt><dd>' + fmt(v.people) + '</dd></div><div><dt>' + T('May ride with Grab') + '</dt><dd>' + T('about {n}', { n: fmt(Math.round(c.riders)) }) + '</dd></div><div><dt>' + T('Grab rides') + '</dt><dd>' + T('about {n}', { n: fmt(Math.round(c.rides)) }) + '</dd></div></dl>';
+    };
     f.addEventListener('input', draw);
     f.addEventListener('change', draw);
     draw();
