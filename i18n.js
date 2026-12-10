@@ -51,10 +51,6 @@ window.EP_KM = {
   "Stage slot or mention": "ពេលវេលាលើឆាក ឬការលើកឡើងលើឆាក",
   "Grab logo on posters and tickets": "ស្លាកសញ្ញា Grab លើផូស្ទ័រ និងសំបុត្រ",
   "Grab pickup point at the venue": "ចំណុចទទួលភ្ញៀវរបស់ Grab នៅទីតាំងកម្មវិធី",
-  "QR code on tickets": "កូដ QR លើសំបុត្រ",
-  "QR code in social posts": "កូដ QR ក្នុងការបង្ហោះលើបណ្តាញសង្គម",
-  "QR code on venue signs": "កូដ QR លើផ្លាកសញ្ញានៅទីតាំង",
-  "Announcement on stage": "ការប្រកាសលើឆាក",
   "Who attends": "អ្នកចូលរួមជានរណា",
   "Audience fit": "ភាពស័ក្តិសមនៃអ្នកចូលរួម",
   "Mostly students or young adults, and 75% or more are under 25": "ភាគច្រើនជាសិស្សនិស្សិត ឬយុវជន ហើយ 75% ឬច្រើនជាងនេះ មានអាយុក្រោម 25 ឆ្នាំ",
@@ -63,8 +59,6 @@ window.EP_KM = {
   "Parking is very hard and it ends after 9 pm": "ចំណតពិបាកខ្លាំង ហើយបញ្ចប់ក្រោយម៉ោង 9 យប់",
   "Form: parking and end time. Check Google Maps or visit.": "ទម្រង់៖ ចំណត និងម៉ោងបញ្ចប់។ ពិនិត្យ Google Maps ឬទៅមើលផ្ទាល់។",
   "Measurable value": "តម្លៃដែលអាចវាស់វែងបាន",
-  "Ticket sales data, and the QR code on tickets, posts, signs and stage": "ទិន្នន័យលក់សំបុត្រ និងកូដ QR លើសំបុត្រ ការបង្ហោះ ផ្លាកសញ្ញា និងលើឆាក",
-  "The proof link before the event. QR scans after it.": "តំណភស្តុតាងមុនព្រឹត្តិការណ៍។ ការស្កេន QR ក្រោយព្រឹត្តិការណ៍។",
   "Brand visibility": "ការបង្ហាញម៉ាកយីហោ",
   "Booth on the main path, stage slot, logo and a pickup point": "ស្តង់នៅផ្លូវសំខាន់ ពេលវេលាលើឆាក ស្លាកសញ្ញា និងចំណុចទទួលភ្ញៀវ",
   "The sponsor package and the site map.": "កញ្ចប់ឧបត្ថម្ភ និងប្លង់ទីតាំង។",
@@ -212,7 +206,6 @@ window.EP_KM = {
   "Link to the proof": "តំណទៅកាន់ភស្តុតាង",
   "A shared folder or screenshot link, for example ticket sales from BookMe+.": "តំណថតឯកសារចែករំលែក ឬរូបថតអេក្រង់ ឧទាហរណ៍ការលក់សំបុត្រពី BookMe+។",
   "What Grab gets": "អ្វីដែល Grab ទទួលបាន",
-  "How you will share the Grab QR code": "របៀបដែលអ្នកនឹងចែករំលែកកូដ QR របស់ Grab",
   "What you ask from Grab": "អ្វីដែលអ្នកស្នើសុំពី Grab",
   "Grab supports events in kind. It does not give cash.": "Grab គាំទ្រព្រឹត្តិការណ៍ជាសេវាកម្ម។ Grab មិនផ្តល់សាច់ប្រាក់ទេ។",
   "Ride discounts for your guests": "បញ្ចុះតម្លៃការជិះសម្រាប់ភ្ញៀវរបស់អ្នក",
@@ -359,7 +352,6 @@ window.EP_KM = {
   "Grab reviews requests every week.": "Grab ពិនិត្យសំណើរៀងរាល់សប្តាហ៍។",
   "Add ticket sales data or a registration list.": "បន្ថែមទិន្នន័យលក់សំបុត្រ ឬបញ្ជីអ្នកចុះឈ្មោះ។",
   "Give Grab more visibility, such as a booth on the main walking path or a stage mention.": "ផ្តល់ការបង្ហាញម៉ាក Grab បន្ថែម ដូចជាស្តង់នៅផ្លូវដើរសំខាន់ ឬការលើកឡើងលើឆាក។",
-  "Share the Grab QR code on tickets, posts and signs.": "ចែករំលែកកូដ QR របស់ Grab លើសំបុត្រ ការបង្ហោះ និងផ្លាកសញ្ញា។",
   "How to make your request stronger": "វិធីធ្វើឱ្យសំណើរបស់អ្នកកាន់តែល្អ",
   "{m}, the full estimate": "{m} ពេញតាមការប៉ាន់ស្មាន",
   "{m}, all the budget that is left": "{m} គឺថវិកាដែលនៅសល់ទាំងអស់",
@@ -579,6 +571,7 @@ window.EP_KM = {
   "Photos must be JPG, PNG or WebP.": "រូបថតត្រូវតែជា JPG, PNG ឬ WebP។",
   "Each photo must be 5 MB or smaller.": "រូបថតនីមួយៗត្រូវមានទំហំ 5 MB ឬតូចជាងនេះ។",
   "Brand photos": "រូបថតម៉ាក",
+  "The proof link before the event, and the ride numbers after it.": "តំណភស្តុតាងមុនព្រឹត្តិការណ៍ និងចំនួនការជិះក្រោយព្រឹត្តិការណ៍។",
 };
 
 /* Day and month names for dates, Sunday first and January first. */

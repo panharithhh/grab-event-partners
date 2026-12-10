@@ -118,13 +118,12 @@
   const END = [[N('Before 6 pm'), 0], [N('6 to 9 pm'), 1], [N('After 9 pm'), 2]];
   const PRF = [[N('Ticket sales data'), 5], [N('Registration list'), 4], [N('Numbers from a past edition'), 3], [N('Social media interest only'), 1], [N('No proof yet'), 0]];
   const VIS = [[N('Booth on the main walking path'), 2], [N('Stage slot or mention'), 1], [N('Grab logo on posters and tickets'), 1], [N('Grab pickup point at the venue'), 1]];
-  const PRO = [[N('QR code on tickets'), 2], [N('QR code in social posts'), 1], [N('QR code on venue signs'), 1], [N('Announcement on stage'), 1]];
   // The four scored questions, in the same order as the weights. Each one earns 0 to 5 points.
   // The last item is the organizer's optional free-text field for that question. It does not change the score.
   const QS = [
     [N('Audience fit'), N('Mostly students or young adults, and 75% or more are under 25'), N('Form: who attends and the age mix. Check photos from past events.'), 'audience_note'],
     [N('Likely mobility demand'), N('Parking is very hard and it ends after 9 pm'), N('Form: parking and end time. Check Google Maps or visit.'), 'travel_note'],
-    [N('Measurable value'), N('Ticket sales data, and the QR code on tickets, posts, signs and stage'), N('The proof link before the event. QR scans after it.'), 'measure_note'],
+    [N('Measurable value'), N('Ticket sales data'), N('The proof link before the event, and the ride numbers after it.'), 'measure_note'],
     [N('Brand visibility'), N('Booth on the main path, stage slot, logo and a pickup point'), N('The sponsor package and the site map.'), 'brand_note']
   ];
   const NOTE_MAX = 500;
@@ -161,10 +160,10 @@
   const pts = (list, idx) => Math.min(5, (idx || []).reduce((t, i) => t + (list[i] ? list[i][1] : 0), 0));
   function calc(r) {
     const R = S.rules;
-    const proof = num(r.proof), qr = pts(PRO, r.promotion), vis = pts(VIS, r.visibility);
+    const proof = num(r.proof), vis = pts(VIS, r.visibility);
     // Audience fit: who attends and the age mix. Mobility: parking and end time.
-    // Measurable value: proof of the crowd and how the QR code is shared. Brand visibility: what Grab gets.
-    const s = [(num(r.audience) + num(r.under25)) / 2, Math.min(5, num(r.parking) + num(r.ends)), (proof + qr) / 2, vis];
+    // Measurable value: proof of the crowd. Brand visibility: what Grab gets.
+    const s = [(num(r.audience) + num(r.under25)) / 2, Math.min(5, num(r.parking) + num(r.ends)), proof, vis];
     const wt = wsum();
     const p = s.map((v, i) => v / 5 * num(R.weights[i]) / wt * 100);
     const score = Math.round(p.reduce((a, b) => a + b, 0));
@@ -184,7 +183,7 @@
       [T('At least {n} people after the cut', { n: fmt(R.min_people) }), plan >= num(R.min_people), T('Grab plans for {a} of {b} expected.', { a: fmt(plan), b: fmt(r.people) })]
     ];
     const fi = checks.findIndex(c => !c[1]);
-    return { s, p, score, plan, riders, rides, rideCost, booth, cost, dt, checks, fi, proof, qr, vis };
+    return { s, p, score, plan, riders, rides, rideCost, booth, cost, dt, checks, fi, proof, vis };
   }
   function ranked(list) {
     const R = S.rules, line = num(R.review_line);
@@ -811,7 +810,6 @@
     const out = [];
     if (c.proof < 5) out.push(T('Add ticket sales data or a registration list.'));
     if (c.vis < 5) out.push(T('Give Grab more visibility, such as a booth on the main walking path or a stage mention.'));
-    if (c.qr < 5) out.push(T('Share the Grab QR code on tickets, posts and signs.'));
     return out.length ? '<details class="more"><summary>' + T('How to make your request stronger') + '</summary><ul class="tips">' + out.map(t => '<li>' + t + '</li>').join('') + '</ul></details>' : '';
   }
   function resultsHtml(r) {
@@ -901,7 +899,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
   function renderForm(id) {
     const ex = id ? S.reqs.find(r => r.id === id) : null;
     if (id && (!ex || !['submitted', 'info'].includes(ex.status))) { toast(T('This request can no longer be edited.'), true); location.hash = ''; return; }
-    const d = ex || { name: '', event_type: 0, event_date: inDays(42), venue: '', in_area: true, rival_sponsor: false, people: 1000, audience: 5, under25: 4, parking: 2, ends: 1, proof: 4, visibility: [0], promotion: [0, 1], ask_rides: true, booth_fee: 0, ask_app: false, proof_link: '', notes: '' };
+    const d = ex || { name: '', event_type: 0, event_date: inDays(42), venue: '', in_area: true, rival_sponsor: false, people: 1000, audience: 5, under25: 4, parking: 2, ends: 1, proof: 4, visibility: [0], ask_rides: true, booth_fee: 0, ask_app: false, proof_link: '', notes: '' };
     const sub = ex && ex.status === 'info' && ex.decision_note ? T('Grab asked: {q}', { q: esc(ex.decision_note) }) : T('Takes about five minutes.');
     // One form section per scored question: its title and an optional free-text box. Organizers never see the points.
     const secHead = i => '<h2>' + T(QS[i][0]) + '</h2>';
@@ -939,7 +937,6 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       <div class="f"><label for="r-proof">${T('What can you show?')}</label><select id="r-proof">${PRF.map(o => opt(o[1], T(o[0]), d.proof)).join('')}</select></div>
       <div class="f"><label for="r-plink">${T('Link to the proof')}</label><input id="r-plink" type="url" maxlength="300" placeholder="https://" value="${esc(d.proof_link)}"><span class="hint">${T('A shared folder or screenshot link, for example ticket sales from BookMe+.')}</span></div>
       <div class="f"><label for="r-doc">${T('Attach a PDF (optional)')}</label><input id="r-doc" type="file" accept="application/pdf,.pdf"><span class="hint">${d.doc_name ? T('Attached: {f}. Choose a new file to replace it.', { f: esc(d.doc_name) }) : T('For example, a proposal, ticket report or site map. Up to 10 MB.')}</span></div>
-      <fieldset id="r-pro"><legend>${T('How you will share the Grab QR code')}</legend>${PRO.map((o, i) => box('pro', i, o, d.promotion)).join('')}</fieldset>
       ${noteBox(2, T('Other ways Grab can measure results (optional)'), T('For example, we can share the guest list or a survey after the event.'))}
     </div>
     <div class="formsec">${secHead(3)}
@@ -971,7 +968,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         name: val('r-name').trim(), event_type: +val('r-type'), event_date: val('r-date'), venue: val('r-venue').trim(),
         people: Math.max(0, Math.round(+val('r-people') || 0)), in_area: val('r-area') === '1', rival_sponsor: val('r-rival') === '1',
         audience: +val('r-aud'), under25: +val('r-u25'), parking: +val('r-park'), ends: +val('r-ends'), proof: +val('r-proof'),
-        proof_link: val('r-plink').trim(), visibility: $$('#r-vis input:checked').map(i => +i.value), promotion: $$('#r-pro input:checked').map(i => +i.value),
+        proof_link: val('r-plink').trim(), visibility: $$('#r-vis input:checked').map(i => +i.value),
         ask_rides: $('#r-rides').checked, ask_app: $('#r-app').checked, booth_fee: Math.max(0, Math.round(+val('r-booth') || 0)), notes: val('r-notes').trim()
       };
       QS.forEach((x, i) => { v[x[3]] = val('r-n' + i).trim().slice(0, NOTE_MAX); });

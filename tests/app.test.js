@@ -302,7 +302,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('chat list shows the last message', txt(d, '.tg-item.on .tg-snip') === 'You: Hi, where should our booth go?', txt(d, '.tg-item.on .tg-snip'));
   await go(w, '#grab/all');
   const rows = [...d.querySelectorAll('#tab .q > li')].map(li => li.classList.contains('div') ? '---' + li.textContent : (li.querySelector('.rk').textContent + ' ' + li.querySelector('.nm').textContent + ' ' + li.querySelector('.sc').textContent));
-  check('ranked list order', rows.join(' | ') === '1 Campus Tech Fair 87 | 2 Riverside Concert Night 80 | 3 English Speech Final 62 | ---Review line: score 60 | 4 City Food and Craft Market 56 | 5 Family Car Show 45 | ---Failed a must-pass check, so the free kit goes out |  Startup Pitch Night No score |  Campus Sports Day No score |  Seaside Music Festival No score', rows.join(' | '));
+  check('ranked list order', rows.join(' | ') === '1 Campus Tech Fair 87 | 2 Riverside Concert Night 84 | 3 English Speech Final 66 | ---Review line: score 60 | 4 City Food and Craft Market 54 | 5 Family Car Show 45 | ---Failed a must-pass check, so the free kit goes out |  Startup Pitch Night No score |  Campus Sports Day No score |  Seaside Music Festival No score', rows.join(' | '));
   d.querySelector('#tab .rbtn').click(); await sleep(20);
   check('row opens details', !d.querySelector('#tab .det').hidden);
   d.getElementById('csvCopy').click(); await sleep(30);
