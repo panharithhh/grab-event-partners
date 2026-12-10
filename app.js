@@ -58,16 +58,14 @@
   const ONCE = linkCode('once'), JOIN = linkCode('join');
   const ONCE_KEY = 'ep-once'; // the account signed in on this browser: with a one-time link, or with a password
   const POSTER = !!RIDE && new URLSearchParams(location.search).get('poster') === '1'; // the organizer came to print the poster
-  // Inside Telegram, the Mini App only opens this website. Telegram adds its launch data to the address when it opens
-  // the app, and its script (loaded at the start, only then) gives us Telegram.WebApp. TG stays null in a normal browser.
-  let IN_TG = /tgWebAppData=/.test(location.hash);
-  try { IN_TG = IN_TG || !!sessionStorage.getItem('__telegram__initParams'); } catch (e) { /* storage is blocked */ }
-  let TG = null;
+  // Event Partner no longer runs inside Telegram as a Mini App. A button in an old bot message can still open this page
+  // there: Telegram adds its launch data to the address. Then a short note says what to do instead.
+  const IN_TG = /tgWebAppData=/.test(location.hash);
   // The one-time code leaves the address at once, so it is not kept in the browser's history.
   if (!IN_TG && !RIDE && /[?&](once|join|lang)=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
   const S = { user: null, staff: null, me: null, role: null, rules: null, reqs: [], orgs: [], msgs: [], dec: [], acts: null, actsBy: '', accounts: [], made: null,
     chan: null, open: new Set(), loadedAt: 0, ready: false, loading: '', err: null, bot: undefined,
-    tg: null, tgAt: 0, tgGo: '', tgOpened: false, once: ONCE, join: JOIN, joinCode: '', joinName: '', onceBad: '', onceUser: null };
+    once: ONCE, join: JOIN, joinCode: '', joinName: '', onceBad: '', onceUser: null };
   // The demo accounts (the server marks them demo) sign in with email and password in any browser.
   // They stay signed in until Sign out, and they are never linked to anyone's Telegram.
   const isDemo = u => !!(u && u.app_metadata && u.app_metadata.demo);
@@ -212,7 +210,6 @@
   /* ---------- shared pieces ---------- */
   let tt = 0;
   function toast(msg, bad) {
-    if (TG) { try { TG.HapticFeedback.notificationOccurred(bad ? 'error' : 'success'); } catch (e) { /* no haptics here */ } }
     const t = $('#toast');
     t.textContent = msg;
     t.className = 'on' + (bad ? ' bad' : '');
@@ -432,8 +429,7 @@
   async function boot() {
     S.ready = false;
     if (RIDE) { drawBar(); S.ready = true; return renderRide(RIDE); }
-    // Inside Telegram, the Mini App only opens the website.
-    if (TG) return launch();
+    if (IN_TG) { drawBar(); S.ready = true; return route(); }
     S.user = null; // so a sign-out here does not start another boot
     const session = await browserSession();
     S.user = session ? session.user : null;
@@ -518,7 +514,7 @@
   // Partner again from the Telegram bot. Their Telegram stays linked, so messages still arrive.
   async function signOut() {
     const body = S.role === 'staff' || S.role === 'admin' || isDemo(S.user) ? T('You can sign in again with your email and password.')
-      : T('To open Event Partner again, open the Telegram bot and tap {open}, or send {cmd} to the bot.', { open: 'Open', cmd: '/link' });
+      : T('To open Event Partner again, send {cmd} to the Telegram bot.', { cmd: '/link' });
     if (!(await ask(T('Sign out?'), body, T('Sign out')))) return;
     const btn = $('#signout');
     if (btn) btn.disabled = true;
@@ -543,8 +539,7 @@
 
   function route() {
     if (RIDE) return;
-    // Inside Telegram, the Mini App only opens the website.
-    if (TG) return renderLaunch();
+    if (IN_TG) return renderOldMiniApp();
     let h = decodeURIComponent(location.hash.slice(1));
     if (!S.user) {
       // Someone new with a sign-up link from Telegram sets up an organizer account.
@@ -580,115 +575,13 @@
   // In Khmer, the bot starts in Khmer too.
   const botUrl = () => 'https://t.me/' + S.bot + (LANG === 'km' ? '?start=km' : '');
 
-  /* ---------- the Telegram Mini App ---------- */
-  // Inside Telegram, the Mini App only opens Event Partner in the browser. Telegram says who this is, and the tma
-  // function makes a one-time link to the account that this Telegram has open. Someone new gets a link to set up an
-  // organizer account. A link works once, within 15 minutes. After a sign-out, the person picks an account first.
+  /* ---------- an old Mini App button ---------- */
+  // A button in an old bot message opens this page inside Telegram. Event Partner opens from link buttons now.
+  function renderOldMiniApp() {
+    app.innerHTML = '<section class="band tma-join"><div class="wrap"><h1>' + T('Event Partner opens from links now') + '</h1><p class="lede">' +
+      T('Close this window and send {cmd} to the bot. You get a button that opens Event Partner, signed in.', { cmd: '<code>/link</code>' }) + '</p></div></section>';
+  }
   const madeInTelegram = () => /@telegram\.example\.com$/.test((S.user && S.user.email) || '');
-  const tgAtLeast = v => { try { return !!TG && TG.isVersionAtLeast(v); } catch (e) { return false; } };
-  function initTelegram() {
-    const W = window.Telegram && window.Telegram.WebApp;
-    if (!W || !W.initData) return;
-    TG = W;
-    document.documentElement.classList.add('tma');
-    try { TG.ready(); TG.expand(); } catch (e) { /* an older Telegram */ }
-    try { if (tgAtLeast('6.9')) { TG.setHeaderColor('#FFFFFF'); TG.setBackgroundColor('#FFFFFF'); } } catch (e) { /* keeps Telegram's colors */ }
-    try { if (tgAtLeast('7.10')) TG.setBottomBarColor('#FFFFFF'); } catch (e) { /* keeps Telegram's colors */ }
-    // The first time, unless a bot button asked for a language (?lang=), the app speaks the language Telegram uses.
-    let saved = null;
-    try { saved = localStorage.getItem('ep-lang'); } catch (e) { /* storage is blocked */ }
-    const code = TG.initDataUnsafe && TG.initDataUnsafe.user && TG.initDataUnsafe.user.language_code;
-    if (!ASKED && !saved && code) { LANG = /^km/i.test(code) ? 'km' : 'en'; drawLang(); }
-    // The bot's buttons say which page to open on the website with ?go=, for example ?go=messages/<id>.
-    // Telegram's launch data leaves the address.
-    const go = new URLSearchParams(location.search).get('go') || '';
-    S.tgGo = /^[\w/-]{1,80}$/.test(go) ? go : '';
-    history.replaceState(null, '', location.pathname);
-  }
-  async function tmaCall(action, body) {
-    try {
-      const { data, error } = await sb.functions.invoke('tma', { body: Object.assign({ action, init: TG.initData }, body || {}) });
-      if (!error) return data || { state: 'error' };
-      try { const j = await error.context.json(); if (j) return j; } catch (e) { /* no answer from the server */ }
-    } catch (e) { /* no connection */ }
-    return { state: 'error' };
-  }
-  const LINK_MS = 14 * 60 * 1000; // each link works for 15 minutes. One this old is replaced before it opens.
-  async function launch() {
-    S.ready = false;
-    app.innerHTML = loadingHtml(N('Opening Event Partner.'));
-    S.tg = await tmaCall('launch');
-    S.tgAt = Date.now();
-    S.tgOpened = false;
-    S.ready = true;
-    renderLaunch();
-  }
-  // The website, signed in, in the same language, on the page that a bot button asked for.
-  const siteLink = (key, code) => location.origin + location.pathname + '?' + key + '=' + encodeURIComponent(code) + '&lang=' + LANG + (key === 'once' && S.tgGo ? '#' + S.tgGo : '');
-  // Grab staff sign in on the website with their password. The click handler opens it in the browser.
-  const staffLink = () => '<a href="' + esc(location.origin + location.pathname + '?lang=' + LANG + '#grab') + '" target="_blank" rel="noopener">' + T('Grab staff: sign in on the website') + '</a>';
-  function openOut(url) { try { TG.openLink(url); } catch (e) { window.open(url, '_blank'); } }
-  function renderLaunch() {
-    const r = S.tg || {};
-    if (r.state === 'out') return renderPicker();
-    if (r.state !== 'link' && r.state !== 'new') {
-      app.innerHTML = '<section class="band"><div class="wrap narrow"><h1>' + T('Something went wrong') + '</h1><p class="meta">' + T('Event Partner could not open. Check your connection and try again.') + '</p><div class="row-end"><button class="btn main" id="retry" type="button">' + T('Try again') + '</button></div></div></section>';
-      $('#retry').onclick = launch;
-      return;
-    }
-    const fresh = r.state === 'new';
-    const go = S.tgOpened
-      ? '<p class="once-ok" role="status">' + (fresh ? T('The sign-up page is open in your browser.') : T('Event Partner is open in your browser.')) + '</p><button class="btn big" id="tg-again" type="button">' + T('Open again') + '</button>'
-      : '<button class="btn main big" id="tg-open" type="button">' + (fresh ? T('Set up my account') : T('Open Event Partner')) + '</button>';
-    app.innerHTML = `<section class="band tma-join"><div class="wrap">
-  <h1>${fresh ? T('Ask Grab to support your event') : T('Open Event Partner')}</h1>
-  <p class="lede">${fresh ? T('Set up your organizer account on the Event Partner website. It takes about a minute.') : T('Event Partner opens in your browser, already signed in.')}</p>
-  ${fresh ? '' : '<div class="acct"><b>' + esc(r.name) + '</b><span class="chip role">' + (r.kind === 'staff' ? T('Grab staff') : T('Organizer')) + '</span></div>'}
-  <div class="launch">${go}</div>
-  <p class="small tma-alt">${fresh ? staffLink() : '<button class="linkish" id="tg-switch" type="button">' + T('Switch account') + '</button>'}</p>
-</div></section>`;
-    const open = $('#tg-open'), again = $('#tg-again'), sw = $('#tg-switch');
-    if (open) open.onclick = () => {
-      // A link that is nearly 15 minutes old gets replaced, and the person taps again.
-      if (Date.now() - S.tgAt > LINK_MS) { toast(T('That link was too old. Tap the button again.')); launch(); return; }
-      openOut(siteLink(fresh ? 'join' : 'once', r.code));
-      S.tgOpened = true;
-      renderLaunch();
-    };
-    // Each link works once. Open again makes a new one.
-    if (again) again.onclick = launch;
-    if (sw) sw.onclick = async () => {
-      sw.disabled = true;
-      const out = await tmaCall('signout');
-      if (out && out.ok) { launch(); return; }
-      sw.disabled = false;
-      toast(T('Could not sign out. Try again.'), true);
-    };
-  }
-
-  // After a sign-out in Telegram: the accounts linked to this Telegram, one tap each.
-  function renderPicker() {
-    const list = (S.tg && S.tg.accounts) || [];
-    const chev = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    const rows = list.map(a => '<button class="pick" type="button" data-pick="' + esc(a.kind) + '"><b>' + esc(a.name) + '</b><span class="chip role">' +
-      (a.kind === 'staff' ? T('Grab staff') : T('Organizer')) + '</span>' + chev + '</button>').join('');
-    app.innerHTML = `<section class="band tma-join"><div class="wrap">
-  <h1>${T('You are signed out')}</h1>
-  <p class="lede">${T('Choose the account to open.')}</p>
-  <div class="picks">${rows}</div>
-  <p class="small tma-alt">${staffLink()}</p>
-</div></section>`;
-    $$('[data-pick]', app).forEach(b => {
-      b.onclick = async () => {
-        const all = $$('[data-pick]', app);
-        all.forEach(x => { x.disabled = true; });
-        const r = await tmaCall('pick', { kind: b.dataset.pick });
-        if (r && r.ok) { launch(); return; }
-        all.forEach(x => { x.disabled = false; });
-        toast(T('That account could not be opened. Try again.'), true);
-      };
-    });
-  }
 
   /* ---------- new organizers ---------- */
   // Someone new sets up an organizer account on the website, with a sign-up link from Telegram. The account is
@@ -724,7 +617,7 @@
         const v = await sb.auth.verifyOtp({ token_hash: r.token_hash, type: 'email' });
         if (!v.error && v.data && v.data.session) { keepMark(v.data.session.user.id); toast(T('Welcome. Your organizer account is ready.')); boot(); return; }
         busy(btn, false);
-        err.innerHTML = T('Your account is ready, but this browser could not sign in. Open the bot and tap {open}.', { open: '<b>Open</b>' });
+        err.innerHTML = T('Your account is ready, but this browser could not sign in. Send {cmd} to the bot for a new link.', { cmd: '<code>/link</code>' });
         return;
       }
       busy(btn, false);
@@ -739,7 +632,7 @@
   function badHtml() {
     const cmd = { cmd: '<code>/link</code>' };
     const t = S.onceBad === 'used' ? T('This sign-in link no longer works. Each link works once, for 15 minutes. Send {cmd} to the bot for a new one.', cmd)
-      : S.onceBad === 'join' ? T('This sign-up link no longer works. Each link works once, for 15 minutes. Open Event Partner in Telegram again for a new one.')
+      : S.onceBad === 'join' ? T('This sign-up link no longer works. Each link works once, for 15 minutes. Send {cmd} to the bot for a new one.', cmd)
       : S.onceBad === 'off' ? T(OFF_TEXT)
       : S.onceBad === 'error' ? T('Event Partner could not sign you in. Check your connection, then open the link again.') : '';
     return t ? '<p class="once-bad" role="alert">' + t + '</p>' : '';
@@ -783,7 +676,7 @@
           try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { /* the session is gone already */ }
           busy(btn, false);
           if (staff) err.textContent = T(OFF_TEXT);
-          else err.innerHTML = T('This account opens from Telegram. Open the bot and tap {open}, or send {cmd} to the bot for a one-time link.', { open: '<b>Open</b>', cmd: '<code>/link</code>' });
+          else err.innerHTML = T('This account signs in from Telegram. Send {cmd} to the bot for a one-time link.', { cmd: '<code>/link</code>' });
           return;
         }
       }
@@ -821,9 +714,9 @@
   <div class="card auth"><div class="join">
     ${badHtml()}
     <h2>${T('Event organizers')}</h2>
-    <p class="join-lede">${T('Open the Telegram bot and tap {open}. Event Partner opens in your browser, already signed in. New organizers set up their account the same way.', { open: '<b>Open</b>' })}</p>
+    <p class="join-lede">${T('Open the Telegram bot and tap {start}. The bot sends a button that opens Event Partner, signed in. New organizers set up their account the same way.', { start: '<b>Start</b>' })}</p>
     ${bot}
-    <p class="small">${T('On a computer? Send {cmd} to the bot. You get a sign-in link that works once, within 15 minutes.', cmd)}</p>
+    <p class="small">${T('Send {cmd} to the bot any time for a new button. Each one works once, within 15 minutes.', cmd)}</p>
     <hr class="join-rule">
     <h2>${T('Grab staff')}</h2>
     <p class="join-lede">${T('Sign in with the email and password from the Event Partner team.')}</p>
@@ -1754,21 +1647,6 @@ ${tabBar(ATABS.map(t => '<a href="#admin/' + t[0] + '" class="' + (t[0] === tab 
   };
 
   /* ---------- start ---------- */
-  // Inside Telegram, links to other sites open in the browser, Telegram links open in Telegram,
-  // and the logo goes to the first page without loading the app again.
-  document.addEventListener('click', ev => {
-    if (!TG || ev.defaultPrevented) return;
-    const a = ev.target.closest && ev.target.closest('a[href]');
-    if (!a) return;
-    const url = new URL(a.getAttribute('href'), location.href);
-    if (url.origin === location.origin && a.target !== '_blank') {
-      if (a.classList.contains('brand')) { ev.preventDefault(); location.hash = ''; }
-      return;
-    }
-    if (!/^https?:$/.test(url.protocol)) return;
-    ev.preventDefault();
-    try { if (/^(t\.me|telegram\.me)$/.test(url.hostname)) TG.openTelegramLink(url.href); else TG.openLink(url.href); } catch (e) { window.open(url.href, '_blank'); }
-  });
   window.addEventListener('hashchange', () => { window.scrollTo(0, 0); route(); });
   who.addEventListener('click', ev => { if (ev.target.closest('#signout')) signOut(); });
   document.addEventListener('visibilitychange', async () => {
@@ -1783,15 +1661,5 @@ ${tabBar(ATABS.map(t => '<a href="#admin/' + t[0] + '" class="' + (t[0] === tab 
     if (event === 'SIGNED_OUT' && S.user) setTimeout(boot, 0);
   });
   app.innerHTML = loadingHtml(N('Loading the app.'));
-  if (IN_TG && !(window.Telegram && window.Telegram.WebApp)) {
-    // Opened by Telegram: load Telegram's script first. Without it, the app works as a normal website.
-    const tgs = document.createElement('script');
-    tgs.src = 'https://telegram.org/js/telegram-web-app.js';
-    tgs.onload = () => { initTelegram(); boot(); };
-    tgs.onerror = () => boot();
-    document.head.appendChild(tgs);
-  } else {
-    initTelegram();
-    boot();
-  }
+  boot();
 })();

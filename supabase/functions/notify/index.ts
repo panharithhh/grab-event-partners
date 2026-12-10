@@ -1,6 +1,8 @@
 // Tells the other side of a chat when someone sends a message:
 // the organizer when Grab writes, and every Grab staff member when the organizer writes.
-// People who use the Telegram Mini App get a message from the bot, in English and Khmer, with a button that opens the chat.
+// People linked to Telegram get a message from the bot, in English and Khmer, with a button that opens the chat on the
+// website, signed in. Telegram opens it in its own browser. The button is a one-time link: it works once, within
+// 15 minutes (public.login_links keeps only a hash of it). After that, /link in the bot gives a new one.
 // Everyone else gets an email.
 // The app calls it right after it saves a message. JWT verification stays on.
 //
@@ -61,7 +63,7 @@ Deno.serve(async (req: Request) => {
   let telegramSent = 0;
   const emailTo: string[] = [];
   if (m.from_staff) {
-    if (org?.tg_chat_id) telegramSent += await telegram(org.tg_chat_id, headFor(m, r.name), m.body, site + "/?go=messages/" + r.id);
+    if (org?.tg_chat_id) telegramSent += await telegram(org.tg_chat_id, headFor(m, r.name), m.body, await linkTo(admin, r.organizer_id, site, "messages/" + r.id));
     else if (org?.email) emailTo.push(org.email);
   } else {
     // A Grab account that an admin turned off gets nothing.
@@ -69,7 +71,7 @@ Deno.serve(async (req: Request) => {
     for (const s of staff ?? []) {
       if (s.tg_user_id) {
         const author = `<b>${esc(sender)}</b>`, event = `<b>${esc(r.name)}</b>`;
-        telegramSent += await telegram(s.tg_user_id, `${author} wrote about ${event}:\n${author} បានសរសេរអំពី ${event}៖`, m.body, site + "/?go=grab/messages/" + r.id);
+        telegramSent += await telegram(s.tg_user_id, `${author} wrote about ${event}:\n${author} បានសរសេរអំពី ${event}៖`, m.body, await linkTo(admin, s.user_id, site, "grab/messages/" + r.id));
       } else {
         const { data } = await admin.auth.admin.getUserById(s.user_id);
         if (data?.user?.email) emailTo.push(data.user.email);
@@ -108,8 +110,24 @@ function headFor(m: { kind: string | null }, event: string) {
     : `New message from Grab about ${name}:\nសារថ្មីពី Grab អំពី ${name}៖`;
 }
 
-// One message from the bot, with a button that opens the chat. The button opens the Mini App, which opens the chat on
-// the website, signed in. Returns 1 when Telegram took it.
+// A one-time link that opens this page of the website, signed in to the account. Only one works at a time: the older
+// unused ones of the account stop. If it can't be made, the link opens the page without signing in.
+const LINK_MINUTES = 15;
+async function linkTo(admin: ReturnType<typeof createClient>, userId: string, site: string, page: string) {
+  const b = crypto.getRandomValues(new Uint8Array(32));
+  const code = btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code));
+  const hash = [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, "0")).join("");
+  await admin.from("login_links").delete().eq("user_id", userId).is("used_at", null);
+  const { error } = await admin.from("login_links").insert({
+    purpose: "login", user_id: userId, code_hash: hash, expires_at: new Date(Date.now() + LINK_MINUTES * 60_000).toISOString(),
+  });
+  if (error) console.error("link", error);
+  return site + "/" + (error ? "" : "?once=" + code) + "#" + page;
+}
+
+// One message from the bot, with a button that opens the chat. Telegram does not let anyone forward or save it,
+// because the button signs in. Returns 1 when Telegram took it.
 async function telegram(chat: number, head: string, body: string, url: string) {
   const token = Deno.env.get("TELEGRAM_BOT_TOKEN");
   if (!token) return 0;
@@ -118,8 +136,8 @@ async function telegram(chat: number, head: string, body: string, url: string) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        chat_id: chat, parse_mode: "HTML", text: `${head}\n\n${esc(body)}`, link_preview_options: { is_disabled: true },
-        reply_markup: { inline_keyboard: [[{ text: "Open the chat / បើកការជជែក", web_app: { url } }]] },
+        chat_id: chat, parse_mode: "HTML", text: `${head}\n\n${esc(body)}`, link_preview_options: { is_disabled: true }, protect_content: true,
+        reply_markup: { inline_keyboard: [[{ text: "Open the chat / បើកការជជែក", url }]] },
       }),
     });
     const j = await res.json();

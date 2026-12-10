@@ -1,12 +1,12 @@
 // A fake Supabase for the tests. The tables have the same access rules as the database, and the history (activity)
-// is written the way the database triggers write it. Sign-in, and the server functions tma, portal, admin and notify.
+// is written the way the database triggers write it. Sign-in, and the server functions portal, admin and notify.
 const crypto = require('crypto');
-const { tmaFake, portalFake, adminFake } = require('./telegram-fake');
+const { portalFake, adminFake } = require('./functions-fake');
 
 exports.makeFake = function makeFake(db) {
   let session = db.presetSession || null; const listeners = [];
   db.presetSession = null;
-  const tma = tmaFake(db), portal = portalFake(db), admin = adminFake(db);
+  const portal = portalFake(db), admin = adminFake(db);
   const uid = () => session && session.user.id;
   const me = () => db.users.find(u => u.id === uid());
   // A Grab account that an admin turned off is not Grab staff any more.
@@ -140,7 +140,6 @@ exports.makeFake = function makeFake(db) {
     rpc: async (name, args) => { const r = db.requests.find(x => x.code === String(args.p_code).toUpperCase() && x.status !== 'declined'); if (!r) return { data: null, error: null }; const o = db.organizers.find(x => x.id === r.organizer_id), R = db.rules[0]; return { data: { name: r.name, event_date: r.event_date, venue: r.venue, org_name: o.org_name, approved: r.status === 'approved', ask_rides: r.ask_rides, max_off: R.max_off, rides: R.rides_per_rider }, error: null }; },
     functions: { invoke: async (name, { body }) => {
       if (name === 'notify') { (db.notified = db.notified || []).push(body.message_id); return { data: { sent: false, reason: 'test' }, error: null }; }
-      if (name === 'tma') return { data: tma(body), error: null };
       if (name === 'portal') return { data: portal(body), error: null };
       if (name === 'admin') { const r = admin(body, uid()); return r.status ? fnError(r.status, r.error) : { data: r, error: null }; }
       return fnError(404, 'Not found.');

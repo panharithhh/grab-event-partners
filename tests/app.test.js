@@ -3,7 +3,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 const fs = require('fs');
 const crypto = require('crypto');
 const qrlib = require('qrcode-generator');
-const { fakeTelegram, botLogout } = require('./telegram-fake');
+const { botLink, botJoin } = require('./functions-fake');
 const { makeFake } = require('./fake-supabase');
 const ROOT = require('path').join(__dirname, '..') + '/';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -65,17 +65,6 @@ function open(url, db, before) {
   w.eval(fs.readFileSync(ROOT + 'app.js', 'utf8'));
   return { w, d: w.document, errors };
 }
-// Opens the Mini App as a Telegram user, the way Telegram opens it: launch data in the address, ?go= for the page.
-function openTg(db, user, go, more) {
-  const init = 'tg-init-' + user.id;
-  (db.tgInit = db.tgInit || {})[init] = user;
-  let tg = null;
-  const q = [go ? 'go=' + go : '', more || ''].filter(Boolean).join('&');
-  const r = open('https://event-partner.onrender.com/' + (q ? '?' + q : '') + '#tgWebAppData=x', db, x => { tg = fakeTelegram(x, init, user); });
-  return Object.assign(r, { tg });
-}
-// The Telegram accounts of the people in the tests.
-const TGU = { river: { id: 3101, first_name: 'Riverside', language_code: 'en' }, staff: { id: 3102, first_name: 'Reviewer', language_code: 'en' } };
 const SITE = 'https://event-partner.onrender.com/';
 const txt = (d, s) => { const e = d.querySelector(s); return e ? e.textContent.replace(/\s+/g, ' ').trim() : null; };
 const setv = (d, id, v) => { const e = d.getElementById(id); e.value = v; e.dispatchEvent(new e.ownerDocument.defaultView.Event('input', { bubbles: true })); };
@@ -89,14 +78,13 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   db.app_settings = [{ key: 'bot_username', value: 'EventPartnerBot' }];
   // In a normal browser, organizers are sent to the Telegram bot, and Grab staff sign in on the website.
   let { w, d, errors } = open(SITE, db);
-  let tg = null;
   await sleep(80);
   const botA = d.querySelector('.join a.btn');
   check('a normal browser shows the page that opens the bot', txt(d, 'h1') === 'Ask Grab to support your event' && txt(d, '.join h2') === 'Event organizers' && !!botA && botA.getAttribute('href') === 'https://t.me/EventPartnerBot', botA && botA.getAttribute('href'));
   check('the first page has a sign-in for Grab staff', [...d.querySelectorAll('.join h2')].map(h => h.textContent).join() === 'Event organizers,Grab staff' && !!d.querySelector('.join a.btn[href="#grab"]'));
   check('a normal browser has no sign-in or sign-up form on the first page', !d.getElementById('fIn') && !d.getElementById('fJoin') && !d.getElementById('fUp'));
   check('the page outside Telegram links to the demo sign-in', !!d.querySelector('.demo-in a[href="#signin"]'));
-  check('the first page says how organizers sign in', (txt(d, '.join') || '').includes('Open the Telegram bot and tap Open. Event Partner opens in your browser, already signed in.') && (txt(d, '.join') || '').includes('Send /link to the bot.'), txt(d, '.join'));
+  check('the first page says how organizers sign in', (txt(d, '.join') || '').includes('Open the Telegram bot and tap Start. The bot sends a button that opens Event Partner, signed in.') && (txt(d, '.join') || '').includes('Send /link to the bot any time for a new button.'), txt(d, '.join'));
   await go(w, '#signin');
   check('#signin in a browser is the sign-in for Grab staff, the team and the demo accounts', txt(d, 'h1') === 'Sign in' && !!d.getElementById('fIn') && txt(d, '.lede').startsWith('For Grab staff, the Event Partner team'), txt(d, 'h1'));
   await go(w, '#grab/queue');
@@ -146,42 +134,20 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('the browser stays signed in after a one-time link, until Sign out', txt(d, 'h1') === 'Partnership review', txt(d, 'h1'));
   w.close();
 
-  // The Mini App only opens the website: one button, a one-time link, signed in.
+  // The bot's Open button is a one-time link to the website, signed in. Telegram opens it in its own browser.
   const river = db.organizers.find(o => o.email === 'riverside@example.com');
-  river.tg_chat_id = TGU.river.id;
-  ({ w, d, errors, tg } = openTg(db, TGU.river));
-  await sleep(150);
-  check('the Mini App takes Telegram launch data out of the address', w.location.href === SITE, w.location.href);
-  check('the Mini App sets white Telegram colors', tg.readied && tg.header === '#FFFFFF' && d.documentElement.classList.contains('tma'));
-  check('the Mini App shows the account and one button that opens the website', txt(d, 'h1') === 'Open Event Partner' && txt(d, '.acct b') === 'Riverside Live' && txt(d, '.acct .chip') === 'Organizer' && !!d.getElementById('tg-open') && !d.querySelector('.tabs') && txt(d, '#who') === '', txt(d, 'h1'));
-  check('the Mini App has no forms', !d.querySelector('#app form'));
-  d.getElementById('tg-open').click(); await sleep(20);
-  const riverLink = tg.opened || '';
-  check('Open opens the website in the browser with a one-time link', /^https:\/\/event-partner\.onrender\.com\/\?once=[\w-]{40,}&lang=en$/.test(riverLink), riverLink);
-  check('after Open, the Mini App says so and can open it again', txt(d, '.once-ok') === 'Event Partner is open in your browser.' && !!d.getElementById('tg-again') && !d.getElementById('tg-open'));
-  d.getElementById('tg-again').click(); await sleep(150);
-  d.getElementById('tg-open').click(); await sleep(20);
-  check('Open again makes a new link', !!tg.opened && tg.opened !== riverLink && (db.onceLinks[new URL(riverLink).searchParams.get('once')] === undefined), tg.opened);
-  w.close();
+  river.tg_chat_id = 3101;
+  const riverLink = SITE + '?once=' + botLink(db, river.id);
+  const riverLink2 = SITE + '?once=' + botLink(db, river.id);
   ({ w, d, errors } = open(riverLink, db));
   await sleep(150);
-  check('a link replaced by a newer one no longer works', !!d.querySelector('.once-bad') && !d.querySelector('.tabs'), txt(d, '.once-bad'));
-  w.close();
-  ({ w, d, errors, tg } = openTg(db, TGU.river));
-  await sleep(150);
-  const realNow = w.Date.now;
-  w.Date.now = () => realNow() + 15 * 60000;
-  d.getElementById('tg-open').click(); await sleep(150);
-  w.Date.now = realNow;
-  check('a link that is about to expire is replaced before it opens', !tg.opened && txt(d, '#toast') === 'That link was too old. Tap the button again.' && !!d.getElementById('tg-open'), tg.opened);
-  d.getElementById('tg-open').click(); await sleep(20);
-  const riverLink2 = tg.opened;
+  check('a newer link stops the older one', !!d.querySelector('.once-bad') && !d.querySelector('.tabs'), txt(d, '.once-bad'));
   w.close();
 
   // The organizer works on the website.
   ({ w, d, errors } = open(riverLink2, db));
   await sleep(200);
-  check('the link opens the organizer account in the browser', txt(d, 'h1') === 'Riverside Live', txt(d, 'h1'));
+  check('the link opens the organizer account, signed in', txt(d, 'h1') === 'Riverside Live' && w.location.href === SITE, txt(d, 'h1'));
   check('top bar shows organizer role', txt(d, '#who').includes('Organizer'), txt(d, '#who'));
   const cards = [...d.querySelectorAll('.card.req')];
   check('home shows tabs, not the how-it-works steps', [...d.querySelectorAll('.tabs a')].map(a => a.textContent).join(',') === 'Your requests,Messages,Past events' && !d.querySelector('.flow'), [...d.querySelectorAll('.tabs a')].map(a => a.textContent).join(','));
@@ -223,7 +189,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('the bar has a Sign out button', !!d.getElementById('signout') && txt(d, '#signout') === 'Sign out');
   check('organizers cannot see the history', !(db.activity || []).length || !d.querySelector('.alog'));
   d.getElementById('signout').click(); await sleep(150);
-  check('Sign out tells an organizer how to come back', w.__dlg && w.__dlg.b === 'To open Event Partner again, open the Telegram bot and tap Open, or send /link to the bot.' && !!d.querySelector('.join a.btn'), JSON.stringify(w.__dlg));
+  check('Sign out tells an organizer how to come back', w.__dlg && w.__dlg.b === 'To open Event Partner again, send /link to the Telegram bot.' && !!d.querySelector('.join a.btn'), JSON.stringify(w.__dlg));
   check('no script errors in the organizer flow', errors.length === 0, errors.join(' || '));
   w.close();
 
@@ -335,13 +301,8 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('after sign-in, a bookmarked History page opens', !!d.querySelector('.tabs a[aria-current="page"][href="#grab/history"]') && rowsOf(d).length >= 6, rowsOf(d).length);
   w.close();
 
-  // The organizer opens the chat from the bot's message: the Mini App opens that chat on the website.
-  ({ w, d, errors, tg } = openTg(db, TGU.river, 'messages/' + concert.id));
-  await sleep(150);
-  d.getElementById('tg-open').click(); await sleep(20);
-  check('the link from a bot button goes to that page', (tg.opened || '').endsWith('&lang=en#messages/' + concert.id), tg.opened);
-  w.close();
-  ({ w, d, errors } = open(tg.opened, db));
+  // Grab's message comes to the organizer in Telegram. Its button is a one-time link to that chat.
+  ({ w, d, errors } = open(SITE + '?once=' + botLink(db, river.id) + '#messages/' + concert.id, db));
   await sleep(200);
   check('the chat opens on the website, signed in', txt(d, 'h1') === 'Riverside Live' && !!d.querySelector('[data-thread="' + concert.id + '"]'), txt(d, 'h1'));
   const mTab2 = [...d.querySelectorAll('.tabs a')].find(a => a.getAttribute('href') === '#messages');
@@ -357,14 +318,9 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('no script errors in organizer chat', errors.length === 0, errors.join(' || '));
   w.close();
 
-  // Grab staff whose Telegram was linked before: a bot button opens the staff chat list on the website.
-  db.staff[0].tg_user_id = TGU.staff.id;
-  ({ w, d, errors, tg } = openTg(db, TGU.staff, 'grab/messages'));
-  await sleep(150);
-  check('the Mini App shows the Grab staff account', txt(d, '.acct b') === 'Grab partnerships reviewer' && txt(d, '.acct .chip') === 'Grab staff', txt(d, '.acct'));
-  d.getElementById('tg-open').click(); await sleep(20);
-  w.close();
-  ({ w, d, errors } = open(tg.opened, db));
+  // Grab staff whose Telegram was linked before get the organizer's reply in Telegram, with a link to the chat list.
+  db.staff[0].tg_user_id = 3102;
+  ({ w, d, errors } = open(SITE + '?once=' + botLink(db, db.staff[0].user_id) + '#grab/messages', db));
   await sleep(200);
   check('a bot button opens the staff chat list', w.location.hash === '#grab/messages' && !!d.querySelector('.tabs a[aria-current="page"][href="#grab/messages"]'), w.location.hash);
   const tabCount = [...d.querySelectorAll('.tabs a')].find(a => a.getAttribute('href') === '#grab/messages');
@@ -388,20 +344,9 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('no script errors in the question chat', errors.length === 0, errors.join(' || '));
   w.close();
 
-  // Someone new opens the Mini App: it opens the sign-up page on the website.
+  // Someone new: the bot's first button is a sign-up link for their Telegram.
   const sokTg = { id: 555, first_name: 'Sok', last_name: 'Dara', username: 'sokdara', language_code: 'en' };
-  ({ w, d, errors, tg } = openTg(db, sokTg, 'new'));
-  await sleep(150);
-  check('someone new gets one button that opens the sign-up page', txt(d, 'h1') === 'Ask Grab to support your event' && txt(d, '#tg-open') === 'Set up my account' && !d.querySelector('#app form'), txt(d, 'h1'));
-  const staffA = d.querySelector('.tma-alt a');
-  check('someone new also sees the Grab staff sign-in on the website', !!staffA && staffA.getAttribute('href') === SITE + '?lang=en#grab' && staffA.getAttribute('target') === '_blank', staffA && staffA.getAttribute('href'));
-  staffA.click(); await sleep(20);
-  check('the staff sign-in opens in the browser', tg.opened === SITE + '?lang=en#grab', tg.opened);
-  d.getElementById('tg-open').click(); await sleep(20);
-  const joinLink = tg.opened || '';
-  check('Set up my account opens the website with a sign-up link', /^https:\/\/event-partner\.onrender\.com\/\?join=[\w-]{40,}&lang=en$/.test(joinLink), joinLink);
-  check('after the tap, the Mini App says the sign-up page is open', txt(d, '.once-ok') === 'The sign-up page is open in your browser.');
-  w.close();
+  const joinLink = SITE + '?join=' + botJoin(db, sokTg);
   ({ w, d, errors } = open(joinLink, db));
   await sleep(150);
   check('the sign-up link leaves the address at once', w.location.href === SITE, w.location.href);
@@ -418,20 +363,12 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   await sleep(150);
   check('a sign-up link works only once', !d.getElementById('fJoin') && (txt(d, '.once-bad') || '').startsWith('This sign-up link no longer works.'), txt(d, '.once-bad'));
   w.close();
-  ({ w, d, errors, tg } = openTg(db, sokTg));
-  await sleep(150);
-  check('next time, the Mini App opens the new account', txt(d, '.acct b') === 'Sok Dara Events' && !!d.getElementById('tg-open'), txt(d, '.acct'));
-  w.close();
 
   // An organizer who joined through the bot opens the app from a chat button.
   const robo = crypto.randomUUID();
   db.users.push({ id: robo, email: 'tg-777@telegram.example.com', password: null });
   db.organizers.push({ id: robo, email: '', org_name: 'Phnom Penh Robotics', contact_name: 'Dara', phone: '+855 12 345 678', telegram: '@pprobotics', tg_chat_id: 777, verified: false, created_at: now });
-  ({ w, d, errors, tg } = openTg(db, { id: 777, first_name: 'Dara', language_code: 'en' }, 'messages'));
-  await sleep(150);
-  d.getElementById('tg-open').click(); await sleep(20);
-  w.close();
-  ({ w, d, errors } = open(tg.opened, db));
+  ({ w, d, errors } = open(SITE + '?once=' + botLink(db, robo) + '#messages', db));
   await sleep(200);
   check('a known organizer opens the page from the bot button', txt(d, 'h1') === 'Phnom Penh Robotics' && !!d.querySelector('.tabs a[aria-current="page"][href="#messages"]'), txt(d, 'h1'));
   await go(w, '#profile'); await sleep(60);
@@ -439,51 +376,17 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('no script errors for an organizer from the bot', errors.length === 0, errors.join(' || '));
   w.close();
 
-  // Switch account in the Mini App, and /logout in the bot: the person picks the account to open.
-  const vanna = crypto.randomUUID();
-  db.users.push({ id: vanna, email: 'tg-3102@telegram.example.com', password: null });
-  db.organizers.push({ id: vanna, email: '', org_name: 'Vanna Events', contact_name: 'Vanna', phone: '+855 12 888 888', telegram: '', tg_chat_id: TGU.staff.id, verified: false, created_at: now });
-  db.tgOpen[TGU.staff.id] = 'staff';
-  ({ w, d, errors, tg } = openTg(db, TGU.staff));
-  await sleep(150);
-  check('the account open last opens', txt(d, '.acct b') === 'Grab partnerships reviewer', txt(d, '.acct'));
-  d.getElementById('tg-switch').click(); await sleep(200);
-  const picks = () => [...d.querySelectorAll('[data-pick]')].map(b => b.dataset.pick).join();
-  check('Switch account shows the accounts of this Telegram, organizer first', txt(d, 'h1') === 'You are signed out' && picks() === 'organizer,staff' && txt(d, '[data-pick] b') === 'Vanna Events', txt(d, 'h1') + ' ' + picks());
-  check('Telegram stays linked after a sign-out', db.staff[0].tg_user_id === TGU.staff.id && db.tgOpen[TGU.staff.id] === null);
-  check('the list has the Grab staff sign-in on the website', !!d.querySelector('.tma-alt a[href$="#grab"]'));
-  w.close();
-  ({ w, d, errors, tg } = openTg(db, TGU.staff));
-  await sleep(150);
-  check('after a sign-out, the Mini App asks again', txt(d, 'h1') === 'You are signed out' && picks() === 'organizer,staff', txt(d, 'h1'));
-  d.querySelector('[data-pick="organizer"]').click(); await sleep(200);
-  check('tapping an account gives its Open button', txt(d, '.acct b') === 'Vanna Events' && !!d.getElementById('tg-open'), txt(d, '.acct'));
-  d.getElementById('tg-open').click(); await sleep(20);
-  w.close();
-  ({ w, d, errors } = open(tg.opened, db));
+  // The bot's Khmer buttons add &lang=km: the website opens in Khmer.
+  ({ w, d, errors } = open(SITE + '?once=' + botLink(db, river.id) + '&lang=km', db));
   await sleep(200);
-  check('the picked account opens on the website', txt(d, 'h1') === 'Vanna Events', txt(d, 'h1'));
+  check('a Khmer link button opens the website in Khmer', d.documentElement.lang === 'km' && w.localStorage.getItem('ep-lang') === 'km' && txt(d, 'h1') === 'Riverside Live', d.documentElement.lang);
   w.close();
-  botLogout(db, TGU.river.id);
-  ({ w, d, errors, tg } = openTg(db, TGU.river));
+  // There is no Mini App. A button in an old bot message still opens the page inside Telegram: it says what to do.
+  ({ w, d, errors } = open(SITE + '?go=messages#tgWebAppData=query_id%3DAAH%26user%3D555&tgWebAppVersion=8.0', db));
   await sleep(150);
-  check('after /logout in the bot, the Mini App shows the accounts to choose from', txt(d, 'h1') === 'You are signed out' && picks() === 'organizer', txt(d, 'h1'));
-  check('/logout keeps Telegram linked, so messages still arrive', Number(river.tg_chat_id) === TGU.river.id);
-  d.querySelector('[data-pick="organizer"]').click(); await sleep(200);
-  check('after /logout, tapping the account opens it again', txt(d, '.acct b') === 'Riverside Live' && !!d.getElementById('tg-open'), txt(d, '.acct'));
-  check('no script errors with Switch account and /logout', errors.length === 0, errors.join(' || '));
-  w.close();
-  // The bot's Khmer buttons open the app with ?lang=km, and the website opens in Khmer too.
-  ({ w, d, errors, tg } = openTg(db, { id: 3302, first_name: 'Dara', language_code: 'en' }, '', 'lang=km'));
-  await sleep(150);
-  check('a Khmer bot button opens the Mini App in Khmer', d.documentElement.lang === 'km' && w.localStorage.getItem('ep-lang') === 'km' && !!d.getElementById('tg-open'), d.documentElement.lang);
-  d.getElementById('tg-open').click(); await sleep(20);
-  check('the website opens in Khmer too', /[?&]lang=km$/.test(tg.opened || ''), tg.opened);
-  check('no script errors with the bot buttons', errors.length === 0, errors.join(' || '));
-  w.close();
-  ({ w, d, errors } = open(SITE + '#tgWebAppData=x', db, x => { tg = fakeTelegram(x, 'tg-init-forged', { id: 1 }); }));
-  await sleep(150);
-  check('launch data Telegram did not sign is refused', txt(d, 'h1') === 'Something went wrong' && txt(d, '.band .meta') === 'Event Partner could not open. Check your connection and try again.' && !tg.opened, txt(d, '.band .meta'));
+  check('an old Mini App button shows a note, not the app', txt(d, 'h1') === 'Event Partner opens from links now' && txt(d, '.lede').startsWith('Close this window and send /link to the bot.') && !d.querySelector('#app form') && !d.querySelector('.tabs') && txt(d, '#who') === '', txt(d, 'h1'));
+  check('the website loads nothing from Telegram', !d.querySelector('script[src*="telegram"]') && !w.Telegram);
+  check('no script errors for an old Mini App button', errors.length === 0, errors.join(' || '));
   w.close();
 
   const tech = db.requests.find(r => r.name === 'Campus Tech Fair');
@@ -510,7 +413,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   ({ w, d, errors } = open(SITE + '#signin', db));
   await sleep(120);
   await signIn(w, d, 'techclub@example.com', 'EventDemo-7419');
-  check('in a browser, organizer accounts can not sign in with a password', (txt(d, '#err') || '').startsWith('This account opens from Telegram. Open the bot and tap Open') && !d.querySelector('.tabs') && txt(d, '#who') === '', txt(d, '#err'));
+  check('in a browser, organizer accounts can not sign in with a password', txt(d, '#err') === 'This account signs in from Telegram. Send /link to the bot for a one-time link.' && !d.querySelector('.tabs') && txt(d, '#who') === '', txt(d, '#err'));
   await signIn(w, d, 'demo-staff@example.com', 'staff123');
   check('the demo staff account signs in in a browser', txt(d, 'h1') === 'Partnership review' && txt(d, '#who').includes('Demo reviewer'), txt(d, 'h1'));
   d.getElementById('signout').click(); await sleep(150);

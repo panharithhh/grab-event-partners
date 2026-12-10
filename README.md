@@ -18,14 +18,16 @@ Built for the Grab Cambodia event partnership challenge (Dichi Academy Techprene
 
 ## Accounts
 
-Everything happens on the website. Telegram only sends sign-in links and messages.
+Everything happens on the website. The Telegram bot only sends link buttons and messages. There is no Mini App.
 
-- **Organizers** open the Telegram bot and tap **Open**. The Mini App shows one button that opens Event Partner in the browser, already signed in. The button holds a one-time link: it works once, within 15 minutes. On a computer, organizers send `/link` to the bot for the same kind of link.
-- **New organizers** do the same. The button opens a short sign-up form on the website (organization, contact name, phone). The account is linked to their Telegram, so Grab's messages come to the bot.
+- **Organizers** open the Telegram bot and tap Start, or send `/link`. The bot sends an Open button that opens Event Partner, signed in. Telegram opens it in its own browser. Each button is a one-time link: it works once, within 15 minutes, and a new one stops the older ones.
+- **New organizers** tap Start too. The first button opens a short sign-up form on the website (organization, contact name, phone). The account is linked to their Telegram, so Grab's messages come to the bot.
+- **Messages.** When Grab writes (or approves, declines, or asks for details), the organizer gets it in the bot, with an Open the chat button. The button opens that chat on the website, signed in, with a new one-time link. Grab staff whose Telegram is linked get the organizer's replies the same way.
 - **Grab staff** sign in on the website with email and password: https://grab-event-partners.onrender.com/#grab (or Sign in under Grab staff on the first page). Grab staff cannot make accounts.
 - **The Event Partner team (admins)** make the Grab accounts. Sign in at the same page with the admin account. The Admin page has three tabs: Grab accounts (add an account, set a new password, turn an account off or on), History, and Your password. A turned-off account cannot sign in, and its sign-in ends.
 - **History.** Grab staff and admins see who did what, and when: each approve, decline, question, amount change, results, verification, budget and rule change, and each account change. Database triggers write it, so the app cannot skip or change it.
-- **Sign out.** The top bar has Sign out. In Telegram, `/logout` (Khmer: `/jenh`, or type ចាកចេញ) or **Switch account** in the Mini App shows the accounts linked to that Telegram, and the person taps one. Telegram stays linked, so bot messages still arrive.
+- **Sign out.** The top bar has Sign out. In Telegram, `/logout` (Khmer: `/jenh`, or type ចាកចេញ) shows the accounts linked to that Telegram as buttons, and the person taps one. Telegram stays linked, so bot messages still arrive.
+- A button in an old bot message can still open the website inside Telegram. The page then says: send `/link` to the bot.
 - **The bot speaks English and Khmer.** `/start` is English and `/khmer` is Khmer. Every message has a button for the other language, and a `t.me/<bot>?start=km` link starts in Khmer.
 - **Two demo accounts work every time** with email and password in any browser: `riverside@example.com` (organizer) and `reviewer@example.com` (Grab staff). Use Sign in with a demo account on the first page. The server marks them with `app_metadata.demo`. The passwords are shared privately.
 - Demo data uses `@example.com` emails. The public ride page for event guests (`<site>/?ride=<code>`) opens in any browser.
@@ -33,8 +35,7 @@ Everything happens on the website. Telegram only sends sign-in links and message
 ## Tech
 
 - Static site: `index.html`, `styles.css`, `app.js`, `config.js`. No build step.
-- Supabase: Postgres with row-level security, and Edge Functions: `tg-bot` (the Telegram bot), `tma` (the Mini App: the one-time link to open the website), `portal` (turns a link into a sign-in, and makes new organizer accounts), `admin` (the Admin page: Grab accounts) and `notify` (chat messages by Telegram or email). `register` is an old endpoint that now only answers that organizers start in Telegram.
-- The same site is the Mini App. When Telegram opens it, the app loads `telegram-web-app.js` from telegram.org and shows only the button that opens the website.
+- Supabase: Postgres with row-level security, and Edge Functions: `tg-bot` (the Telegram bot: link buttons), `portal` (turns a link into a sign-in, and makes new organizer accounts), `admin` (the Admin page: Grab accounts) and `notify` (chat messages by Telegram or email). `register` is an old endpoint that now only answers that organizers start in Telegram.
 - Libraries from jsDelivr: `@supabase/supabase-js` 2.45.4 and `qrcode-generator` 1.4.4.
 
 ## Security in short
@@ -48,10 +49,10 @@ Everything happens on the website. Telegram only sends sign-in links and message
 ## Set it up from scratch
 
 1. Create a Supabase project. Run `supabase/schema.sql` in the SQL editor.
-2. Deploy the functions: `supabase functions deploy tg-bot --no-verify-jwt`, `supabase functions deploy tma --no-verify-jwt`, `supabase functions deploy portal --no-verify-jwt`, `supabase functions deploy admin` and `supabase functions deploy notify`.
+2. Deploy the functions: `supabase functions deploy tg-bot --no-verify-jwt`, `supabase functions deploy portal --no-verify-jwt`, `supabase functions deploy admin` and `supabase functions deploy notify`.
 3. Put your project URL and anon key in `config.js`.
 4. Deploy the folder as a static site. On Render: New Static Site, build command `echo "No build step"`, publish directory `.` (or use `render.yaml`).
-5. The Telegram bot: create it with @BotFather and copy its token. Add it as the Edge Function secret `TELEGRAM_BOT_TOKEN`. Then open `<project URL>/functions/v1/tg-bot?setup=1` once in a browser. It connects the bot, sets the Open button that starts the Mini App, and shows the bot's name on the website. Run it again after you change `APP_URL` or the bot.
+5. The Telegram bot: create it with @BotFather and copy its token. Add it as the Edge Function secret `TELEGRAM_BOT_TOKEN`. Then open `<project URL>/functions/v1/tg-bot?setup=1` once in a browser. It connects the bot, sets the commands and the normal menu button (no Mini App), and shows the bot's name on the website. Run it again after you change `APP_URL` or the bot.
 6. The first admin: make an account in Supabase Authentication, then mark it as admin with the SQL at the end of `supabase/schema.sql`. Sign in with it on the website and add the Grab accounts on the Admin page.
 7. Optional: in Supabase Authentication settings, turn on leaked password protection.
 8. Optional, for chat emails: add an Edge Function secret `RESEND_API_KEY` (or `BREVO_API_KEY`), and `MAIL_FROM` if you have your own sender. Without a key, the chat works but sends no email. Resend without your own domain only delivers to the email you signed up with.
@@ -62,7 +63,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md): how to run the site locally, how to ship
 
 ## Languages
 
-The EN / ខ្មែរ switch in the top bar changes every page, including the rider page, between English and Khmer. Each phone remembers its choice. The first time, the Mini App uses the language Telegram uses, and the website it opens uses the same language.
+The EN / ខ្មែរ switch in the top bar changes every page, including the rider page, between English and Khmer. Each phone remembers its choice. The bot's Khmer link buttons open the website in Khmer.
 
 All Khmer text is in `i18n.js`, one line per sentence: `"English": "Khmer"`. To fix a word, change only the Khmer side. Keep `{braces}` and tags like `<b>` as they are. A line that is missing shows the English text.
 

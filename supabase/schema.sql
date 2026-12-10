@@ -19,7 +19,7 @@ create table public.organizers (
 create table public.staff (
   user_id uuid primary key references auth.users(id) on delete cascade,
   display_name text not null check (char_length(display_name) between 2 and 120),
-  tg_user_id bigint unique, -- set by the server when they link their Telegram in the Mini App
+  tg_user_id bigint unique, -- their Telegram, for the bot's messages and link buttons (set by the server)
   created_at timestamptz not null default now()
 );
 
@@ -335,14 +335,13 @@ create policy "docs upload own folder" on storage.objects for insert to authenti
 create policy "docs read own or staff" on storage.objects for select to authenticated
   using (bucket_id = 'docs' and ((storage.foldername(name))[1] = (select auth.uid())::text or (select public.is_staff())));
 
--- Access through Telegram (supabase/functions/tg-bot and tma).
--- The whole app runs inside the Telegram Mini App. The tma function signs people in from Telegram's signed launch data.
+-- Access through Telegram (supabase/functions/tg-bot). The bot sends link buttons that open the website, signed in.
+-- There is no Mini App.
 
--- The account each Telegram user has open in the Mini App: 'organizer', 'staff', or null after they sign out.
--- With no row, the Mini App opens their organizer account first, then their staff account.
+-- The account each Telegram user opens with the bot's link buttons: 'organizer', 'staff', or null after /logout
+-- (then the bot asks which account). With no row, the bot opens their organizer account first, then their staff account.
 -- Signing out does not unlink Telegram, so Event Partner messages still arrive.
--- signed_out_at: when this Telegram user last signed out, in the Mini App or with /logout in the bot. An email or demo
--- session that the Mini App started before then ends on the next open.
+-- signed_out_at: when this Telegram user last sent /logout.
 create table if not exists public.tg_signin (
   tg_id bigint primary key,
   account text check (account in ('organizer', 'staff')),

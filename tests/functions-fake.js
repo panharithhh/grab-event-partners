@@ -1,5 +1,5 @@
-// Fakes for the server side of sign-in in the tests: the tma, portal and admin functions, and Telegram.WebApp
-// inside the Mini App.
+// Fakes of the server functions in the tests: portal (one-time links: sign in, and sign up a new organizer)
+// and admin (the Grab accounts). The bot makes the links: a test puts them in db.onceLinks and db.joinLinks.
 const crypto = require('crypto');
 
 // A one-time sign-in token for an account, like Supabase's magic link. The app's verifyOtp uses it once.
@@ -7,56 +7,20 @@ const tokenFor = (db, id) => { db.tokens = db.tokens || {}; const t = 'tok-' + c
 const newCode = () => crypto.randomBytes(32).toString('base64url');
 const LINK_MS = 15 * 60000;
 
-// A fake of supabase/functions/tma. db.tgInit maps launch data to the Telegram user it stands for.
-// db.tgOpen keeps the account each Telegram user has open: 'organizer', 'staff', or null after a sign-out.
-// Links: db.onceLinks (code -> account) signs in, db.joinLinks (code -> Telegram user) sets up a new organizer.
-exports.tmaFake = function tmaFake(db) {
-  db.tgOpen = db.tgOpen || {};
-  return function tma(body) {
-    const u = (db.tgInit || {})[body.init];
-    if (!u) return { state: 'invalid' };
-    // The accounts linked to this Telegram user, organizer first. A Grab account that an admin turned off is left out.
-    const accounts = () => {
-      const list = [];
-      const org = db.organizers.find(o => Number(o.tg_chat_id) === u.id);
-      if (org) list.push({ kind: 'organizer', id: org.id, name: org.org_name });
-      const st = db.staff.find(s => Number(s.tg_user_id) === u.id && !s.disabled_at);
-      if (st) list.push({ kind: 'staff', id: st.user_id, name: st.display_name });
-      return list;
-    };
-    const name = [u.first_name, u.last_name].filter(Boolean).join(' ');
-    if (body.action === 'launch') {
-      const list = accounts(), open = db.tgOpen[u.id];
-      if (open === null && list.length) return { state: 'out', name, accounts: list.map(a => ({ kind: a.kind, name: a.name })) };
-      const a = list.find(x => x.kind === open) || list[0];
-      // Only one link works at a time: an older unused one stops.
-      if (a) {
-        db.onceLinks = db.onceLinks || {};
-        for (const [k, l] of Object.entries(db.onceLinks)) if (l.user === a.id && !l.used) delete db.onceLinks[k];
-        const code = newCode();
-        db.onceLinks[code] = { user: a.id, expires: Date.now() + LINK_MS };
-        return { state: 'link', kind: a.kind, name: a.name, code };
-      }
-      db.joinLinks = db.joinLinks || {};
-      for (const [k, l] of Object.entries(db.joinLinks)) if (l.tg.id === u.id && !l.used) delete db.joinLinks[k];
-      const code = newCode();
-      db.joinLinks[code] = { tg: u, name, expires: Date.now() + LINK_MS };
-      return { state: 'new', name, code };
-    }
-    if (body.action === 'signout') { db.tgOpen[u.id] = null; return { ok: true }; }
-    if (body.action === 'pick') {
-      const a = accounts().find(x => x.kind === body.kind);
-      if (!a) return { ok: false };
-      db.tgOpen[u.id] = a.kind;
-      return { ok: true };
-    }
-    return { error: 'Unknown action.' };
-  };
+// What the bot (/start, /link, a chat message's button) puts in a link button. Only one link of an account works.
+exports.botLink = function botLink(db, userId) {
+  db.onceLinks = db.onceLinks || {};
+  for (const [k, l] of Object.entries(db.onceLinks)) if (l.user === userId && !l.used) delete db.onceLinks[k];
+  const code = newCode();
+  db.onceLinks[code] = { user: userId, expires: Date.now() + LINK_MS };
+  return code;
 };
-
-// The bot's /logout (supabase/functions/tg-bot): this Telegram user is signed out of Event Partner.
-exports.botLogout = function botLogout(db, tgId) {
-  (db.tgOpen = db.tgOpen || {})[tgId] = null;
+// What the bot gives someone new: a sign-up link for their Telegram.
+exports.botJoin = function botJoin(db, tg) {
+  db.joinLinks = db.joinLinks || {};
+  const code = newCode();
+  db.joinLinks[code] = { tg, name: [tg.first_name, tg.last_name].filter(Boolean).join(' '), expires: Date.now() + LINK_MS };
+  return code;
 };
 
 // A fake of supabase/functions/portal. A link works once, before it expires. A sign-up link is used up only when
@@ -140,19 +104,4 @@ exports.adminFake = function adminFake(db) {
     }
     return { error: 'Unknown action.' };
   };
-};
-
-// A stand-in for Telegram.WebApp inside the Mini App. It records what the app asks Telegram to do.
-exports.fakeTelegram = function fakeTelegram(w, init, user) {
-  const tg = {
-    initData: init, initDataUnsafe: { user }, version: '8.0', platform: 'ios',
-    isVersionAtLeast: () => true, ready() { tg.readied = true; }, expand() {},
-    setHeaderColor(c) { tg.header = c; }, setBackgroundColor() {}, setBottomBarColor() {}, disableVerticalSwipes() { tg.noSwipe = true; },
-    BackButton: { isVisible: false, show() { this.isVisible = true; }, hide() { this.isVisible = false; }, onClick(cb) { this.cb = cb; } },
-    HapticFeedback: { notificationOccurred(t) { tg.haptic = t; } },
-    enableClosingConfirmation() { tg.askClose = true; }, disableClosingConfirmation() { tg.askClose = false; },
-    openLink(u) { tg.opened = u; (tg.links = tg.links || []).push(u); }, openTelegramLink(u) { tg.openedTg = u; }
-  };
-  w.Telegram = { WebApp: tg };
-  return tg;
 };

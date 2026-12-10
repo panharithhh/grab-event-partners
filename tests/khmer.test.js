@@ -3,7 +3,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 const fs = require('fs');
 const crypto = require('crypto');
 const qrlib = require('qrcode-generator');
-const { fakeTelegram } = require('./telegram-fake');
+const { botLink, botJoin } = require('./functions-fake');
 const { makeFake } = require('./fake-supabase');
 const ROOT = require('path').join(__dirname, '..') + '/';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -74,8 +74,8 @@ function openWith(url, db, { lang, navLang, before } = {}) {
   w.eval(fs.readFileSync(ROOT + 'app.js', 'utf8'));
   return { w, d: w.document, errors };
 }
-// Open: the bot's menu button says Open in every language, so the Khmer text names it as it is.
-const OK = /^(Grab|QR|CSV|PDF|MB|BookMe|Google|Maps|Telegram|Event|Partner|EN|English|Open|http|https|yourname)$/;
+// Start: Telegram shows the bot's Start button in English, so the Khmer text names it as it is.
+const OK = /^(Grab|QR|CSV|PDF|MB|BookMe|Google|Maps|Telegram|Event|Partner|EN|English|Start|http|https|yourname)$/;
 function allowList(db, extra) {
   const a = [];
   db.organizers.forEach(o => a.push(o.org_name, o.contact_name, o.email, o.phone, o.telegram));
@@ -91,12 +91,6 @@ function leftovers(d, allow) {
   for (let t of texts) { for (const a of allow) t = t.split(a).join(' '); (t.match(/[A-Za-z]{2,}/g) || []).forEach(x => { if (!OK.test(x)) out.add(x); }); }
   return [...out];
 }
-// Opens the Mini App as a Telegram user, the way Telegram opens it. opts.tg gets the fake Telegram.WebApp.
-function openTg(db, user, opts = {}) {
-  const init = 'tg-init-' + user.id;
-  (db.tgInit = db.tgInit || {})[init] = user;
-  return openWith('https://event-partner.onrender.com/#tgWebAppData=x', db, Object.assign({}, opts, { before: x => { const t = fakeTelegram(x, init, user); if (opts.tg) opts.tg(t); } }));
-}
 const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="' + l + '"]').click(); await sleep(40); };
 
 
@@ -108,7 +102,6 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   const allow = more => allowList(db, ['Test KM Night', 'Please check the parking map.', 'Event Partner team', SITE + '#grab'].concat(db.users.map(u => u.email), more || []));
   // Outside Telegram: the page that sends organizers to the bot.
   let { w, d, errors } = openWith(SITE, db);
-  let tg = null;
   await sleep(80);
   check('starts in English', d.documentElement.lang === 'en' && txt(d, 'h1') === 'Ask Grab to support your event');
   check('switch has EN and Khmer buttons', d.querySelectorAll('#lang button').length === 2 && d.querySelector('#lang [data-lang=en]').getAttribute('aria-pressed') === 'true');
@@ -127,17 +120,10 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   left = leftovers(d, allow()); check('Khmer note for a used one-time link has no English left', !left.length && !!d.querySelector('.once-bad') && d.documentElement.lang === 'km', left.join(' '));
   w.close();
 
-  // The organizer: the Mini App opens the website, in Khmer.
+  // The organizer: a link button from the Khmer bot opens the website in Khmer, signed in.
   const river = db.organizers.find(o => o.email === 'riverside@example.com');
   river.tg_chat_id = 3201;
-  ({ w, d, errors } = openTg(db, { id: 3201, first_name: 'Riverside', language_code: 'en' }, { lang: 'km', tg: x => { tg = x; } }));
-  await sleep(150);
-  left = leftovers(d, allow()); check('Khmer Mini App has no English left', !left.length && !!d.getElementById('tg-open') && txt(d, 'h1') === KM['Open Event Partner'], left.join(' '));
-  d.getElementById('tg-open').click(); await sleep(20);
-  left = leftovers(d, allow()); check('Khmer Mini App after Open has no English left', !left.length && !!d.querySelector('.once-ok'), left.join(' '));
-  check('the link opens the website in Khmer', /&lang=km$/.test(tg.opened || ''), tg.opened);
-  w.close();
-  ({ w, d, errors } = openWith(tg.opened, db));
+  ({ w, d, errors } = openWith(SITE + '?once=' + botLink(db, river.id) + '&lang=km', db));
   await sleep(200);
   check('Khmer: organizer dashboard', txt(d, 'h1') === 'Riverside Live' && txt(d, 'h2') === KM['Your requests'] && d.documentElement.lang === 'km', txt(d, 'h2'));
   check('Khmer: role chip', txt(d, '#who .chip') === KM['Organizer'], txt(d, '#who .chip'));
@@ -163,11 +149,10 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   check('Khmer: toast after withdraw', txt(d, '#toast') === KM['Request withdrawn.'], txt(d, '#toast'));
   check('no script errors (Khmer organizer)', errors.length === 0, errors.join(' | '));
   w.close();
-  // Switch account in the Mini App: the accounts to choose from, in Khmer.
-  ({ w, d, errors } = openTg(db, { id: 3201, first_name: 'Riverside', language_code: 'en' }, { lang: 'km' }));
-  await sleep(150);
-  d.getElementById('tg-switch').click(); await sleep(200);
-  left = leftovers(d, allow()); check('Khmer account list after a sign-out has no English left', !left.length && txt(d, 'h1') === KM['You are signed out'], left.join(' '));
+  // A button in an old bot message opens the page inside Telegram: a note in Khmer says what to do.
+  ({ w, d, errors } = openWith(SITE + '#tgWebAppData=x', db, { lang: 'km' }));
+  await sleep(120);
+  left = leftovers(d, allow()); check('Khmer note for an old Mini App button has no English left', !left.length && txt(d, 'h1') === KM['Event Partner opens from links now'], left.join(' '));
   w.close();
 
   // Grab staff sign in on the website, in Khmer.
@@ -212,14 +197,8 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   check('no script errors (Khmer staff)', errors.length === 0, errors.join(' | '));
   w.close();
 
-  // Someone new, with Telegram set to Khmer: the Mini App and the sign-up page on the website.
-  ({ w, d, errors } = openTg(db, { id: 4242, first_name: 'សុខ', last_name: 'ដារា', language_code: 'km' }, { tg: x => { tg = x; } }));
-  await sleep(150);
-  check('Khmer: the Mini App speaks the language Telegram uses', d.documentElement.lang === 'km' && txt(d, 'h1') === KM['Ask Grab to support your event'], txt(d, 'h1'));
-  left = leftovers(d, allow()); check('Khmer Mini App for someone new has no English left', !left.length && txt(d, '#tg-open') === KM['Set up my account'], left.join(' '));
-  d.getElementById('tg-open').click(); await sleep(20);
-  w.close();
-  ({ w, d, errors } = openWith(tg.opened, db));
+  // Someone new, from the Khmer bot: the sign-up link opens the form in Khmer.
+  ({ w, d, errors } = openWith(SITE + '?join=' + botJoin(db, { id: 4242, first_name: 'សុខ', last_name: 'ដារា' }) + '&lang=km', db));
   await sleep(150);
   check('Khmer: the sign-up form opens in Khmer with the Telegram name', !!d.getElementById('fJoin') && d.getElementById('j-name').value === 'សុខ ដារា' && d.documentElement.lang === 'km', d.getElementById('j-name') && d.getElementById('j-name').value);
   left = leftovers(d, allow()); check('Khmer sign-up form has no English left', !left.length, left.join(' '));

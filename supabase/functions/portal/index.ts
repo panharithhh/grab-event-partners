@@ -1,5 +1,5 @@
 // Signs people in on the Event Partner website with a one-time link from Telegram: <app>/?once=<code> or ?join=<code>.
-// The Mini App's Open button and the bot's /link make the links (supabase/functions/tma and tg-bot).
+// The bot's link buttons and the chat messages make the links (supabase/functions/tg-bot and notify).
 // A link works once, within 15 minutes. The database keeps only a SHA-256 hash of each code (public.login_links).
 //   exchange   a sign-in link: if it is new and unused, it is marked used, and the browser gets a one-time sign-in
 //              token for that account. A sign-up link for someone new answers { state: "join", name } and stays
