@@ -467,7 +467,12 @@ window.EP_KM = {
   "That account could not be opened. Try again.": "មិនអាចបើកគណនីនោះបានទេ។ សូមសាកល្បងម្តងទៀត។",
   "Signing you in.": "កំពុងចូលគណនី។",
   "This sign-in link no longer works. Each link works once, for 15 minutes. Send {cmd} to the bot for a new one.": "តំណចូលគណនីនេះលែងប្រើបានហើយ។ តំណនីមួយៗប្រើបានតែម្តង ក្នុងរយៈពេល 15 នាទី។ សូមផ្ញើ {cmd} ទៅបូត ដើម្បីទទួលតំណថ្មី។",
-  "Event Partner could not sign you in. Check your connection, then open the link again.": "Event Partner មិនអាចឱ្យអ្នកចូលគណនីបានទេ។ សូមពិនិត្យការតភ្ជាប់អ៊ីនធឺណិត រួចបើកតំណនេះម្តងទៀត។"
+  "Event Partner could not sign you in. Check your connection, then open the link again.": "Event Partner មិនអាចឱ្យអ្នកចូលគណនីបានទេ។ សូមពិនិត្យការតភ្ជាប់អ៊ីនធឺណិត រួចបើកតំណនេះម្តងទៀត។",
+  "Sign in with a demo account": "ចូលគណនីសាកល្បង",
+  "For the demo accounts. Everyone else opens Event Partner in Telegram.": "សម្រាប់គណនីសាកល្បង។ អ្នកផ្សេងទៀតបើក Event Partner នៅក្នុង Telegram។",
+  "This account opens in Telegram. Open the bot, or send {cmd} to the bot for a one-time link.": "គណនីនេះបើកនៅក្នុង Telegram។ សូមបើកបូត ឬផ្ញើ {cmd} ទៅបូត ដើម្បីទទួលតំណប្រើម្តង។",
+  "Trying the demo? <a href=\"#signin\">Sign in with a demo account</a>.": "ចង់សាកល្បង? <a href=\"#signin\">ចូលគណនីសាកល្បង</a>។",
+  "You can sign in with the demo account again at any time.": "អ្នកអាចចូលគណនីសាកល្បងម្តងទៀតបានគ្រប់ពេល។"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

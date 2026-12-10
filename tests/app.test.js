@@ -118,9 +118,9 @@ function makeFake(db) {
     } },
     auth: {
       getSession: async () => ({ data: { session } }),
-      signInWithPassword: async ({ email, password }) => { const u = db.users.find(x => x.email === email && x.password === password); if (!u) return { data: null, error: { message: 'Invalid login credentials' } }; session = { id: crypto.randomUUID(), user: { id: u.id, email } }; listeners.forEach(l => l('SIGNED_IN', session)); return { data: { session }, error: null }; },
+      signInWithPassword: async ({ email, password }) => { const u = db.users.find(x => x.email === email && x.password === password); if (!u) return { data: null, error: { message: 'Invalid login credentials' } }; session = { id: crypto.randomUUID(), user: { id: u.id, email, app_metadata: u.app_metadata || {} } }; listeners.forEach(l => l('SIGNED_IN', session)); return { data: { user: session.user, session }, error: null }; },
       // The one-time token from the tma function. It works once.
-      verifyOtp: async ({ token_hash, type }) => { const id = type === 'email' && db.tokens && db.tokens[token_hash]; if (!id) return { data: { user: null, session: null }, error: { message: 'Email link is invalid or has expired' } }; delete db.tokens[token_hash]; const u = db.users.find(x => x.id === id); session = { id: crypto.randomUUID(), user: { id, email: u.email } }; listeners.forEach(l => l('SIGNED_IN', session)); return { data: { session }, error: null }; },
+      verifyOtp: async ({ token_hash, type }) => { const id = type === 'email' && db.tokens && db.tokens[token_hash]; if (!id) return { data: { user: null, session: null }, error: { message: 'Email link is invalid or has expired' } }; delete db.tokens[token_hash]; const u = db.users.find(x => x.id === id); session = { id: crypto.randomUUID(), user: { id, email: u.email, app_metadata: u.app_metadata || {} } }; listeners.forEach(l => l('SIGNED_IN', session)); return { data: { session }, error: null }; },
       signOut: async () => { session = null; listeners.forEach(l => l('SIGNED_OUT', null)); return { error: null }; },
       onAuthStateChange: cb => { listeners.push(cb); return { data: { subscription: { unsubscribe() {} } } }; }
     }
@@ -172,8 +172,9 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   const botA = d.querySelector('.join a.btn');
   check('a normal browser shows the page that opens the bot', txt(d, 'h1') === 'Ask Grab to support your event' && txt(d, '.join h2') === 'Event Partner opens in Telegram' && !!botA && botA.getAttribute('href') === 'https://t.me/EventPartnerBot', botA && botA.getAttribute('href'));
   check('a normal browser has no sign-in or sign-up form', !d.getElementById('fIn') && !d.getElementById('fTg') && !d.getElementById('fUp'));
+  check('the page outside Telegram links to the demo sign-in', !!d.querySelector('.demo-in a[href="#signin"]'));
   await go(w, '#signin');
-  check('#signin in a browser shows the same page', !!d.querySelector('.join a.btn') && !d.getElementById('fIn'));
+  check('#signin in a browser is the demo sign-in', txt(d, 'h1') === 'Sign in with a demo account' && !!d.getElementById('fIn') && !d.querySelector('.tma-alt a[href="#join"]'), txt(d, 'h1'));
   await go(w, '#grab/queue');
   check('a link into the app shows the same page in a browser', !!d.querySelector('.join a.btn') && !d.querySelector('.tabs'));
   check('no script errors outside Telegram', errors.length === 0, errors.join(' || '));
@@ -521,6 +522,49 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   await sleep(120);
   check('bad ride link handled', txt(d, 'h1') === 'Link not found', txt(d, 'h1'));
   check('no script errors on ride pages', errors.length === 0, errors.join(' || '));
+  w.close();
+
+  // The two demo accounts: email and password work every time, in any browser and inside Telegram.
+  const demoOrg = crypto.randomUUID(), demoStaff = crypto.randomUUID();
+  db.users.push({ id: demoOrg, email: 'demo-org@example.com', password: '12345', app_metadata: { demo: true } },
+    { id: demoStaff, email: 'demo-staff@example.com', password: 'staff123', app_metadata: { demo: true } });
+  db.organizers.push({ id: demoOrg, email: 'demo-org@example.com', org_name: 'Demo Events', contact_name: 'Demo', phone: '012 555 100', telegram: '', verified: true, created_at: now });
+  db.staff.push({ user_id: demoStaff, display_name: 'Demo reviewer' });
+  ({ w, d, errors } = open('https://event-partner.onrender.com/#signin', db));
+  await sleep(120);
+  setv(d, 'in-email', 'techclub@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(150);
+  check('in a browser, other accounts can not sign in with a password', (txt(d, '#err') || '').startsWith('This account opens in Telegram.') && !d.querySelector('.tabs') && txt(d, '#who') === '', txt(d, '#err'));
+  setv(d, 'in-email', 'demo-staff@example.com'); setv(d, 'in-pw', 'staff123'); submit(w, d.getElementById('fIn')); await sleep(250);
+  check('the demo staff account signs in in a browser', txt(d, 'h1') === 'Partnership review' && txt(d, '#who').includes('Demo reviewer'), txt(d, 'h1'));
+  d.getElementById('signout').click(); await sleep(150);
+  check('Sign out from a demo account goes back to the first page', !!d.querySelector('.join a.btn') && txt(d, '#who') === '', txt(d, 'h1'));
+  await go(w, '#signin');
+  setv(d, 'in-email', 'demo-org@example.com'); setv(d, 'in-pw', '12345'); submit(w, d.getElementById('fIn')); await sleep(250);
+  check('the demo organizer account signs in in a browser', txt(d, 'h1') === 'Demo Events' && txt(d, '#who').includes('Organizer'), txt(d, 'h1'));
+  check('no script errors with the demo accounts in a browser', errors.length === 0, errors.join(' || '));
+  w.close();
+  db.presetSession = { id: crypto.randomUUID(), user: { id: demoOrg, email: 'demo-org@example.com', app_metadata: { demo: true } } };
+  ({ w, d, errors } = open('https://event-partner.onrender.com/', db));
+  await sleep(150);
+  check('a demo account stays signed in in the browser next time', txt(d, 'h1') === 'Demo Events', txt(d, 'h1'));
+  w.close();
+  ({ w, d, errors, tg } = openTg(db, { id: 4401, first_name: 'Judge', language_code: 'en' }, 'signin'));
+  await sleep(150);
+  setv(d, 'in-email', 'demo-staff@example.com'); setv(d, 'in-pw', 'staff123'); submit(w, d.getElementById('fIn')); await sleep(250);
+  check('the demo staff account signs in inside Telegram', txt(d, 'h1') === 'Partnership review', txt(d, 'h1'));
+  check('a demo account is never linked to a Telegram', !db.staff.some(s => Number(s.tg_user_id) === 4401) && db.tgOpen[4401] === undefined);
+  w.close();
+  db.presetSession = { id: crypto.randomUUID(), user: { id: demoStaff, email: 'demo-staff@example.com', app_metadata: { demo: true } } };
+  ({ w, d, errors, tg } = openTg(db, { id: 4401, first_name: 'Judge', language_code: 'en' }));
+  await sleep(200);
+  check('inside Telegram, the demo account stays signed in next time', txt(d, 'h1') === 'Partnership review', txt(d, 'h1'));
+  w.close();
+  db.presetSession = { id: crypto.randomUUID(), user: { id: demoOrg, email: 'demo-org@example.com', app_metadata: { demo: true } } };
+  ({ w, d, errors, tg } = openTg(db, TGU.river));
+  await sleep(200);
+  check('a demo account stays open even on a Telegram that has its own account', txt(d, 'h1') === 'Demo Events', txt(d, 'h1'));
+  check('no script errors with the demo accounts in Telegram', errors.length === 0, errors.join(' || '));
+  w.close();
   console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
   process.exitCode = fails ? 1 : 0;
 })();

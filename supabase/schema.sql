@@ -437,6 +437,10 @@ as $$ delete from auth.sessions where id = p_session $$;
 revoke execute on function public.end_session(uuid) from public, anon, authenticated;
 grant execute on function public.end_session(uuid) to service_role;
 
+-- To make an account a demo account (run as admin in the SQL editor). A demo account signs in with email and
+-- password in any browser, stays signed in until Sign out, and is never linked to anyone's Telegram:
+--   update auth.users set raw_app_meta_data = raw_app_meta_data || '{"demo": true}'::jsonb where email = 'someone@example.com';
+
 -- To make an existing account Grab staff (run as admin in the SQL editor):
 --   insert into public.staff (user_id, display_name)
 --   select id, 'Grab partnerships reviewer' from auth.users where email = 'someone@example.com';

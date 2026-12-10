@@ -52,6 +52,9 @@ exports.tmaFake = function tmaFake(db) {
     return { error: 'Unknown action.' };
     function link(uid) {
       if (!uid) return { ok: false };
+      // The demo accounts are shared, so they are never linked to one person's Telegram.
+      const who = db.users.find(x => x.id === uid);
+      if (who && who.app_metadata && who.app_metadata.demo) return { ok: false, demo: true };
       const st = db.staff.find(s => s.user_id === uid);
       if (st) { db.staff.forEach(s => { if (Number(s.tg_user_id) === u.id) s.tg_user_id = null; }); st.tg_user_id = u.id; return { ok: true, as: 'staff' }; }
       const org = db.organizers.find(o => o.id === uid);

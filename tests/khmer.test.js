@@ -116,8 +116,8 @@ function makeFake(db) {
     } },
     auth: {
       getSession: async () => ({ data: { session } }),
-      signInWithPassword: async ({ email, password }) => { const u = db.users.find(x => x.email === email && x.password === password); if (!u) return { data: null, error: { message: 'Invalid login credentials' } }; session = { id: crypto.randomUUID(), user: { id: u.id, email } }; listeners.forEach(l => l('SIGNED_IN', session)); return { data: { session }, error: null }; },
-      verifyOtp: async ({ token_hash, type }) => { const id = type === 'email' && db.tokens && db.tokens[token_hash]; if (!id) return { data: { user: null, session: null }, error: { message: 'Email link is invalid or has expired' } }; delete db.tokens[token_hash]; const u = db.users.find(x => x.id === id); session = { id: crypto.randomUUID(), user: { id, email: u.email } }; listeners.forEach(l => l('SIGNED_IN', session)); return { data: { session }, error: null }; },
+      signInWithPassword: async ({ email, password }) => { const u = db.users.find(x => x.email === email && x.password === password); if (!u) return { data: null, error: { message: 'Invalid login credentials' } }; session = { id: crypto.randomUUID(), user: { id: u.id, email, app_metadata: u.app_metadata || {} } }; listeners.forEach(l => l('SIGNED_IN', session)); return { data: { user: session.user, session }, error: null }; },
+      verifyOtp: async ({ token_hash, type }) => { const id = type === 'email' && db.tokens && db.tokens[token_hash]; if (!id) return { data: { user: null, session: null }, error: { message: 'Email link is invalid or has expired' } }; delete db.tokens[token_hash]; const u = db.users.find(x => x.id === id); session = { id: crypto.randomUUID(), user: { id, email: u.email, app_metadata: u.app_metadata || {} } }; listeners.forEach(l => l('SIGNED_IN', session)); return { data: { session }, error: null }; },
       signOut: async () => { session = null; listeners.forEach(l => l('SIGNED_OUT', null)); return { error: null }; },
       onAuthStateChange: cb => { listeners.push(cb); return { data: { subscription: { unsubscribe() {} } } }; }
     }
@@ -217,6 +217,10 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   ({ w, d, errors } = openWith('https://event-partner.onrender.com/?once=used-code-0123456789abcdefgh&lang=km', db));
   await sleep(120);
   left = leftovers(d, allow()); check('Khmer note for a used one-time link has no English left', !left.length && !!d.querySelector('.once-bad') && d.documentElement.lang === 'km', left.join(' '));
+  w.close();
+  ({ w, d, errors } = openWith('https://event-partner.onrender.com/#signin', db, { lang: 'km' }));
+  await sleep(120);
+  left = leftovers(d, allow()); check('Khmer demo sign-in in a browser has no English left', !left.length && !!d.getElementById('fIn') && txt(d, 'h1') === KM['Sign in with a demo account'], left.join(' '));
   w.close();
 
   // The organizer, inside Telegram, in Khmer.

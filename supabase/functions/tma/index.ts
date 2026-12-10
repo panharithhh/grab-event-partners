@@ -7,7 +7,7 @@
 //   signout   the person signed out. Their Telegram stays linked, so Event Partner messages still arrive.
 //   register  a new organizer sends their organization, contact name and phone. The account is made and signed in.
 //   link      someone who signed in with email inside the Mini App links their Telegram,
-//             so next time the Mini App signs them in by itself.
+//             so next time the Mini App signs them in by itself. Demo accounts (app_metadata.demo) are never linked.
 //
 // Secret: TELEGRAM_BOT_TOKEN, the same one as tg-bot.
 // Deploy with JWT verification off: Telegram's signature on the launch data proves who the person is.
@@ -185,11 +185,13 @@ async function link(req: Request, u: TgUser) {
   if (r.ok && r.as) await setOpen(u.id, r.as as Kind);
   return r;
 }
-async function linkAccount(req: Request, u: TgUser): Promise<{ ok: boolean; as?: Kind }> {
+async function linkAccount(req: Request, u: TgUser): Promise<{ ok: boolean; as?: Kind; demo?: boolean }> {
   const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   const { data } = await admin.auth.getUser(jwt);
   const who = data?.user;
   if (!who) return { ok: false };
+  // The demo accounts are shared, so they are never linked to one person's Telegram.
+  if (who.app_metadata?.demo === true) return { ok: false, demo: true };
   const { data: staff } = await admin.from("staff").select("user_id, tg_user_id").eq("user_id", who.id).maybeSingle();
   if (staff) {
     if (Number(staff.tg_user_id) === u.id) return { ok: true, as: "staff" };

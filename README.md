@@ -27,7 +27,8 @@ Built for the Grab Cambodia event partnership challenge (Dichi Academy Techprene
 - **Grab staff** accounts are added by an admin (see the end of `supabase/schema.sql`). Organizers who joined with email before also sign in with email once.
 - Chat messages reach people through the bot, with a button that opens that chat. Staff who have not linked Telegram yet get an email.
 - The public ride page for event guests (`<site>/?ride=<code>`) opens in any browser. Organizers print their poster there: Print poster in the Mini App opens it.
-- Demo accounts use `@example.com` emails: `reviewer@example.com` (Grab staff) and `riverside@example.com`, `techclub@example.com`, `english@example.com` and others (organizers). The demo password is shared privately. Change it before you show the app in public.
+- Demo data uses `@example.com` emails: `reviewer@example.com` (Grab staff) and `riverside@example.com`, `techclub@example.com`, `english@example.com` and others (organizers).
+- **Two demo accounts work every time,** with email and password, inside Telegram or in any browser: `riverside@example.com` (organizer) and `reviewer@example.com` (Grab staff). In a browser, use Sign in with a demo account on the first page. They stay signed in until Sign out, and they are never linked to anyone's Telegram. The server marks them with `app_metadata.demo` (see the end of `supabase/schema.sql`). The passwords are shared privately.
 
 ## Tech
 

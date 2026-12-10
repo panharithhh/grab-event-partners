@@ -414,6 +414,9 @@ tfoot td{font-weight:700;border-bottom:0}
 .pick svg{flex:none;width:20px;height:20px;color:var(--mute)}
 .pick[disabled]{opacity:.55;cursor:wait}
 .join code{padding:1px 6px;border-radius:6px;background:var(--fill);color:var(--ink);font:600 13px/1.4 var(--text)}
+.err code{padding:1px 6px;border-radius:6px;background:var(--fill);color:var(--ink);font:600 13px/1.4 var(--text)}
+.join .demo-in{margin-top:-6px}
+.join .demo-in a{font-weight:600}
 .once-bad{padding:12px 14px;border-radius:12px;background:var(--redbg);color:var(--red);font-size:14px;font-weight:600;line-height:1.45}
 @media(max-width:400px){.phone-row{flex-wrap:wrap}.phone-row .btn{width:100%}}
 
