@@ -21,6 +21,7 @@ Built for the Grab Cambodia event partnership challenge (Dichi Academy Techprene
 - **The whole app runs inside Telegram as a Mini App,** for organizers and Grab staff. In a normal browser, the site only shows a button that opens the bot. On a computer, people use Telegram Desktop.
 - **Organizers** open the bot, tap Open, and fill in a short form once (organization, contact name, phone). After that, Telegram signs them in every time. Telegram signs the launch data with the bot token, and the `tma` function checks that signature.
 - **Grab staff** open the same bot. The first time, they sign in with email and password inside the Mini App, and their Telegram is linked to their staff account. After that, Telegram signs them in.
+- **The bot speaks English and Khmer.** `/start` is English and `/khmer` is Khmer (Telegram commands can only use English letters). Every message has a button for the other language, and a `t.me/<bot>?start=km` link starts in Khmer. New people get two buttons: one for organizers, one for Grab staff (it opens the email sign-in). Chat notifications come in both languages.
 - **Grab staff** accounts are added by an admin (see the end of `supabase/schema.sql`). Organizers who joined with email before also sign in with email once.
 - Chat messages reach people through the bot, with a button that opens that chat. Staff who have not linked Telegram yet get an email.
 - The public ride page for event guests (`<site>/?ride=<code>`) opens in any browser. Organizers print their poster there: Print poster in the Mini App opens it.

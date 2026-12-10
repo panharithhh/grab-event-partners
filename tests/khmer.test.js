@@ -210,6 +210,7 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   check('Khmer: choice saved', w.localStorage.getItem('ep-lang') === 'km');
   check('Khmer: button state', d.querySelector('#lang [data-lang=km]').getAttribute('aria-pressed') === 'true');
   let left = leftovers(d, allow()); check('Khmer page outside Telegram has no English left', !left.length && !!d.querySelector('.join a.btn'), left.join(' '));
+  check('in Khmer, the bot link starts the bot in Khmer', d.querySelector('.join a.btn').getAttribute('href') === 'https://t.me/EventPartnerBot?start=km', d.querySelector('.join a.btn').getAttribute('href'));
   w.close();
 
   // The organizer, inside Telegram, in Khmer.

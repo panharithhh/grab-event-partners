@@ -1,6 +1,6 @@
 // Tells the other side of a chat when someone sends a message:
 // the organizer when Grab writes, and every Grab staff member when the organizer writes.
-// People who use the Telegram Mini App get a message from the bot, with a button that opens the chat.
+// People who use the Telegram Mini App get a message from the bot, in English and Khmer, with a button that opens the chat.
 // Everyone else gets an email.
 // The app calls it right after it saves a message. JWT verification stays on.
 //
@@ -67,7 +67,8 @@ Deno.serve(async (req: Request) => {
     const { data: staff } = await admin.from("staff").select("user_id, tg_user_id");
     for (const s of staff ?? []) {
       if (s.tg_user_id) {
-        telegramSent += await telegram(s.tg_user_id, `<b>${esc(sender)}</b> wrote about <b>${esc(r.name)}</b>:`, m.body, site + "/?go=grab/messages/" + r.id);
+        const author = `<b>${esc(sender)}</b>`, event = `<b>${esc(r.name)}</b>`;
+        telegramSent += await telegram(s.tg_user_id, `${author} wrote about ${event}:\n${author} បានសរសេរអំពី ${event}៖`, m.body, site + "/?go=grab/messages/" + r.id);
       } else {
         const { data } = await admin.auth.admin.getUserById(s.user_id);
         if (data?.user?.email) emailTo.push(data.user.email);
@@ -97,13 +98,13 @@ Deno.serve(async (req: Request) => {
   return reply({ sent: !!(telegramSent || email.sent), telegram: telegramSent, email });
 });
 
-// The first line of the bot's message to an organizer: what Grab decided, or that Grab wrote.
+// The first lines of the bot's message to an organizer, in English and Khmer: what Grab decided, or that Grab wrote.
 function headFor(m: { kind: string | null }, event: string) {
   const name = `<b>${esc(event)}</b>`;
-  return m.kind === "approve" ? `Grab approved ${name}.`
-    : m.kind === "decline" ? `Grab declined ${name}.`
-    : m.kind === "info" ? `Grab needs more details about ${name}.`
-    : `New message from Grab about ${name}:`;
+  return m.kind === "approve" ? `Grab approved ${name}.\nGrab បានអនុម័ត ${name}។`
+    : m.kind === "decline" ? `Grab declined ${name}.\nGrab បានបដិសេធ ${name}។`
+    : m.kind === "info" ? `Grab needs more details about ${name}.\nGrab ត្រូវការព័ត៌មានបន្ថែមអំពី ${name}។`
+    : `New message from Grab about ${name}:\nសារថ្មីពី Grab អំពី ${name}៖`;
 }
 
 // One message from the bot, with a button that opens the chat in the Mini App. Returns 1 when Telegram took it.
@@ -116,7 +117,7 @@ async function telegram(chat: number, head: string, body: string, url: string) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         chat_id: chat, parse_mode: "HTML", text: `${head}\n\n${esc(body)}`, link_preview_options: { is_disabled: true },
-        reply_markup: { inline_keyboard: [[{ text: "Open the chat", web_app: { url } }]] },
+        reply_markup: { inline_keyboard: [[{ text: "Open the chat / បើកការជជែក", web_app: { url } }]] },
       }),
     });
     const j = await res.json();

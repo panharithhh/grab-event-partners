@@ -452,9 +452,11 @@
   function routeView() {
     if (RIDE) return;
     if (!TG) return renderOutside();
-    const h = decodeURIComponent(location.hash.slice(1));
+    let h = decodeURIComponent(location.hash.slice(1));
     // Signed out: the sign-up form for organizers, or email sign-in for Grab staff.
     if (!S.user) return h === 'signin' ? renderSignin() : renderTgJoin();
+    // Someone already signed in who tapped the bot's staff sign-in button: their first page.
+    if (h === 'signin') { history.replaceState(null, '', location.pathname); h = ''; }
     if (!S.role || S.role === 'error') return;
     if (S.role === 'staff') { const p = (h.startsWith('grab/') ? h.slice(5) : 'queue').split('/'); return renderStaff(TABS.includes(p[0]) ? p[0] : 'queue', p[1] || null); }
     if (S.role === 'organizer') {
@@ -477,7 +479,8 @@
     S.bot = /^[A-Za-z0-9_]{5,32}$/.test(v) ? v : '';
     if (!S.user && S.ready) redraw();
   }
-  const botUrl = () => 'https://t.me/' + S.bot;
+  // In Khmer, the bot starts in Khmer too.
+  const botUrl = () => 'https://t.me/' + S.bot + (LANG === 'km' ? '?start=km' : '');
 
   /* ---------- the Telegram Mini App ---------- */
   const madeInTelegram = () => /@telegram\.example\.com$/.test((S.user && S.user.email) || '');
@@ -493,11 +496,17 @@
     // Long forms scroll. A swipe down should scroll them, not close the app.
     try { if (tgAtLeast('7.7')) TG.disableVerticalSwipes(); } catch (e) { /* an older Telegram */ }
     try { TG.BackButton.onClick(goBack); } catch (e) { /* an older Telegram */ }
-    // The first time, the app speaks the language Telegram uses.
+    // The bot's Khmer buttons open the app with ?lang=km: that choice wins and is kept.
+    // Otherwise, the first time, the app speaks the language Telegram uses.
+    const asked = new URLSearchParams(location.search).get('lang');
     let saved = null;
     try { saved = localStorage.getItem('ep-lang'); } catch (e) { /* storage is blocked */ }
     const code = TG.initDataUnsafe && TG.initDataUnsafe.user && TG.initDataUnsafe.user.language_code;
-    if (!saved && code) { LANG = /^km/i.test(code) ? 'km' : 'en'; drawLang(); }
+    if (asked === 'km' || asked === 'en') {
+      LANG = asked;
+      try { localStorage.setItem('ep-lang', LANG); } catch (e) { /* the choice lasts until the app closes */ }
+      drawLang();
+    } else if (!saved && code) { LANG = /^km/i.test(code) ? 'km' : 'en'; drawLang(); }
     // Telegram's launch data sits in the address, where this app keeps the page it shows. The bot's buttons say
     // which page to open with ?go=, for example ?go=messages/<id>.
     const go = new URLSearchParams(location.search).get('go') || '';

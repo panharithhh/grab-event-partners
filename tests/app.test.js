@@ -146,11 +146,12 @@ function open(url, db, before) {
   return { w, d: w.document, errors };
 }
 // Opens the Mini App as a Telegram user, the way Telegram opens it: launch data in the address, ?go= for the page.
-function openTg(db, user, go) {
+function openTg(db, user, go, more) {
   const init = 'tg-init-' + user.id;
   (db.tgInit = db.tgInit || {})[init] = user;
   let tg = null;
-  const r = open('https://event-partner.onrender.com/' + (go ? '?go=' + go : '') + '#tgWebAppData=x', db, x => { tg = fakeTelegram(x, init, user); });
+  const q = [go ? 'go=' + go : '', more || ''].filter(Boolean).join('&');
+  const r = open('https://event-partner.onrender.com/' + (q ? '?' + q : '') + '#tgWebAppData=x', db, x => { tg = fakeTelegram(x, init, user); });
   return Object.assign(r, { tg });
 }
 // The Telegram accounts of the people in the tests.
@@ -428,6 +429,22 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   docBtn2.click(); await sleep(60);
   check('a PDF opens in the browser through Telegram', tg.opened === 'https://files.example/org/concert-plan.pdf?token=t', tg.opened);
   check('no script errors in the Mini App', errors.length === 0, errors.join(' || '));
+  w.close();
+
+  // The bot's "Grab staff: sign in" button opens the Mini App at the email sign-in.
+  ({ w, d, errors } = openTg(db, { id: 3301, first_name: 'Sophea', language_code: 'en' }, 'signin'));
+  await sleep(150);
+  check('the staff button opens the email sign-in at once', !!d.getElementById('fIn') && !d.getElementById('fTg'));
+  w.close();
+  ({ w, d, errors } = openTg(db, db.tgInit['tg-init-888'], 'signin'));
+  await sleep(200);
+  check('staff already signed in who tap it land on the review', txt(d, 'h1') === 'Partnership review' && w.location.hash === '', txt(d, 'h1') + ' ' + w.location.hash);
+  w.close();
+  // The bot's Khmer buttons open the app with ?lang=km, and the choice is kept.
+  ({ w, d, errors } = openTg(db, { id: 3302, first_name: 'Dara', language_code: 'en' }, '', 'lang=km'));
+  await sleep(150);
+  check('a Khmer bot button opens the app in Khmer', d.documentElement.lang === 'km' && w.localStorage.getItem('ep-lang') === 'km' && !!d.getElementById('fTg'), d.documentElement.lang);
+  check('no script errors with the bot buttons', errors.length === 0, errors.join(' || '));
   w.close();
   ({ w, d, errors } = open('https://event-partner.onrender.com/#tgWebAppData=x', db, x => { tg = fakeTelegram(x, 'tg-init-888', db.tgInit['tg-init-888']); }));
   await sleep(200);
