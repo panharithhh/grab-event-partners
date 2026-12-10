@@ -435,8 +435,6 @@ window.EP_KM = {
   "The monthly budget and ride costs are set in the <a href=\"#grab/budget\">Budget</a> tab.": "ថវិកាប្រចាំខែ និងថ្លៃជិះ ត្រូវបានកំណត់នៅក្នុងផ្ទាំង <a href=\"#grab/budget\">ថវិកា</a>។",
   "Open the Telegram bot": "បើកបូត Telegram",
   "This account has no organizer profile. Ask Grab staff for access.": "គណនីនេះមិនមានប្រវត្តិរូបអ្នករៀបចំទេ។ សូមស្នើសុំសិទ្ធិពីបុគ្គលិក Grab។",
-  "Event Partner opens in Telegram": "Event Partner បើកនៅក្នុង Telegram",
-  "Organizers send their events in Telegram, and Grab staff review them there. Open the bot to start.": "អ្នករៀបចំផ្ញើព្រឹត្តិការណ៍របស់ពួកគេនៅក្នុង Telegram ហើយបុគ្គលិក Grab ពិនិត្យវានៅទីនោះ។ សូមបើកបូតដើម្បីចាប់ផ្តើម។",
   "On a computer? Use Telegram Desktop, or send {cmd} to the bot. You get a one-time link that opens Event Partner in this browser.": "នៅលើកុំព្យូទ័រ? សូមប្រើកម្មវិធី Telegram សម្រាប់កុំព្យូទ័រ ឬផ្ញើ {cmd} ទៅបូត។ អ្នកនឹងទទួលបានតំណប្រើម្តង ដែលបើក Event Partner ក្នុងកម្មវិធីរុករកនេះ។",
   "The bot is being set up. Check back soon.": "បូតកំពុងត្រូវបានរៀបចំ។ សូមត្រឡប់មកវិញឆាប់ៗនេះ។",
   "Sign in with email": "ចូលគណនីដោយអ៊ីមែល",
@@ -468,11 +466,13 @@ window.EP_KM = {
   "Signing you in.": "កំពុងចូលគណនី។",
   "This sign-in link no longer works. Each link works once, for 15 minutes. Send {cmd} to the bot for a new one.": "តំណចូលគណនីនេះលែងប្រើបានហើយ។ តំណនីមួយៗប្រើបានតែម្តង ក្នុងរយៈពេល 15 នាទី។ សូមផ្ញើ {cmd} ទៅបូត ដើម្បីទទួលតំណថ្មី។",
   "Event Partner could not sign you in. Check your connection, then open the link again.": "Event Partner មិនអាចឱ្យអ្នកចូលគណនីបានទេ។ សូមពិនិត្យការតភ្ជាប់អ៊ីនធឺណិត រួចបើកតំណនេះម្តងទៀត។",
-  "Sign in with a demo account": "ចូលគណនីសាកល្បង",
-  "For the demo accounts. Everyone else opens Event Partner in Telegram.": "សម្រាប់គណនីសាកល្បង។ អ្នកផ្សេងទៀតបើក Event Partner នៅក្នុង Telegram។",
   "This account opens in Telegram. Open the bot, or send {cmd} to the bot for a one-time link.": "គណនីនេះបើកនៅក្នុង Telegram។ សូមបើកបូត ឬផ្ញើ {cmd} ទៅបូត ដើម្បីទទួលតំណប្រើម្តង។",
   "Trying the demo? <a href=\"#signin\">Sign in with a demo account</a>.": "ចង់សាកល្បង? <a href=\"#signin\">ចូលគណនីសាកល្បង</a>។",
-  "You can sign in with the demo account again at any time.": "អ្នកអាចចូលគណនីសាកល្បងម្តងទៀតបានគ្រប់ពេល។"
+  "Event organizers": "អ្នករៀបចំព្រឹត្តិការណ៍",
+  "Send your events in Telegram. Open the bot to start.": "ផ្ញើព្រឹត្តិការណ៍របស់អ្នកក្នុង Telegram។ សូមបើកបូតដើម្បីចាប់ផ្តើម។",
+  "Review requests here in the browser, or in Telegram.": "ពិនិត្យសំណើនៅទីនេះក្នុងកម្មវិធីរុករក ឬក្នុង Telegram។",
+  "For Grab staff and the demo accounts. Organizers use Event Partner in Telegram.": "សម្រាប់បុគ្គលិក Grab និងគណនីសាកល្បង។ អ្នករៀបចំព្រឹត្តិការណ៍ប្រើ Event Partner នៅក្នុង Telegram។",
+  "You can sign in again with your email and password.": "អ្នកអាចចូលគណនីម្តងទៀតដោយអ៊ីមែល និងពាក្យសម្ងាត់របស់អ្នក។"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

@@ -220,7 +220,7 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   w.close();
   ({ w, d, errors } = openWith('https://event-partner.onrender.com/#signin', db, { lang: 'km' }));
   await sleep(120);
-  left = leftovers(d, allow()); check('Khmer demo sign-in in a browser has no English left', !left.length && !!d.getElementById('fIn') && txt(d, 'h1') === KM['Sign in with a demo account'], left.join(' '));
+  left = leftovers(d, allow()); check('Khmer staff sign-in in a browser has no English left', !left.length && !!d.getElementById('fIn') && txt(d, 'h1') === KM['Sign in'], left.join(' '));
   w.close();
 
   // The organizer, inside Telegram, in Khmer.

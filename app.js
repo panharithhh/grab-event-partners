@@ -54,7 +54,7 @@
   // or in a normal browser after a one-time link from the bot's /link (/?once=<code>).
   const RIDE = new URLSearchParams(location.search).get('ride');
   const ONCE = (c => (c && /^[\w-]{20,100}$/.test(c) ? c : null))(new URLSearchParams(location.search).get('once'));
-  const ONCE_KEY = 'ep-once'; // the account a one-time link opened in this browser
+  const ONCE_KEY = 'ep-once'; // the account signed in on this browser: with a one-time link, or as Grab staff
   const POSTER = !!RIDE && new URLSearchParams(location.search).get('poster') === '1'; // the organizer came to print the poster
   // Inside the Telegram Mini App. Telegram adds its launch data to the address when it opens the app, and its
   // script (loaded at the start, only then) gives us Telegram.WebApp. TG stays null in a normal browser.
@@ -463,7 +463,8 @@
     S.role = 'error'; S.err = new Error(N('Event Partner could not sign you in. Close it and open it again from the bot.')); drawBar(); S.ready = true; drawError();
     return false;
   }
-  // In a normal browser, a one-time link from the bot (/link) or a demo account signs people in. Gives the session, or null.
+  // In a normal browser, Grab staff and the demo accounts sign in with a password, and organizers with a one-time
+  // link from the bot (/link). Gives the session, or null.
   async function browserSession() {
     let session = null;
     try { session = (await sb.auth.getSession()).data.session; } catch (e) { session = null; }
@@ -483,7 +484,8 @@
         try { localStorage.setItem(ONCE_KEY, session.user.id); } catch (e) { /* it lasts until the page closes */ }
       } else S.onceBad = r.state === 'error' ? 'error' : 'used';
     }
-    // A session from before Event Partner moved into Telegram does not open the app here. A demo account does.
+    // A session from before Event Partner moved into Telegram does not open the app here. A demo account does, and so
+    // does Grab staff who signed in here with a password (they get the same mark as a one-time link).
     let mark = S.onceUser;
     try { mark = localStorage.getItem(ONCE_KEY) || mark; } catch (e) { /* storage is blocked */ }
     if (session && session.user.id !== mark && !isDemo(session.user)) { await sb.auth.signOut({ scope: 'local' }); session = null; }
@@ -502,7 +504,7 @@
   // still arrive. In a browser, it takes a new one-time link from the bot to come back.
   async function signOut() {
     const body = TG ? T('You can then open another account, or this one again. Event Partner messages still come to this Telegram.')
-      : isDemo(S.user) ? T('You can sign in with the demo account again at any time.')
+      : S.role === 'staff' || isDemo(S.user) ? T('You can sign in again with your email and password.')
       : T('To open Event Partner in this browser again, send {cmd} to the bot for a new link.', { cmd: '/link' });
     if (!(await ask(T('Sign out?'), body, T('Sign out')))) return;
     const btn = $('#signout');
@@ -538,7 +540,8 @@
   }
   function routeView() {
     if (RIDE) return;
-    if (!TG && !S.user) return decodeURIComponent(location.hash.slice(1)) === 'signin' ? renderSignin() : renderOutside();
+    // In a browser, #signin and the staff pages (#grab, #grab/...) show the sign-in for Grab staff.
+    if (!TG && !S.user) return /^(signin|grab(\/.*)?)$/.test(decodeURIComponent(location.hash.slice(1))) ? renderSignin() : renderOutside();
     let h = decodeURIComponent(location.hash.slice(1));
     // Signed out in Telegram: the sign-up form for organizers, or email sign-in for Grab staff.
     // After a sign-out: the accounts linked to this Telegram.
@@ -686,12 +689,12 @@
   /* ---------- sign in ---------- */
   // Grab staff, and organizers who joined with email before, sign in with email once inside Telegram.
   // Their Telegram is then linked to the account, so the Mini App signs them in by itself from then on.
-  // In a normal browser, this form is for the demo accounts only.
+  // In a normal browser, this form is for Grab staff and the demo accounts. Organizers use Telegram.
   function renderSignin() {
     const inTg = !!TG;
     app.innerHTML = `<section class="band tma-join"><div class="wrap">
-  <h1>${inTg ? T('Sign in with email') : T('Sign in with a demo account')}</h1>
-  <p class="lede">${inTg ? T('For Grab staff, and organizers who joined with email. You do this once: next time, Telegram signs you in.') : T('For the demo accounts. Everyone else opens Event Partner in Telegram.')}</p>
+  <h1>${inTg ? T('Sign in with email') : T('Sign in')}</h1>
+  <p class="lede">${inTg ? T('For Grab staff, and organizers who joined with email. You do this once: next time, Telegram signs you in.') : T('For Grab staff and the demo accounts. Organizers use Event Partner in Telegram.')}</p>
   <form id="fIn" class="card" novalidate>
     <div class="f"><label for="in-email">${T('Email')}</label><input id="in-email" type="email" autocomplete="email" required></div>
     <div class="f"><label for="in-pw">${T('Password')}</label><input id="in-pw" type="password" autocomplete="current-password" required></div>
@@ -712,11 +715,18 @@
       if (error) { busy(btn, false); err.textContent = /invalid/i.test(error.message) ? T('The email or password is not right.') : friendly(error); return; }
       const user = (data && (data.user || (data.session && data.session.user))) || null;
       if (!inTg && !isDemo(user)) {
-        // In a normal browser, only the demo accounts sign in with a password.
-        try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { /* the session is gone already */ }
-        busy(btn, false);
-        err.innerHTML = T('This account opens in Telegram. Open the bot, or send {cmd} to the bot for a one-time link.', { cmd: '<code>/link</code>' });
-        return;
+        // In a normal browser, Grab staff sign in with a password. Organizer accounts open in Telegram.
+        let staff = null;
+        try { staff = user && (await sb.from('staff').select('user_id').eq('user_id', user.id).maybeSingle()).data; } catch (e) { staff = null; }
+        if (!staff) {
+          try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { /* the session is gone already */ }
+          busy(btn, false);
+          err.innerHTML = T('This account opens in Telegram. Open the bot, or send {cmd} to the bot for a one-time link.', { cmd: '<code>/link</code>' });
+          return;
+        }
+        // This browser stays signed in to the staff account until Sign out.
+        S.onceUser = user.id;
+        try { localStorage.setItem(ONCE_KEY, user.id); } catch (e) { /* it lasts until the page closes */ }
       }
       if (location.hash === '#signin') history.replaceState(null, '', location.pathname);
       if (inTg) keepOut(S.tgOutAt);
@@ -729,7 +739,7 @@
     });
   }
 
-  // Outside Telegram: what Event Partner is for, and a button that opens the bot.
+  // Outside Telegram: what Event Partner is for, a button that opens the bot, and the sign-in for Grab staff.
   function renderOutside() {
     loadBot();
     const cmd = { cmd: '<code>/link</code>' };
@@ -757,10 +767,14 @@
   </div>
   <div class="card auth"><div class="join">
     ${bad ? '<p class="once-bad" role="alert">' + bad + '</p>' : ''}
-    <h2>${T('Event Partner opens in Telegram')}</h2>
-    <p class="join-lede">${T('Organizers send their events in Telegram, and Grab staff review them there. Open the bot to start.')}</p>
+    <h2>${T('Event organizers')}</h2>
+    <p class="join-lede">${T('Send your events in Telegram. Open the bot to start.')}</p>
     ${bot}
     <p class="small">${T('On a computer? Use Telegram Desktop, or send {cmd} to the bot. You get a one-time link that opens Event Partner in this browser.', cmd)}</p>
+    <hr class="join-rule">
+    <h2>${T('Grab staff')}</h2>
+    <p class="join-lede">${T('Review requests here in the browser, or in Telegram.')}</p>
+    <a class="btn big" href="#grab">${T('Sign in')}</a>
     <p class="small demo-in">${T('Trying the demo? <a href="#signin">Sign in with a demo account</a>.')}</p>
   </div></div>
 </div></section>`;

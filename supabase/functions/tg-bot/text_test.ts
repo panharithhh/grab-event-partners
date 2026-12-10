@@ -64,6 +64,10 @@ Deno.test("new people choose organizer or Grab staff; people we know get one but
   if (!welcome(APP, "en", null, TEXT.en.noAccount).text.startsWith("You need an Event Partner account before you can use /link.")) throw new Error("the no-account note comes first");
   for (const l of ["en", "km"] as const) if (!TEXT[l].help.includes("/link")) throw new Error("help tells about /link in " + l);
   if (!TEXT.en.help.includes("/logout") || !TEXT.km.help.includes("/jenh")) throw new Error("help tells how to switch account");
+  for (const l of ["en", "km"] as const) {
+    const t = help(APP, l).text;
+    if (!t.includes(APP + "/#grab") || t.includes("{site}")) throw new Error("help gives Grab staff the website in " + l + ": " + t);
+  }
   eq(k(logoutMessage(APP, "en")), [["Choose an account " + APP + "/"], ["ភាសាខ្មែរ lang:km:logout"]], "/logout, English");
   eq(k(logoutMessage(APP, "km")), [["ជ្រើសរើសគណនី " + APP + "/?lang=km"], ["English lang:en:logout"]], "/jenh, Khmer");
 });

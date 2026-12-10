@@ -18,7 +18,8 @@ Built for the Grab Cambodia event partnership challenge (Dichi Academy Techprene
 
 ## Accounts
 
-- **The whole app runs inside Telegram as a Mini App,** for organizers and Grab staff. In a normal browser, the site shows a button that opens the bot. On a computer, people use Telegram Desktop, or send `/link` to the bot.
+- **Organizers use Event Partner inside Telegram as a Mini App.** In a normal browser, the first page has a button that opens the bot. On a computer, organizers use Telegram Desktop, or send `/link` to the bot.
+- **Grab staff can also use the website** in any browser: open https://grab-event-partners.onrender.com/#grab (or tap Sign in under Grab staff on the first page) and sign in with email and password. The browser stays signed in until Sign out. An organizer account that signs in there is sent to Telegram.
 - **One-time browser link.** `/link` sends a link that opens Event Partner in a normal browser, signed in to the person's account. The link works once, within 15 minutes, and a new `/link` stops the older one. The database keeps only a hash of each link, and the `portal` function turns a link into a sign-in. The browser stays signed in until Sign out.
 - **Sign out.** The top bar has a Sign out button, and the bot has `/logout` (in Khmer: `/jenh`, or type ចាកចេញ). In Telegram, the person then sees the accounts linked to their Telegram (for example an organizer account and a staff account) and taps one to open it, or signs in with email. This also ends an email or demo session in the Mini App. Telegram stays linked, so bot messages still arrive. The account picked last opens next time.
 - **Organizers** open the bot, tap Open, and fill in a short form once (organization, contact name, phone). After that, Telegram signs them in every time. Telegram signs the launch data with the bot token, and the `tma` function checks that signature.

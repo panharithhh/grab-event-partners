@@ -22,7 +22,8 @@ export const TEXT = {
     openStaff: "Open the review",
     help: "Event Partner runs inside Telegram. Tap <b>Open</b> at the bottom of this chat, or a button below.\n\n" +
       "<b>Event organizers</b> ask Grab to support their events there.\n" +
-      "<b>Grab staff</b> review the requests there. The first time, sign in with the email and password you were given. After that, Telegram signs you in.\n\n" +
+      "<b>Grab staff</b> review the requests there. The first time, sign in with the email and password you were given. After that, Telegram signs you in. " +
+      "Grab staff can also sign in on the website: {site}\n\n" +
       "On a computer, open this chat in Telegram Desktop, or send /link. The bot sends a one-time link that opens Event Partner in your browser.\n\n" +
       "To use another account, send /logout, or tap <b>Sign out</b> at the top of Event Partner.\n\nភាសាខ្មែរ: /khmer",
     link: (name: string, kind: Kind) => `Your one-time link is ready. It opens Event Partner in a browser, for example on a computer, ` +
@@ -49,7 +50,8 @@ export const TEXT = {
     openStaff: "បើកការពិនិត្យ",
     help: "Event Partner ដំណើរការនៅក្នុង Telegram។ ចុច <b>Open</b> នៅខាងក្រោមការជជែកនេះ ឬប៊ូតុងខាងក្រោម។\n\n" +
       "<b>អ្នករៀបចំព្រឹត្តិការណ៍</b> ស្នើសុំ Grab ឱ្យគាំទ្រព្រឹត្តិការណ៍របស់ពួកគេនៅទីនោះ។\n" +
-      "<b>បុគ្គលិក Grab</b> ពិនិត្យសំណើនៅទីនោះ។ លើកដំបូង សូមចូលគណនីដោយអ៊ីមែល និងពាក្យសម្ងាត់ដែលអ្នកបានទទួល។ លើកក្រោយ Telegram នឹងឱ្យអ្នកចូលគណនីដោយស្វ័យប្រវត្តិ។\n\n" +
+      "<b>បុគ្គលិក Grab</b> ពិនិត្យសំណើនៅទីនោះ។ លើកដំបូង សូមចូលគណនីដោយអ៊ីមែល និងពាក្យសម្ងាត់ដែលអ្នកបានទទួល។ លើកក្រោយ Telegram នឹងឱ្យអ្នកចូលគណនីដោយស្វ័យប្រវត្តិ។ " +
+      "បុគ្គលិក Grab ក៏អាចចូលគណនីនៅលើគេហទំព័របានដែរ៖ {site}\n\n" +
       "នៅលើកុំព្យូទ័រ សូមបើកការជជែកនេះក្នុងកម្មវិធី Telegram សម្រាប់កុំព្យូទ័រ ឬផ្ញើ /link។ បូតនឹងផ្ញើតំណប្រើម្តង ដែលបើក Event Partner ក្នុងកម្មវិធីរុករករបស់អ្នក។\n\n" +
       "ដើម្បីប្រើគណនីផ្សេង សូមផ្ញើ /jenh ឬចុច <b>ចាកចេញ</b> នៅខាងលើ Event Partner។\n\nEnglish: /start",
     link: (name: string, kind: Kind) => `តំណប្រើម្តងរបស់អ្នករួចរាល់ហើយ។ វាបើក Event Partner ក្នុងកម្មវិធីរុករក ឧទាហរណ៍នៅលើកុំព្យូទ័រ ` +
@@ -171,10 +173,12 @@ export function logoutMessage(app: string, lang: Lang) {
     reply_markup: { inline_keyboard: [[{ text: t.logoutButton, web_app: { url: appUrl(app, lang) } }], [{ text: t.other, callback_data: switchData(other, "logout") }]] },
   };
 }
+// The staff sign-in on the website, for the help text.
+export const staffSite = (app: string) => app + "/#grab";
 export function help(app: string, lang: Lang) {
   const t = TEXT[lang], other: Lang = lang === "en" ? "km" : "en";
   return {
-    text: t.help,
+    text: t.help.replace("{site}", staffSite(app)),
     reply_markup: { inline_keyboard: [[{ text: t.openOrg, web_app: { url: appUrl(app, lang) } }], [{ text: t.other, callback_data: switchData(other, "help") }]] },
   };
 }

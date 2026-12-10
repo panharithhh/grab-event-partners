@@ -136,7 +136,8 @@ function open(url, db, before) {
   const dom = new JSDOM(html, { url, runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole: vc });
   const w = dom.window;
   w.scrollTo = () => {}; w.open = () => { const t = { location: { href: '' }, close() {} }; w.__opened = t; return t; }; w.print = () => { w.__printed = true; }; w.prompt = () => null;
-  w.HTMLDialogElement.prototype.showModal = function () { this.open = true; setTimeout(() => { this.returnValue = 'ok'; this.open = false; this.dispatchEvent(new w.Event('close')); }, 5); };
+  // Dialogs say yes by themselves. The last one shown is kept in w.__dlg, so a check can read what it said.
+  w.HTMLDialogElement.prototype.showModal = function () { this.open = true; w.__dlg = { t: w.document.getElementById('dlgT').textContent, b: w.document.getElementById('dlgB').textContent }; setTimeout(() => { this.returnValue = 'ok'; this.open = false; this.dispatchEvent(new w.Event('close')); }, 5); };
   Object.defineProperty(w.navigator, 'clipboard', { value: { writeText: async t => { w.__clip = t; } } });
   w.supabase = { createClient: () => makeFake(db) };
   w.qrcode = qrlib;
@@ -166,25 +167,33 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
 (async () => {
   const db = seed();
   db.app_settings = [{ key: 'bot_username', value: 'EventPartnerBot' }];
-  // In a normal browser, Event Partner only points to the Telegram bot. The app runs inside Telegram.
+  // In a normal browser, organizers are sent to the Telegram bot, and Grab staff sign in on the website.
   let { w, d, errors } = open('https://event-partner.onrender.com/', db);
   let tg = null;
   await sleep(80);
   const botA = d.querySelector('.join a.btn');
-  check('a normal browser shows the page that opens the bot', txt(d, 'h1') === 'Ask Grab to support your event' && txt(d, '.join h2') === 'Event Partner opens in Telegram' && !!botA && botA.getAttribute('href') === 'https://t.me/EventPartnerBot', botA && botA.getAttribute('href'));
-  check('a normal browser has no sign-in or sign-up form', !d.getElementById('fIn') && !d.getElementById('fTg') && !d.getElementById('fUp'));
+  check('a normal browser shows the page that opens the bot', txt(d, 'h1') === 'Ask Grab to support your event' && txt(d, '.join h2') === 'Event organizers' && !!botA && botA.getAttribute('href') === 'https://t.me/EventPartnerBot', botA && botA.getAttribute('href'));
+  check('the first page has a sign-in for Grab staff', [...d.querySelectorAll('.join h2')].map(h => h.textContent).join() === 'Event organizers,Grab staff' && !!d.querySelector('.join a.btn[href="#grab"]'));
+  check('a normal browser has no sign-in or sign-up form on the first page', !d.getElementById('fIn') && !d.getElementById('fTg') && !d.getElementById('fUp'));
   check('the page outside Telegram links to the demo sign-in', !!d.querySelector('.demo-in a[href="#signin"]'));
   await go(w, '#signin');
-  check('#signin in a browser is the demo sign-in', txt(d, 'h1') === 'Sign in with a demo account' && !!d.getElementById('fIn') && !d.querySelector('.tma-alt a[href="#join"]'), txt(d, 'h1'));
+  check('#signin in a browser is the sign-in for Grab staff and the demo accounts', txt(d, 'h1') === 'Sign in' && !!d.getElementById('fIn') && !d.querySelector('.tma-alt a[href="#join"]'), txt(d, 'h1'));
   await go(w, '#grab/queue');
-  check('a link into the app shows the same page in a browser', !!d.querySelector('.join a.btn') && !d.querySelector('.tabs'));
+  check('a link to a staff page shows the sign-in in a browser', !!d.getElementById('fIn') && !d.querySelector('.tabs'));
+  await go(w, '#new');
+  check('a link to an organizer page shows the first page in a browser', !!d.querySelector('.join a.btn') && !d.getElementById('fIn') && !d.querySelector('.tabs'));
   check('no script errors outside Telegram', errors.length === 0, errors.join(' || '));
   w.close();
   db.presetSession = { id: crypto.randomUUID(), user: { id: db.staff[0].user_id, email: 'reviewer@example.com' } };
-  ({ w, d, errors } = open('https://event-partner.onrender.com/?p=an-old-browser-link#grab/queue', db));
+  ({ w, d, errors } = open('https://event-partner.onrender.com/?p=an-old-browser-link', db));
   await sleep(80);
   check('an old session or browser link does not open the app outside Telegram', !!d.querySelector('.join a.btn') && !d.querySelector('.tabs') && txt(d, '#who') === '', txt(d, 'h1'));
-  check('the page outside Telegram tells about /link', txt(d, '.join').includes('send /link to the bot'), txt(d, '.join'));
+  check('the page outside Telegram tells about /link', (txt(d, '.join') || '').includes('send /link to the bot'), txt(d, '.join'));
+  w.close();
+  db.presetSession = { id: crypto.randomUUID(), user: { id: db.staff[0].user_id, email: 'reviewer@example.com' } };
+  ({ w, d, errors } = open('https://event-partner.onrender.com/#grab/queue', db));
+  await sleep(80);
+  check('an old staff session asks to sign in again on the website', !!d.getElementById('fIn') && !d.querySelector('.tabs') && txt(d, '#who') === '', txt(d, 'h1'));
   w.close();
 
   // The bot's /link: a one-time link opens the app in a normal browser, for example on a computer.
@@ -548,6 +557,24 @@ const go = async (w, hash) => { w.location.hash = hash; await sleep(60); };
   ({ w, d, errors } = open('https://event-partner.onrender.com/', db));
   await sleep(150);
   check('a demo account stays signed in in the browser next time', txt(d, 'h1') === 'Demo Events', txt(d, 'h1'));
+  w.close();
+
+  // Grab staff use the website too: email and password in any browser. A bookmarked staff page opens after sign-in.
+  delete db.presetSession;
+  ({ w, d, errors } = open('https://event-partner.onrender.com/#grab/organizers', db));
+  await sleep(120);
+  setv(d, 'in-email', 'reviewer@example.com'); setv(d, 'in-pw', 'EventDemo-7419'); submit(w, d.getElementById('fIn')); await sleep(300);
+  check('Grab staff sign in on the website', txt(d, 'h1') === 'Partnership review' && txt(d, '#who').includes('Grab staff'), txt(d, 'h1'));
+  check('after sign-in, the bookmarked staff page opens', !!d.querySelector('.tabs a[aria-current="page"][href="#grab/organizers"]'));
+  check('the browser remembers the staff sign-in', w.localStorage.getItem('ep-once') === db.staff[0].user_id);
+  d.getElementById('signout').click(); await sleep(150);
+  check('Sign out on the website tells staff how to come back', w.__dlg && w.__dlg.b === 'You can sign in again with your email and password.' && !!d.querySelector('.join a.btn[href="#grab"]'), JSON.stringify(w.__dlg));
+  check('no script errors for Grab staff on the website', errors.length === 0, errors.join(' || '));
+  w.close();
+  db.presetSession = { id: crypto.randomUUID(), user: { id: db.staff[0].user_id, email: 'reviewer@example.com' } };
+  ({ w, d, errors } = open('https://event-partner.onrender.com/', db, x => x.localStorage.setItem('ep-once', db.staff[0].user_id)));
+  await sleep(150);
+  check('Grab staff stay signed in on the website next time', txt(d, 'h1') === 'Partnership review', txt(d, 'h1'));
   w.close();
   ({ w, d, errors, tg } = openTg(db, { id: 4401, first_name: 'Judge', language_code: 'en' }, 'signin'));
   await sleep(150);
