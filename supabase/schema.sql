@@ -703,3 +703,6 @@ alter table public.requests add column if not exists attend_source smallint chec
 alter table public.requests add column if not exists attend_info jsonb not null default '{}'::jsonb check (jsonb_typeof(attend_info) = 'object' and pg_column_size(attend_info) <= 2000);
 alter table public.requests add column if not exists attend_proof text check (attend_proof is null or char_length(attend_proof) <= 300);
 alter table public.requests add column if not exists attend_proof_name text check (attend_proof_name is null or char_length(attend_proof_name) <= 200);
+-- Start and end time of the event. The app sets ends (the late-night points) from end_time.
+alter table public.requests add column if not exists start_time time;
+alter table public.requests add column if not exists end_time time;

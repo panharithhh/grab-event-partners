@@ -160,6 +160,8 @@
   const OTHER_CITY = 'other';
   const cityName = c => (!c ? '' : c === OTHER_CITY ? T('Another city') : T(c));
   const PARK = [[N('Easy and free'), 0], [N('Some parking, but not much'), 2], [N('Very hard, or no parking'), 3]];
+  // When the event ends sets the late-night points: before 6 pm, 6 to 9 pm, after 9 pm or after midnight.
+  const endsOf = (t, ex) => { if (!t) return ex ? num(ex.ends) : 0; const [h, m] = t.split(':').map(Number); return h < 6 ? 2 : h < 18 ? 0 : (h < 21 || (h === 21 && !m)) ? 1 : 2; };
   const END = [[N('Before 6 pm'), 0], [N('6 to 9 pm'), 1], [N('After 9 pm'), 2]];
   const VIS = [[N('Booth on the main walking path'), 2], [N('Stage slot or mention'), 1], [N('Grab logo on posters and tickets'), 1], [N('Grab pickup point at the venue'), 1]];
   // The label of a scored answer, from its points.
@@ -711,9 +713,9 @@
   <h1>${T('Ask Grab to support your event')}</h1>
   <p class="lede">${T('Set up your organizer account. You only do this once.')}</p>
   <form id="fJoin" class="card" novalidate>
-    <div class="f"><label for="j-org">${T('Organization name')}</label><input id="j-org" autocomplete="organization" maxlength="120"></div>
-    <div class="f"><label for="j-name">${T('Contact person')}</label><input id="j-name" autocomplete="name" maxlength="120" value="${esc(S.joinName)}"></div>
-    <div class="f"><label for="j-phone">${T('Phone')}</label><input id="j-phone" type="tel" autocomplete="tel" maxlength="40"></div>
+    <div class="f"><label for="j-org" class="req">${T('Organization name')}</label><input id="j-org" autocomplete="organization" maxlength="120"></div>
+    <div class="f"><label for="j-name" class="req">${T('Contact person')}</label><input id="j-name" autocomplete="name" maxlength="120" value="${esc(S.joinName)}"></div>
+    <div class="f"><label for="j-phone" class="req">${T('Phone')}</label><input id="j-phone" type="tel" autocomplete="tel" maxlength="40"></div>
     <p class="err" id="err" role="alert"></p>
     <button class="btn main big" type="submit">${T('Create my account')}</button>
   </form>
@@ -765,8 +767,8 @@
   <p class="lede">${T('Sign in with your email and password. If you use the Telegram bot, send it {cmd} for a sign-in link.', { cmd: '<code>/link</code>' })}</p>
   ${badHtml()}
   <form id="fIn" class="card" novalidate>
-    <div class="f"><label for="in-email">${T('Email')}</label><input id="in-email" type="email" autocomplete="email" required></div>
-    <div class="f"><label for="in-pw">${T('Password')}</label><input id="in-pw" type="password" autocomplete="current-password" required></div>
+    <div class="f"><label for="in-email" class="req">${T('Email')}</label><input id="in-email" type="email" autocomplete="email" required></div>
+    <div class="f"><label for="in-pw" class="req">${T('Password')}</label><input id="in-pw" type="password" autocomplete="current-password" required></div>
     <p class="err" id="err" role="alert"></p>
     <button class="btn main big" type="submit">${T('Sign in')}</button>
   </form>
@@ -840,19 +842,19 @@
     <div class="authtabs" role="tablist"><button type="button" role="tab" data-authtab="up" aria-selected="${tab === 'up'}">${T('Sign up')}</button><button type="button" role="tab" data-authtab="in" aria-selected="${tab === 'in'}">${T('Log in')}</button></div>
     <div class="authpane" data-pane="up"${tab === 'up' ? '' : ' hidden'}>
     <form id="fUp" class="up" novalidate>
-      <div class="f"><label for="up-org">${T('Organization or club name')}</label><input id="up-org" autocomplete="organization" maxlength="120" required></div>
-      <div class="f"><label for="up-name">${T('Your name')}</label><input id="up-name" autocomplete="name" maxlength="120" required></div>
-      <div class="f"><label for="up-phone">${T('Phone')}</label><input id="up-phone" type="tel" autocomplete="tel" maxlength="40" required></div>
-      <div class="f"><label for="up-email">${T('Email')}</label><input id="up-email" type="email" autocomplete="email" maxlength="200" required></div>
-      <div class="f"><label for="up-pw">${T('Password')}</label><input id="up-pw" type="password" autocomplete="new-password" minlength="8" maxlength="72" required><span class="hint">${T('At least 8 characters.')}</span></div>
+      <div class="f"><label for="up-org" class="req">${T('Organization or club name')}</label><input id="up-org" autocomplete="organization" maxlength="120" required></div>
+      <div class="f"><label for="up-name" class="req">${T('Your name')}</label><input id="up-name" autocomplete="name" maxlength="120" required></div>
+      <div class="f"><label for="up-phone" class="req">${T('Phone')}</label><input id="up-phone" type="tel" autocomplete="tel" maxlength="40" required></div>
+      <div class="f"><label for="up-email" class="req">${T('Email')}</label><input id="up-email" type="email" autocomplete="email" maxlength="200" required></div>
+      <div class="f"><label for="up-pw" class="req">${T('Password')}</label><input id="up-pw" type="password" autocomplete="new-password" minlength="8" maxlength="72" required><span class="hint">${T('At least 8 characters.')}</span></div>
       <p class="err" id="up-err" role="alert"></p>
       <button class="btn main big" type="submit">${T('Create account')}</button>
     </form>
     </div>
     <div class="authpane" data-pane="in"${tab === 'in' ? '' : ' hidden'}>
     <form id="fSi" class="up" novalidate>
-      <div class="f"><label for="si-email">${T('Email')}</label><input id="si-email" type="email" autocomplete="email" required></div>
-      <div class="f"><label for="si-pw">${T('Password')}</label><input id="si-pw" type="password" autocomplete="current-password" required></div>
+      <div class="f"><label for="si-email" class="req">${T('Email')}</label><input id="si-email" type="email" autocomplete="email" required></div>
+      <div class="f"><label for="si-pw" class="req">${T('Password')}</label><input id="si-pw" type="password" autocomplete="current-password" required></div>
       <p class="err" id="si-err" role="alert"></p>
       <button class="btn main big" type="submit">${T('Log in')}</button>
     </form>
@@ -996,11 +998,11 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     app.innerHTML = `
 <div class="org-page"><section class="band head"><div class="wrap head-grid"><div><h1>${T('Your profile')}</h1><p class="sub">${T('Grab uses these details to contact you about your requests.')}</p></div><div class="head-actions"><a class="btn" href="#">${T('Back to requests')}</a></div></div></section>
 <section class="band"><div class="wrap"><form id="fProf" class="card profile" novalidate>
-  <div class="f"><label for="p-org">${T('Organization name')}</label><input id="p-org" maxlength="120" value="${esc(me.org_name)}"></div>
-  <div class="f"><label for="p-name">${T('Contact person')}</label><input id="p-name" maxlength="120" value="${esc(me.contact_name)}"></div>
+  <div class="f"><label for="p-org" class="req">${T('Organization name')}</label><input id="p-org" maxlength="120" value="${esc(me.org_name)}"></div>
+  <div class="f"><label for="p-name" class="req">${T('Contact person')}</label><input id="p-name" maxlength="120" value="${esc(me.contact_name)}"></div>
   <div class="two">
     <div class="f"><label for="p-phone">${T('Phone')}</label><input id="p-phone" type="tel" maxlength="40" value="${esc(me.phone)}"></div>
-    <div class="f"><label for="p-tg">Telegram</label><input id="p-tg" maxlength="60" value="${esc(me.telegram)}"></div>
+    <div class="f"><label for="p-tg">${T('Telegram (optional)')}</label><input id="p-tg" maxlength="60" value="${esc(me.telegram)}"></div>
   </div>
   <p class="meta">${viaTg ? T('You sign in with Telegram. Status: {s}.', { s: status }) : T('Email: {e}. Status: {s}.', { e: esc(me.email || S.user.email), s: status })}</p>
   <p class="err" id="err" role="alert"></p>
@@ -1032,7 +1034,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
   const yesNo = v => (v ? T('Yes') : T('No'));
   const CHANGES = [
     ['name', N('Event name'), v => v], ['event_type', N('Event type'), v => (TYPES[v] ? T(TYPES[v]) : '')], ['event_date', N('Event date'), v => (v ? fdate(v) : '')], ['end_date', N('End date'), v => (v ? fdate(v) : '')], ['city', N('City'), cityName],
-    ['ends', N('Event ends'), v => optLabel(END, v)], ['venue', N('Venue'), v => v], ['people', N('People expected'), v => fmt(v)],
+    ['start_time', N('Start time'), v => (v ? String(v).slice(0, 5) : '')], ['end_time', N('End time'), v => (v ? String(v).slice(0, 5) : '')], ['venue', N('Venue'), v => v], ['people', N('People expected'), v => fmt(v)],
     ['rival_sponsor', N('Does another ride app sponsor this event?'), yesNo],
     ['audience_groups', N('Who attends'), audText], ['attend_source', N('How they know the number'), v => optLabel(SRC, v)], ['main_group', N('Largest group'), mainText], ['main_share', N('Share of the largest group'), v => optLabel(SHARE, v)], ['intl', N('Expats or international visitors'), v => optLabel(INTL, v)], ['minors', N('Guests under 18'), v => optLabel(MINORS, v)], ['age_groups', N('Ages'), ageText], ['travel_modes', N('How guests get there'), travelText], ['parking', N('Parking'), v => optLabel(PARK, v)],
     ['visibility', N('Brand visibility'), v => (v || []).map(i => (VIS[i] ? T(VIS[i][0]) : '')).filter(Boolean).join(', ')],
@@ -1121,54 +1123,58 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
 <section class="band"><div class="wrap formgrid">
   <form id="fReq" novalidate>
     <div class="formsec"><h2>${T('About the event')}</h2>
-      <div class="f"><label for="r-name">${T('Event name')}</label><input id="r-name" maxlength="140" value="${esc(d.name)}"></div>
+      <p class="reqnote">${T('Fields with * must be filled in.')}</p>
+      <div class="f"><label for="r-name" class="req">${T('Event name')}</label><input id="r-name" maxlength="140" value="${esc(d.name)}"></div>
       <div class="two">
-        <div class="f"><label for="r-type">${T('Event type')}</label><select id="r-type">${TYPES.map((t, i) => opt(i, T(t), d.event_type)).join('')}</select></div>
-        <div class="f"><label for="r-date">${T('Event date')}</label><input id="r-date" type="date" value="${esc(d.event_date)}"></div>
+        <div class="f"><label for="r-type" class="req">${T('Event type')}</label><select id="r-type">${TYPES.map((t, i) => opt(i, T(t), d.event_type)).join('')}</select></div>
+        <div class="f"><label for="r-city" class="req">${T('City')}</label><select id="r-city"><option value="">${T('Choose a city')}</option>${CITIES.map(c => opt(c, T(c), d.city)).join('')}${opt(OTHER_CITY, T('Another city'), d.city)}</select></div>
       </div>
       <div class="two">
+        <div class="f"><label for="r-date" class="req">${T('Event date')}</label><input id="r-date" type="date" value="${esc(d.event_date)}"></div>
         <div class="f"><label for="r-end">${T('End date (optional)')}</label><input id="r-end" type="date" value="${esc(d.end_date || '')}"><span class="hint">${T('Only if the event runs for more than one day.')}</span></div>
-        <div class="f"><label for="r-city">${T('City')}</label><select id="r-city"><option value="">${T('Choose a city')}</option>${CITIES.map(c => opt(c, T(c), d.city)).join('')}${opt(OTHER_CITY, T('Another city'), d.city)}</select></div>
       </div>
-      <div class="f"><label for="r-venue">${T('Venue')}</label><input id="r-venue" maxlength="160" placeholder="${esc(T('For example, Riverside Park stage'))}" value="${esc(d.venue)}"></div>
       <div class="two">
-        <div class="f"><label for="r-people">${T('People expected')}</label><input id="r-people" type="number" min="1" step="50" inputmode="numeric" value="${esc(d.people)}"></div>
-        <div class="f"><label for="r-rival">${T('Does another ride app sponsor this event?')}</label><select id="r-rival">${opt(0, T('No'), d.rival_sponsor ? 1 : 0)}${opt(1, T('Yes'), d.rival_sponsor ? 1 : 0)}</select></div>
+        <div class="f"><label for="r-start" class="req">${T('Start time')}</label><input id="r-start" type="time" value="${esc((d.start_time || '').slice(0, 5))}"></div>
+        <div class="f"><label for="r-endt" class="req">${T('End time')}</label><input id="r-endt" type="time" value="${esc((d.end_time || '').slice(0, 5))}"><span class="hint">${T('If it ends after midnight, put the time on the next day, like 01:00.')}</span></div>
       </div>
-      <div class="f"><label for="r-src">${T('How do you know how many people will come?')}</label><select id="r-src">${opt('', T('Choose'), d.attend_source == null ? '' : d.attend_source)}${SRC.map(o => opt(o[1], T(o[0]), d.attend_source == null ? '' : d.attend_source)).join('')}</select></div>
+      <div class="f"><label for="r-venue" class="req">${T('Venue')}</label><input id="r-venue" maxlength="160" placeholder="${esc(T('For example, Riverside Park stage'))}" value="${esc(d.venue)}"></div>
+      <div class="two">
+        <div class="f"><label for="r-people" class="req">${T('People expected')}</label><input id="r-people" type="number" min="1" step="50" inputmode="numeric" value="${esc(d.people)}"></div>
+        <div class="f"><label for="r-rival" class="req">${T('Does another ride app sponsor this event?')}</label><select id="r-rival">${opt(0, T('No'), d.rival_sponsor ? 1 : 0)}${opt(1, T('Yes'), d.rival_sponsor ? 1 : 0)}</select></div>
+      </div>
+      <div class="f"><label for="r-src">${T('How do you know how many people will come? (optional)')}</label><select id="r-src">${opt('', T('Choose'), d.attend_source == null ? '' : d.attend_source)}${SRC.map(o => opt(o[1], T(o[0]), d.attend_source == null ? '' : d.attend_source)).join('')}</select></div>
       <div class="srcbox" data-src="0" hidden><div class="two">
-        <div class="f"><label for="r-s-count">${T('Tickets sold or people registered')}</label><input id="r-s-count" type="number" min="0" inputmode="numeric" value="${esc((d.attend_info || {}).count ?? '')}"></div>
-        <div class="f"><label for="r-s-date">${T('Counted on')}</label><input id="r-s-date" type="date" value="${esc((d.attend_info || {}).date || '')}"></div>
+        <div class="f"><label for="r-s-count" class="req">${T('Tickets sold or people registered')}</label><input id="r-s-count" type="number" min="0" inputmode="numeric" value="${esc((d.attend_info || {}).count ?? '')}"></div>
+        <div class="f"><label for="r-s-date" class="req">${T('Counted on')}</label><input id="r-s-date" type="date" value="${esc((d.attend_info || {}).date || '')}"></div>
       </div>
         <div class="f"><label for="r-s-proof">${T('Screenshot of ticket sales or registrations (optional)')}</label><input id="r-s-proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"><span class="hint">${d.attend_proof_name ? T('Attached: {f}. Choose a file to replace it.', { f: esc(d.attend_proof_name) }) : T('A photo or PDF, 10 MB or smaller.')}</span></div></div>
-      <div class="srcbox" data-src="1" hidden><div class="f"><label for="r-s-pname">${T('Name of the past event')}</label><input id="r-s-pname" maxlength="160" value="${esc((d.attend_info || {}).prev_name || '')}"></div><div class="two">
-        <div class="f"><label for="r-s-pdate">${T('Date of the past event')}</label><input id="r-s-pdate" type="date" value="${esc((d.attend_info || {}).prev_date || '')}"></div>
-        <div class="f"><label for="r-s-pcount">${T('People who came')}</label><input id="r-s-pcount" type="number" min="0" inputmode="numeric" value="${esc((d.attend_info || {}).prev_count ?? '')}"></div>
+      <div class="srcbox" data-src="1" hidden><div class="f"><label for="r-s-pname" class="req">${T('Name of the past event')}</label><input id="r-s-pname" maxlength="160" value="${esc((d.attend_info || {}).prev_name || '')}"></div><div class="two">
+        <div class="f"><label for="r-s-pdate" class="req">${T('Date of the past event')}</label><input id="r-s-pdate" type="date" value="${esc((d.attend_info || {}).prev_date || '')}"></div>
+        <div class="f"><label for="r-s-pcount" class="req">${T('People who came')}</label><input id="r-s-pcount" type="number" min="0" inputmode="numeric" value="${esc((d.attend_info || {}).prev_count ?? '')}"></div>
       </div></div>
       <div class="srcbox" data-src="2" hidden><div class="two">
-        <div class="f"><label for="r-s-inv">${T('People invited')}</label><input id="r-s-inv" type="number" min="0" inputmode="numeric" value="${esc((d.attend_info || {}).invited ?? '')}"></div>
-        <div class="f"><label for="r-s-conf">${T('People who said yes so far')}</label><input id="r-s-conf" type="number" min="0" inputmode="numeric" value="${esc((d.attend_info || {}).confirmed ?? '')}"></div>
+        <div class="f"><label for="r-s-inv" class="req">${T('People invited')}</label><input id="r-s-inv" type="number" min="0" inputmode="numeric" value="${esc((d.attend_info || {}).invited ?? '')}"></div>
+        <div class="f"><label for="r-s-conf" class="req">${T('People who said yes so far')}</label><input id="r-s-conf" type="number" min="0" inputmode="numeric" value="${esc((d.attend_info || {}).confirmed ?? '')}"></div>
       </div></div>
-      <div class="srcbox" data-src="3" hidden><div class="f"><label for="r-s-why">${T('Why do you expect this many people?')}</label><textarea id="r-s-why" class="short" maxlength="500" placeholder="${esc(T('For example: we posted on 3 university pages with 20,000 followers.'))}">${esc((d.attend_info || {}).why || '')}</textarea></div></div>
+      <div class="srcbox" data-src="3" hidden><div class="f"><label for="r-s-why" class="req">${T('Why do you expect this many people?')}</label><textarea id="r-s-why" class="short" maxlength="500" placeholder="${esc(T('For example: we posted on 3 university pages with 20,000 followers.'))}">${esc((d.attend_info || {}).why || '')}</textarea></div></div>
     </div>
     <div class="formsec">${secHead(0)}
-      <fieldset class="f" id="r-aud"><legend>${T('Who is your event mainly for?')}</legend><span class="hint above">${T('Tick all that apply. For a broad audience, choose "General public / mixed audience".')}</span><div class="ckgrid">${AUDG.map((o, i) => box('aud', i, o, audGroups(d))).join('')}</div></fieldset>
+      <fieldset class="f" id="r-aud"><legend class="req">${T('Who is your event mainly for?')}</legend><span class="hint above">${T('Tick all that apply. For a broad audience, choose "General public / mixed audience".')}</span><div class="ckgrid">${AUDG.map((o, i) => box('aud', i, o, audGroups(d))).join('')}</div></fieldset>
       <div class="two">
-        <div class="f"><label for="r-main">${T('Which group makes up the largest share of your guests?')}</label><select id="r-main"></select></div>
-        <div class="f" id="r-share-f"><label for="r-share">${T('About what share of your guests is this group?')}</label><select id="r-share">${opt('', T('Choose'), d.main_share == null ? '' : d.main_share)}${SHARE.map(o => opt(o[1], T(o[0]), d.main_share == null ? '' : d.main_share)).join('')}</select></div>
+        <div class="f"><label for="r-main">${T('Which group makes up the largest share of your guests? (optional)')}</label><select id="r-main"></select></div>
+        <div class="f" id="r-share-f"><label for="r-share">${T('About what share of your guests is this group? (optional)')}</label><select id="r-share">${opt('', T('Choose'), d.main_share == null ? '' : d.main_share)}${SHARE.map(o => opt(o[1], T(o[0]), d.main_share == null ? '' : d.main_share)).join('')}</select></div>
       </div>
       <div class="two">
         <div class="f"><label for="r-intl">${T('Will your audience include expats or international visitors? (optional)')}</label><select id="r-intl">${opt('', T('Choose'), d.intl == null ? '' : d.intl)}${INTL.map(o => opt(o[1], T(o[0]), d.intl == null ? '' : d.intl)).join('')}</select></div>
         <div class="f"><label for="r-minors">${T('Will guests under 18 be there? (optional)')}</label><select id="r-minors">${opt('', T('Choose'), d.minors == null ? '' : d.minors)}${MINORS.map(o => opt(o[1], T(o[0]), d.minors == null ? '' : d.minors)).join('')}</select></div>
       </div>
-      <fieldset class="f" id="r-ages"><legend>${T('How old are your guests? Tick all that apply.')}</legend><div class="ckgrid">${AGES.map((o, i) => box('age', i, o, agesOf(d))).join('')}</div></fieldset>
+      <fieldset class="f" id="r-ages"><legend class="req">${T('How old are your guests? Tick all that apply.')}</legend><div class="ckgrid">${AGES.map((o, i) => box('age', i, o, agesOf(d))).join('')}</div></fieldset>
       ${noteBox(0, T('Anything else about your guests? (optional)'), T('For example: a university club with 3,000 members.'))}
     </div>
     <div class="formsec">${secHead(1)}
-      <fieldset class="f" id="r-travel"><legend>${T('How do your guests travel there? Tick all that apply.')}</legend><div class="ckgrid">${TRAVEL.map((o, i) => box('travel', i, o, d.travel_modes)).join('')}</div></fieldset>
+      <fieldset class="f" id="r-travel"><legend>${T('How do your guests travel there? (optional)')}</legend><span class="hint above">${T('Tick all that apply.')}</span><div class="ckgrid">${TRAVEL.map((o, i) => box('travel', i, o, d.travel_modes)).join('')}</div></fieldset>
       <div class="two">
-        <div class="f"><label for="r-park">${T('Is it easy to park near the venue?')}</label><select id="r-park">${PARK.map(o => opt(o[1], T(o[0]), d.parking)).join('')}</select></div>
-        <div class="f"><label for="r-ends">${T('What time does the event end?')}</label><select id="r-ends">${END.map(o => opt(o[1], T(o[0]), d.ends)).join('')}</select></div>
+        <div class="f"><label for="r-park" class="req">${T('Is it easy to park near the venue?')}</label><select id="r-park">${PARK.map(o => opt(o[1], T(o[0]), d.parking)).join('')}</select></div>
       </div>
       ${noteBox(1, T('Anything else about how guests get there? (optional)'), T('For example: no bus stop nearby, or guests go home after midnight.'))}
     </div>
@@ -1188,7 +1194,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       ${noteBox(3, T('Anything else you can give Grab? (optional)'), T('For example: a Grab photo booth, or a short survey of guests after the event.'))}
     </div>
     <div class="formsec"><h2>${T('What you need from Grab')}</h2>
-      <fieldset id="r-ask"><legend>${T('Tick what you need')}</legend>
+      <fieldset id="r-ask"><legend class="req">${T('Tick what you need')}</legend>
         <label class="ck"><input type="checkbox" id="r-rides"${d.ask_rides ? ' checked' : ''}> ${T('Ride discounts for your guests')}</label>
         <label class="ck"><input type="checkbox" id="r-app"${d.ask_app ? ' checked' : ''}> ${T('Promotion of your event in the Grab app')}</label>
       </fieldset>
@@ -1232,6 +1238,9 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       if (s === '3') return { why: val('r-s-why').trim().slice(0, 500) };
       return {};
     };
+    const srcMissing = v => { const a = v.attend_info || {};
+      return v.attend_source === 0 ? a.count == null || !a.date : v.attend_source === 1 ? !a.prev_name || !a.prev_date || a.prev_count == null
+        : v.attend_source === 2 ? a.invited == null || a.confirmed == null : v.attend_source === 3 ? !a.why : false; };
     const read = () => {
       const vt = readVis();
       const v = {
@@ -1242,7 +1251,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         main_group: val('r-main') === '' ? null : +val('r-main'),
         main_share: val('r-main') === '' || +val('r-main') >= MAIN_MIXED || val('r-share') === '' ? null : +val('r-share'),
         intl: val('r-intl') === '' ? null : +val('r-intl'), minors: val('r-minors') === '' ? null : +val('r-minors'), age_groups: $$('#r-ages input:checked').map(c => +c.value),
-        travel_modes: $$('#r-travel input:checked').map(c => +c.value), parking: +val('r-park'), ends: +val('r-ends'), proof: ex ? num(ex.proof) : 0,
+        travel_modes: $$('#r-travel input:checked').map(c => +c.value), parking: +val('r-park'), start_time: val('r-start') || null, end_time: val('r-endt') || null, ends: endsOf(val('r-endt'), ex), proof: ex ? num(ex.proof) : 0,
         proof_link: ex ? ex.proof_link || '' : '', visibility: vt.vis,
         ask_rides: $('#r-rides').checked, ask_app: $('#r-app').checked, booth_fee: Math.max(0, Math.round(+val('r-booth') || 0)),
         est_reach: val('r-reach') === '' ? null : Math.max(0, Math.round(+val('r-reach') || 0)), est_rides: val('r-erides') === '' ? null : Math.max(0, Math.round(+val('r-erides') || 0))
@@ -1355,10 +1364,14 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         : v.end_date && v.end_date < v.event_date ? ['r-end', T('The end date must be on or after the event date.')]
         // A request sent before the city question keeps its old answer until the organizer picks a city.
         : !v.city && !(ex && !ex.city) ? ['r-city', T('Choose the city.')]
+        : !v.start_time ? ['r-start', T('Add the start time.')]
+        : !v.end_time ? ['r-endt', T('Add the end time.')]
         : v.venue.length < 2 ? ['r-venue', T('Add the venue.')]
         : v.people < 1 ? ['r-people', T('Add how many people you expect.')]
         : !v.audience_groups.length ? ['r-aud', T('Tick at least one group of guests.')]
         : !v.age_groups.length ? ['r-ages', T('Tick at least one age range.')]
+        : srcMissing(v) ? ['r-src', T('Fill in the boxes under "How do you know how many people will come?".')]
+        : !v.ask_rides && !v.ask_app && !v.booth_fee ? ['r-ask', T('Tick what you need, or add a booth price.')]
         : null;
       if (bad) { err.textContent = bad[1]; const fe = $('#' + bad[0]); (fe.matches('fieldset') ? $('input', fe) : fe).focus(); return; }
       const file = $('#r-doc').files && $('#r-doc').files[0];
@@ -1477,7 +1490,7 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
       [T('Date'), esc(fdate(r.event_date)) + ' (' + when(c.dt) + ')'],
       [T('Cost estimate'), cost],
       [T('Suggested'), suggest],
-      r.status === 'info' ? [T('Waiting for the organizer'), esc(r.decision_note)] : null,
+      r.status === 'info' ? [T('Grab asked'), esc(r.decision_note)] : null,
       resent(r) ? [T('Grab asked'), esc(r.decision_note || '')] : null,
       resent(r) ? [T('What changed'), changeLines(r).length ? '<ul class="chg">' + changeLines(r).map(l => '<li>' + esc(l) + '</li>').join('') + '</ul>' : T('Nothing changed. The organizer sent it again as it was.')] : null,
       r.doc_path ? [T('Document'), docBtn(r)] : null,
@@ -1503,8 +1516,9 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
     <details class="more"><summary>${T('More details')}</summary>${barsHtml(c)}${kvHtml(more)}${past}<h4>${T('Checks')}</h4><ul class="checks">${c.checks.map(k => '<li class="' + (k[1] ? 'ok' : 'no') + '"><b>' + (k[1] ? T('Pass') : T('Fail')) + '</b> ' + T('{a}. {b}', { a: esc(k[0]), b: esc(k[2]) }) + '</li>').join('')}</ul></details>
   </div>
   <div class="qact">
-    <div class="ai ai-${p.act}"><span class="ai-k">${T('AI suggestion')}</span><p>${esc(p.text)}</p></div>
-    <div class="acts">${['approve', 'info', 'decline'].map(a => '<button type="button" class="act act-' + a + (a === p.act ? ' pick' : '') + '" data-decide="' + esc(r.id) + '" data-act="' + a + '"><span>' + ACT[a]() + '</span></button>').join('')}</div>
+    ${r.status === 'info' ? '<div class="ai ai-wait"><span class="ai-k">' + T('Waiting for the organizer') + '</span><p>' + T('Grab asked for more details. You can still approve or decline now.') + '</p></div>'
+      : '<div class="ai ai-' + p.act + '"><span class="ai-k">' + T('AI suggestion') + '</span><p>' + esc(p.text) + '</p></div>'}
+    <div class="acts">${['approve', 'info', 'decline'].map(a => '<button type="button" class="act act-' + a + (a === p.act && r.status !== 'info' ? ' pick' : '') + '" data-decide="' + esc(r.id) + '" data-act="' + a + '"><span>' + ACT[a]() + '</span></button>').join('')}</div>
   </div>
 </article>`;
   }
@@ -1562,7 +1576,7 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
     const pick = optLabel;
     const o = S.orgs.find(x => x.id === r.organizer_id) || (S.me && S.me.id === r.organizer_id ? S.me : {});
     const facts = [
-      [T('Event type'), TYPES[r.event_type] ? T(TYPES[r.event_type]) : ''], [T('Date'), fdate(r.event_date) + (r.end_date && r.end_date !== r.event_date ? ' ' + T('to') + ' ' + fdate(r.end_date) : '')], [T('Event ends'), pick(END, r.ends)],
+      [T('Event type'), TYPES[r.event_type] ? T(TYPES[r.event_type]) : ''], [T('Date'), fdate(r.event_date) + (r.end_date && r.end_date !== r.event_date ? ' ' + T('to') + ' ' + fdate(r.end_date) : '')], r.start_time ? [T('Time'), String(r.start_time).slice(0, 5) + (r.end_time ? ' ' + T('to') + ' ' + String(r.end_time).slice(0, 5) : '')] : [T('Event ends'), pick(END, r.ends)],
       [T('City'), cityName(r.city)],
       chosen ? [T('Sponsorship package'), chosen.name + (chosen.has ? ' (' + money(chosen.price) + ')' : ''), true] : null,
       [T('Venue'), r.venue || T('Venue not given')], [T('People expected'), fmt(r.people)], [T('Who attends'), audText(audGroups(r))], [T('Largest group'), mainText(r.main_group) + (r.main_share != null && num(r.main_share) < 4 ? ' (' + pick(SHARE, r.main_share) + ')' : '')], [T('Expats or international visitors'), r.intl == null ? '' : pick(INTL, r.intl)], [T('Guests under 18'), r.minors == null ? '' : pick(MINORS, r.minors)], [T('Ages'), ageText(r.age_groups)], [T('How guests get there'), travelText(r.travel_modes)],
@@ -1599,12 +1613,12 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
     const evMonth = monthOf(r.event_date), left = leftFor(evMonth), packs = packagesOf(r).list;
     d.innerHTML = `<form novalidate>
 <div class="dhead"><h2 id="decT">${TITLE[act]}</h2><p class="meta">${T('{org}, {date} ({when}), {people} expected', { org: esc(org.org_name || ''), date: esc(fdate(r.event_date)), when: when(x.c.dt), people: fmt(r.people) })}</p></div>
-${act === 'approve' ? `<div class="f" data-for="approve"><label for="d-amount">${T('Amount to approve ($)')}</label><input id="d-amount" type="number" min="0" step="10" name="amount" value="${Math.round(x.sugg || 0)}"><span class="hint">${T('Asks for {c}. {l} is left for events in {month}.', { c: money(x.c.cost), l: money(left), month: esc(monthName(evMonth)) })}</span></div>` : ''}
+${act === 'approve' ? `<div class="f" data-for="approve"><label for="d-amount" class="req">${T('Amount to approve ($)')}</label><input id="d-amount" type="number" min="0" step="10" name="amount" value="${Math.round(x.sugg || 0)}"><span class="hint">${T('Asks for {c}. {l} is left for events in {month}.', { c: money(x.c.cost), l: money(left), month: esc(monthName(evMonth)) })}</span></div>` : ''}
 ${act === 'approve' && packs.length ? '<fieldset class="pkpick" data-for="approve"><legend>' + T("Which of the organizer's packages does Grab take?") + '</legend>' +
   packs.map((p, i) => '<label class="ck pk-opt"><input type="radio" name="pkg" value="' + i + '"> <span><b>' + esc(p.name) + '</b>' + (p.has ? ' <span class="num">' + money(p.price) + '</span>' : '') + (p.benefits.length ? '<small>' + esc(p.benefits.join(', ')) + '</small>' : '') + '</span></label>').join('') +
   '<label class="ck pk-opt"><input type="radio" name="pkg" value="" checked> <span>' + T('None of these. I set the amount.') + '</span></label></fieldset>' : ''}
 <div class="f"><label for="d-reason">${WHY[act]}</label><textarea id="d-reason" name="reason" maxlength="500"></textarea><span class="hint">${T('Only Grab staff see this.')}</span></div>
-<div class="f"><label for="d-note">${act === 'decline' ? T('Message to the organizer (optional)') : T('Message to the organizer')}</label><textarea id="d-note" name="note" maxlength="600"></textarea>${act === 'info' ? '<span class="hint" data-for="info">' + T('The organizer gets a button to edit request {c} and send it again.', { c: esc(r.code || '') }) + '</span>' : ''}</div>
+<div class="f"><label for="d-note"${act === 'decline' ? '' : ' class="req"'}>${act === 'decline' ? T('Message to the organizer (optional)') : T('Message to the organizer')}</label><textarea id="d-note" name="note" maxlength="600"></textarea>${act === 'info' ? '<span class="hint" data-for="info">' + T('The organizer gets a button to edit request {c} and send it again.', { c: esc(r.code || '') }) + '</span>' : ''}</div>
 ${act === 'approve' ? `<section class="dterms" data-for="approve"><div><h3>${T('Terms and conditions')}</h3><p class="meta">${T('The organizer gets these terms with your message.')}</p></div><div data-terms></div></section>` : ''}
 <p class="err" role="alert"></p>
 <div class="row-end"><button class="btn" type="button" data-cancel>${T('Cancel')}</button><button class="btn ${act === 'decline' ? 'danger' : 'main'}" type="submit" data-go>${GO[act]}</button></div>
@@ -1947,9 +1961,9 @@ ${tabBar(ATABS.map(t => '<a href="#admin/' + t[0] + '" class="' + (t[0] === tab 
       `<form id="fAdd" class="card addacc" novalidate>
   <h2>${T('Add a Grab account')}</h2>
   <div class="addrow">
-    <div class="f"><label for="a-name">${T('Name')}</label><input id="a-name" maxlength="120" autocomplete="off"></div>
-    <div class="f"><label for="a-email">${T('Email')}</label><input id="a-email" type="email" maxlength="200" autocomplete="off"></div>
-    <div class="f"><label for="a-pw">${T('Password')}</label><div class="phone-row"><input id="a-pw" maxlength="72" autocomplete="new-password" spellcheck="false" autocapitalize="off"><button class="btn small" type="button" id="a-gen">${T('Make one')}</button></div></div>
+    <div class="f"><label for="a-name" class="req">${T('Name')}</label><input id="a-name" maxlength="120" autocomplete="off"></div>
+    <div class="f"><label for="a-email" class="req">${T('Email')}</label><input id="a-email" type="email" maxlength="200" autocomplete="off"></div>
+    <div class="f"><label for="a-pw" class="req">${T('Password')}</label><div class="phone-row"><input id="a-pw" maxlength="72" autocomplete="new-password" spellcheck="false" autocapitalize="off"><button class="btn small" type="button" id="a-gen">${T('Make one')}</button></div></div>
     <button class="btn main" type="submit">${T('Add account')}</button>
   </div>
   <p class="hint">${T('At least 8 characters. You send it to the person, with their email.')}</p>
@@ -2007,8 +2021,8 @@ ${tabBar(ATABS.map(t => '<a href="#admin/' + t[0] + '" class="' + (t[0] === tab 
   function tabPassword(el) {
     el.innerHTML = `<div class="sec-head"><h2 class="sr">${T('Your password')}</h2><p class="meta">${T('Change the password of this admin account. Use 8 to 72 characters.')}</p></div>
 <form id="fPw" class="card pwcard" novalidate>
-  <div class="f"><label for="p-new">${T('New password')}</label><input id="p-new" type="password" maxlength="72" autocomplete="new-password"></div>
-  <div class="f"><label for="p-again">${T('New password again')}</label><input id="p-again" type="password" maxlength="72" autocomplete="new-password"></div>
+  <div class="f"><label for="p-new" class="req">${T('New password')}</label><input id="p-new" type="password" maxlength="72" autocomplete="new-password"></div>
+  <div class="f"><label for="p-again" class="req">${T('New password again')}</label><input id="p-again" type="password" maxlength="72" autocomplete="new-password"></div>
   <p class="err" id="err" role="alert"></p>
   <button class="btn main" type="submit">${T('Change password')}</button>
 </form>`;

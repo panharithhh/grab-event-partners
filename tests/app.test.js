@@ -191,7 +191,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('the organizer has one chat with Grab, open at once', d.querySelectorAll('.tg-item').length === 1 && txt(d, '.tg-item .tg-name') === 'Grab' && txt(d, 'main h2') === 'Messages' && !!d.querySelector('[data-thread="' + river.id + '"]'), d.querySelectorAll('.tg-item').length);
   await go(w, '#new');
   check('new request form opens', !!d.getElementById('fReq') && txt(d, '#live h2') === 'Instant check', txt(d, '#live h2'));
-  setv(d, 'r-name', 'Test Film Night'); setv(d, 'r-venue', 'Cinema hall'); setv(d, 'r-city', 'Phnom Penh'); setv(d, 'r-people', '2000'); setv(d, 'r-booth', '200');
+  setv(d, 'r-name', 'Test Film Night'); setv(d, 'r-start', '18:00'); setv(d, 'r-endt', '22:30'); setv(d, 'r-venue', 'Cinema hall'); setv(d, 'r-city', 'Phnom Penh'); setv(d, 'r-people', '2000'); setv(d, 'r-booth', '200');
   const heads = [...d.querySelectorAll('#fReq .formsec h2')].map(x => x.textContent);
   check('form has the questions, with brand visibility and measurable value under What Grab gets, and no points', heads.slice(1, 5).join(' | ') === 'Who comes to your event | How guests get there | What you give Grab | What you need from Grab' && [...d.querySelectorAll('#fReq h3.sub')].map(h => h.textContent).join() === 'Where people will see Grab,How many people Grab can reach' && !d.getElementById('r-proof') && !d.getElementById('r-plink') && !!d.getElementById('r-reach') && !!d.getElementById('r-erides') && !/points|\+\d/.test(d.getElementById('fReq').textContent), heads.join(' | '));
   setv(d, 'r-n3', 'A Grab photo booth at the entrance.');
@@ -216,6 +216,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('the ticket shows the day it was sent', /^Sent \d{1,2} [A-Z][a-z]{2}/.test(txt(d, '.card.req .tl li')), txt(d, '.card.req .tl li'));
   const mine = db.requests.find(r => r.name === 'Test Film Night');
   check('stored with booth fee, owner and the estimates', mine && mine.est_reach === 2500 && mine.est_rides === 300 && mine.booth_fee === 200 && mine.organizer_id === river.id && mine.status === 'submitted');
+  check('start and end time are stored, and a 22:30 end counts as late', mine.start_time === '18:00' && mine.end_time === '22:30' && mine.ends === 2, mine.start_time + ' ' + mine.end_time + ' ' + mine.ends);
   check('the city is stored, and a Grab city counts as inside the service area', mine.city === 'Phnom Penh' && mine.in_area === true && mine.end_date == null, mine.city + ' ' + mine.in_area);
   check('PDF is uploaded into the organizer folder', mine && mine.doc_name === 'film-night-plan.pdf' && mine.doc_path.startsWith(mine.organizer_id + '/') && (db.files || {})[mine.doc_path] === 'film-night-plan.pdf', mine && mine.doc_path);
   check('brand photos are uploaded into the organizer folder', mine && mine.brand_images.length === 2 && mine.brand_images.every(p => p.startsWith(mine.organizer_id + '/')) && /\.jpg$/.test(mine.brand_images[0]) && /\.png$/.test(mine.brand_images[1]) && (db.files || {})[mine.brand_images[0]] === 'booth.jpg', mine && JSON.stringify(mine.brand_images));
@@ -458,11 +459,11 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('the organizer answers the question in the chat', db.messages.some(m => m.request_id === speech.id && m.body === 'The hall holds 1,500 people.' && !m.from_staff && !m.kind), JSON.stringify(db.messages.filter(m => m.request_id === speech.id).map(m => m.body)));
   // The organizer edits the request and sends it again: Grab gets a line in the chat and sees what changed.
   await go(w, '#edit/' + speech.id); await sleep(60);
-  setv(d, 'r-venue', 'Main hall'); setv(d, 'r-people', '1500');
+  setv(d, 'r-venue', 'Main hall'); setv(d, 'r-people', '1500'); setv(d, 'r-start', '09:00'); setv(d, 'r-endt', '17:00');
   submit(w, d.getElementById('fReq')); await sleep(250);
   const sp2 = db.requests.find(r => r.id === speech.id);
   const chg = (sp2.changes || []).map(c => c.join('=')).join(' | ');
-  check('sending again saves what changed', sp2.status === 'submitted' && !!sp2.resent_at && chg.includes('venue=') && chg.includes('=Main hall') && chg.includes('people=') && chg.includes('=1500') && sp2.changes.length === 2, chg);
+  check('sending again saves what changed', sp2.status === 'submitted' && !!sp2.resent_at && chg.includes('venue=') && chg.includes('=Main hall') && chg.includes('people=') && chg.includes('=1500') && sp2.changes.length === 4, chg);
   const resentMsg = db.messages.find(m => m.request_id === speech.id && m.body === 'I updated the request and sent it again.');
   check('sending again tells Grab in the chat and in Telegram', !!resentMsg && !resentMsg.from_staff && (db.notified || []).includes(resentMsg.id), JSON.stringify(db.messages.filter(m => m.request_id === speech.id).map(m => m.body)));
   check('no script errors in the question chat', errors.length === 0, errors.join(' || '));

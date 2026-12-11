@@ -659,3 +659,6 @@ td .rov{font-size:16px}
 .pk-opt{align-items:flex-start}
 .pk-opt>span{display:grid;gap:2px}
 .pk-opt small{font-size:13px;color:var(--ink2)}
+/* Required fields: a star after the label. */
+.req::after{content:" *";color:var(--red)}
+.reqnote{margin:0 0 14px;font-size:13px;color:var(--ink2)}
