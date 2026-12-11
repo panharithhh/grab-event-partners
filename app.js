@@ -242,6 +242,15 @@
     const R = S.rules, line = num(R.review_line);
     const rows = list.map(r => {
       const c = Object.assign({ s: [0, 0, 0, 0], p: [0, 0, 0, 0], score: 0, plan: 0, riders: 0, rides: 0, rideCost: 0, booth: 0, cost: 0, dt: daysTo(r.event_date), notice: 0, fi: -1, proof: 0, vis: 0 }, r._c || {});
+      const v = r.ai_assessment && r.ai_assessment.verification;
+      if (v && typeof v.score === 'number' && isFinite(v.score)) {
+        c.score = Math.max(0, Math.min(100, Math.round(v.score)));
+        if (Array.isArray(v.criteria_scores) && v.criteria_scores.length === 4) {
+          c.s = v.criteria_scores.map(n => Math.max(0, Math.min(5, num(n))));
+          const w = (R.weights || [30, 25, 20, 25]).map(num), wsum = w.reduce((a, b) => a + b, 0) || 1;
+          c.p = c.s.map((sv, i) => sv / 5 * w[i] / wsum * 100);
+        }
+      }
       c.checks = staffChecks(r, c);
       return { q: r, c };
     });
@@ -2064,7 +2073,7 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
   <div class="qact">
     ${r.status === 'info' ? '<div class="ai ai-wait"><span class="ai-k">' + T('Waiting for the organizer') + (p.rubric_version ? ' · ' + esc(T('Rubric {v}', { v: p.rubric_version })) : '') + '</span><p>' + (p.rubric_version && p.text ? esc(p.text) : T('Grab asked for more details. You can still approve or decline now.')) + '</p>' + (p.evidence && p.evidence.length ? '<p class="meta">' + esc(T('Evidence: {e}', { e: p.evidence.join('; ') })) + '</p>' : '') + '</div>'
       : '<div class="ai ai-' + (p.act || 'wait') + '"><span class="ai-k">' + (p.pending ? T('Verification pending') : p.unavailable ? T('Verification unavailable') : T('AI suggestion')) + (p.rubric_version ? ' · ' + esc(T('Rubric {v}', { v: p.rubric_version })) : '') + '</span><p>' + esc(p.text) + '</p>' + (p.evidence && p.evidence.length ? '<p class="meta">' + esc(T('Evidence: {e}', { e: p.evidence.join('; ') })) + '</p>' : '') + '</div>'}
-    <div class="acts">${['approve', 'info', 'decline'].map(a => '<button type="button" class="act act-' + a + (a === p.act && r.status !== 'info' ? ' pick' : '') + '" data-decide="' + esc(r.id) + '" data-act="' + a + '"><span>' + ACT[a]() + '</span></button>').join('')}</div>
+    <div class="acts">${['approve', 'info', 'decline'].map(a => '<button type="button" class="act act-' + a + (a === p.act && (r.status !== 'info' || !!p.rubric_version) ? ' pick' : '') + '" data-decide="' + esc(r.id) + '" data-act="' + a + '"><span>' + ACT[a]() + '</span></button>').join('')}</div>
   </div>
 </article>`;
   }

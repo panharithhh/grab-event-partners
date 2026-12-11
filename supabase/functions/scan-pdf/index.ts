@@ -331,19 +331,26 @@ Return ONLY valid JSON:
     };
   }
 
-  // Stage 3: Verification & Recommendation
-  const verifyPrompt = `You are the final verification stage for Grab Cambodia Event Partners (${RUBRIC_VERSION}).
-Given the Stage 2 assessment and rubric metrics, decide the recommended action.
+  // Stage 3: Verification, Gemini Scoring & Recommendation
+  const verifyPrompt = `You are the final scoring and decision stage for Grab Cambodia Event Partners (${RUBRIC_VERSION}).
+Using the Stage 2 assessment, the organizer's written request, and budget metrics, compute the event's score yourself and decide whether Grab should approve, ask for details ("info"), or decline.
 Assessment: ${JSON.stringify(assessment)}
-Metrics: ${JSON.stringify({ score: reqData.score, cost: reqData.cost, budget_left: reqData.budget_left, review_line: reqData.review_line, fi: reqData.fi })}
-Rules:
-- If mismatches is non-empty, recommend "info" and ask the organizer to clarify the discrepancies.
+Request & budget context: ${JSON.stringify({ name: reqData.name, venue: reqData.venue, people: reqData.people, cost: reqData.cost, budget_left: reqData.budget_left, review_line: reqData.review_line, fi: reqData.fi, status: reqData.status, decision_note: reqData.decision_note, audience_note: reqData.audience_note, travel_note: reqData.travel_note, measure_note: reqData.measure_note })}
+Score each of the 4 criteria from 0 to 5:
+1. audience_fit (young/university/urban riders, high Grab adoption)
+2. mobility_demand (limited parking, late finish, PUDO plan, high ride need)
+3. measurable_value (realistic reach/rides estimates, ticket proof, clear outcomes)
+4. brand_visibility (booth, stage, logo, pickup zone, exclusivity)
+Then compute an overall score from 0 to 100 and decide "approve", "info", or "decline":
+- If mismatches is non-empty, recommend "info" and ask the organizer to clarify.
 - If budget_left < cost and score < 70, recommend "decline".
 - If budget_left < cost and score >= 70, recommend "info" asking to lower the ask.
 - If score >= 75 and cost <= budget_left and verified is true, recommend "approve".
 - Otherwise recommend "info" asking for more visibility/proof.
 Return ONLY valid JSON:
 {
+  "score": integer (0..100),
+  "criteria_scores": [number, number, number, number] (each 0..5),
   "recommendation": "approve" | "info" | "decline",
   "confidence": "high" | "medium" | "low",
   "reason": string (concise staff-facing reason),
@@ -354,7 +361,15 @@ Return ONLY valid JSON:
   try {
     const s3 = await runGemini([{ text: verifyPrompt }]);
     const p3 = await parseGeminiJson(s3.res);
-    if (p3?.json && ["approve", "info", "decline"].includes(p3.json.recommendation)) verification = p3.json;
+    if (p3?.json && ["approve", "info", "decline"].includes(p3.json.recommendation)) {
+      verification = p3.json;
+      if (typeof verification.score === "number" && Number.isFinite(verification.score)) {
+        verification.score = Math.max(0, Math.min(100, Math.round(verification.score)));
+      }
+      if (Array.isArray(verification.criteria_scores) && verification.criteria_scores.length === 4) {
+        verification.criteria_scores = verification.criteria_scores.map((n: unknown) => Math.max(0, Math.min(5, Number(n) || 0)));
+      }
+    }
   } catch (e) {
     console.error("stage 3 verify error", e);
   }
@@ -366,6 +381,8 @@ Return ONLY valid JSON:
     else if (left < cost) rec = sc < 70 ? "decline" : "info";
     else if (sc >= 75) rec = "approve";
     verification = {
+      score: Math.max(0, Math.min(100, Math.round(sc))),
+      criteria_scores: Array.isArray(reqData.criteria_scores) ? reqData.criteria_scores : null,
       recommendation: rec,
       confidence: mm.length ? "high" : "medium",
       reason: assessment.summary || `Score ${sc}, cost $${cost}, budget left $${left}.`,
