@@ -2305,12 +2305,15 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
     const TITLE = { approve: T('Approve {e}', { e: esc(r.name) }), info: T('Ask for details about {e}', { e: esc(r.name) }), decline: T('Decline {e}', { e: esc(r.name) }) };
     const WHY = { approve: T('Why approve?'), info: T('Why ask? (optional)'), decline: T('Why decline?') };
     const evMonth = monthOf(r.event_date), left = leftFor(evMonth), packs = packagesOf(r).list;
+    const sharedList = isProp(r.proposal) && Array.isArray(r.proposal.shared) ? r.proposal.shared.filter(Boolean) : [];
     d.innerHTML = `<form novalidate>
 <div class="dhead"><button class="dx" type="button" data-x aria-label="${esc(T('Close'))}">&times;</button><h2 id="decT">${TITLE[act]}</h2><p class="meta">${T('{org}, {date} ({when}), {people} expected', { org: esc(org.org_name || ''), date: esc(fdate(r.event_date)), when: when(x.c.dt), people: fmt(r.people) })}</p></div>
 ${act === 'approve' ? `<div class="f" data-for="approve"><label for="d-amount" class="req">${T('Amount to approve ($)')}</label><input id="d-amount" type="number" min="0" step="10" name="amount" value="${Math.round(x.sugg || 0)}"><span class="hint">${T('Asks for {c}. {l} is left for events in {month}.', { c: money(x.c.cost), l: money(left), month: esc(monthName(evMonth)) })}</span></div>` : ''}
 ${act === 'approve' && packs.length ? '<fieldset class="pkpick" data-for="approve"><legend>' + T("Which of the organizer's packages does Grab take?") + '</legend>' +
   packs.map((p, i) => '<label class="ck pk-opt"><input type="radio" name="pkg" value="' + i + '"> <span><b>' + esc(p.name) + '</b>' + (p.has ? ' <span class="num">' + money(p.price) + '</span>' : '') + (p.benefits.length ? '<small>' + esc(p.benefits.join(', ')) + '</small>' : '') + '</span></label>').join('') +
   '<label class="ck pk-opt"><input type="radio" name="pkg" value="" checked> <span>' + T('None of these. I set the amount.') + '</span></label></fieldset>' : ''}
+${act === 'approve' && sharedList.length ? '<fieldset class="pkpick" data-for="approve" data-shared-pick><legend>' + T('Shared goals and expected outcomes') + '</legend>' +
+  sharedList.map((g, i) => '<label class="ck"><input type="checkbox" name="sup_shared" value="' + i + '" checked> <span>' + esc(g) + '</span></label>').join('') + '</fieldset>' : ''}
 ${act === 'approve' ? '<fieldset class="pkpick" data-for="approve" data-sup-pick><legend>' + T('What support does Grab approve?') + '</legend>' +
   '<label class="ck"><input type="checkbox" name="sup_rides"' + (r.ask_rides ? ' checked' : '') + '> <span>' + T('Ride discounts for guests') + '</span></label>' +
   '<label class="ck"><input type="checkbox" name="sup_booth"' + (num(r.booth_fee) > 0 ? ' checked' : '') + '> <span>' + T('Booth fee paid by Grab') + '</span></label>' +
@@ -2340,6 +2343,8 @@ ${act === 'approve' ? `<section class="dterms" data-for="approve"><div><h3>${T('
       const base = Object.assign({}, r, { grab_package: key, ask_rides: st.rides, ask_app: st.app, booth_fee: st.booth ? num(r.booth_fee) : 0 });
       if (isProp(r.proposal)) {
         const pr = JSON.parse(JSON.stringify(r.proposal));
+        const shBoxes = $$('input[name=sup_shared]', f);
+        if (shBoxes.length) pr.shared = shBoxes.filter(c => c.checked).map(c => sharedList[+c.value]).filter(Boolean);
         pr.support = (pr.support || []).map(s => {
           if (key && s.pkg !== key) return s;
           const nt = Object.assign({}, s.types);
@@ -2355,6 +2360,7 @@ ${act === 'approve' ? `<section class="dterms" data-for="approve"><div><h3>${T('
     const termsBox = () => { const box = $('[data-terms]', f); if (box) box.innerHTML = termsHtml(previewReq(), amt()); };
     if (el.amount) el.amount.addEventListener('input', () => { if (!typed) el.note.value = defaultNote('approve', amt(), r); termsBox(); });
     ['sup_rides', 'sup_booth', 'sup_app'].forEach(n => { if (el[n]) el[n].addEventListener('change', termsBox); });
+    $$('input[name=sup_shared]', f).forEach(cb => cb.addEventListener('change', termsBox));
     $$('input[name=pkg]', f).forEach(rb => rb.addEventListener('change', () => {
       const p = rb.value !== '' ? packs[+rb.value] : null;
       if (p && p.sup && p.sup.types) {
@@ -2385,8 +2391,8 @@ ${act === 'approve' ? `<section class="dterms" data-for="approve"><div><h3>${T('
       btns.forEach(b => { b.disabled = true; });
       try {
         if (act === 'approve' && !org.verified) await q(sb.from('organizers').update({ verified: true }).eq('id', r.organizer_id).select().single());
-        const st = supState();
-        const patch = act === 'approve' ? { status: 'approved', approved_amount: amount, grab_package: pkgKey(), ask_rides: st.rides, ask_app: st.app, booth_fee: st.booth ? num(r.booth_fee) : 0, decision_note: note || defaultNote('approve', amount, r) }
+        const st = supState(), pv = act === 'approve' ? previewReq() : null;
+        const patch = act === 'approve' ? Object.assign({ status: 'approved', approved_amount: amount, grab_package: pkgKey(), ask_rides: st.rides, ask_app: st.app, booth_fee: st.booth ? num(r.booth_fee) : 0, decision_note: note || defaultNote('approve', amount, r) }, isProp(r.proposal) ? { proposal: pv.proposal } : {})
           : act === 'decline' ? { status: 'declined', approved_amount: null, decision_note: note || defaultNote('decline') }
           : { status: 'info', decision_note: note };
         await q(sb.from('requests').update(patch).eq('id', r.id).select().single());
