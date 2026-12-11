@@ -50,6 +50,13 @@ exports.portalFake = function portalFake(db) {
       db.organizers.push({ id, email: '', org_name: org, contact_name: contact, phone, telegram: u.username ? '@' + u.username : '', tg_chat_id: u.id, verified: false, created_at: new Date().toISOString() });
       return tokenFor(db, id);
     }
+    if (body.action === 'bind') {
+      if (!uid) return { state: 'signin' };
+      if (body.code !== 'B'.repeat(43)) return { state: 'invalid' };
+      const st = db.staff.find(x => x.user_id === uid), o = db.organizers.find(x => x.id === uid);
+      if (st) st.tg_user_id = 777; else if (o) o.tg_chat_id = 777; else return { state: 'invalid' };
+      return { state: 'ok', kind: st ? 'staff' : 'organizer' };
+    }
     if (body.action === 'connect') {
       if (!uid) return { state: 'signin' };
       const code = 'C'.repeat(32);

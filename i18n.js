@@ -570,6 +570,9 @@ window.EP_KM = {
   "Event Partner could not make the link. Try again in a minute.": "Event Partner មិនអាចបង្កើតតំណបានទេ។ សូមព្យាយាមម្តងទៀតក្នុងរយៈពេលមួយនាទី។",
   "Open the bot and tap {start}. The link works once, within 15 minutes.": "បើកបូត ហើយចុច {start}។ តំណនេះប្រើបានតែម្តង ក្នុងរយៈពេល ១៥ នាទី។",
   "Open Telegram": "បើក Telegram",
+  "Telegram is connected to this account. The bot will tell you about new messages.": "Telegram បានភ្ជាប់ជាមួយគណនីនេះហើយ។ បូតនឹងប្រាប់អ្នកពេលមានសារថ្មី។",
+  "The Telegram link no longer works. Tap Add another account in the bot again.": "តំណ Telegram នេះលែងប្រើបានហើយ។ សូមចុច បន្ថែមគណនីផ្សេង នៅក្នុងបូតម្តងទៀត។",
+  "Sign in or create an account. It will be connected to your Telegram.": "សូមចូលគណនី ឬបង្កើតគណនី។ គណនីនោះនឹងភ្ជាប់ជាមួយ Telegram របស់អ្នក។",
 };
 
 /* Day and month names for dates, Sunday first and January first. */

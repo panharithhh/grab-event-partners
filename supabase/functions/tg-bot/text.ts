@@ -28,7 +28,9 @@ export const TEXT = {
       "To use another account, send /logout.\n\nភាសាខ្មែរ: /khmer",
     noAccount: "You need an Event Partner account before you can use /link. Set one up first.\n\n",
     linkFailed: "The link could not be made. Try again in a minute.",
-    logout: "You are signed out of Event Partner. Tap the account to open.",
+    logout: "You are signed out of Event Partner. Tap the account to open, or add another account.",
+    addAccount: "Add another account",
+    haveAccount: "I already have an account",
     failed: "That did not work. Try again in a minute.",
     other: "ភាសាខ្មែរ",
     oldButton: "This button no longer works. Send /link for a new one.",
@@ -53,7 +55,9 @@ export const TEXT = {
       "ដើម្បីប្រើគណនីផ្សេង សូមផ្ញើ /jenh។\n\nEnglish: /start",
     noAccount: "អ្នកត្រូវមានគណនី Event Partner មុននឹងប្រើ /link បាន។ សូមបង្កើតគណនីជាមុនសិន។\n\n",
     linkFailed: "មិនអាចបង្កើតតំណបានទេ។ សូមព្យាយាមម្តងទៀតក្នុងរយៈពេលមួយនាទី។",
-    logout: "អ្នកបានចាកចេញពី Event Partner ហើយ។ ចុចលើគណនីដែលអ្នកចង់បើក។",
+    logout: "អ្នកបានចាកចេញពី Event Partner ហើយ។ ចុចលើគណនីដែលអ្នកចង់បើក ឬបន្ថែមគណនីផ្សេង។",
+    addAccount: "បន្ថែមគណនីផ្សេង",
+    haveAccount: "ខ្ញុំមានគណនីរួចហើយ",
     failed: "មិនបានសម្រេចទេ។ សូមព្យាយាមម្តងទៀតក្នុងរយៈពេលមួយនាទី។",
     other: "English",
     oldButton: "ប៊ូតុងនេះលែងប្រើបានហើយ។ សូមផ្ញើ /link ដើម្បីទទួលតំណថ្មី។",
@@ -145,9 +149,11 @@ export function readAction(data: string): Action | null {
 const km = (lang: Lang) => (lang === "km" ? "&lang=km" : "");
 export const onceUrl = (app: string, lang: Lang, code: string) => app + "/?once=" + encodeURIComponent(code) + km(lang);
 export const joinUrl = (app: string, lang: Lang, code: string) => app + "/?join=" + encodeURIComponent(code) + km(lang);
+// Add an account: the website signs out, the person signs in or signs up, and that account is linked to this Telegram.
+export const bindUrl = (app: string, lang: Lang, code: string) => app + "/?bind=" + encodeURIComponent(code) + km(lang);
 export const staffSite = (app: string, lang: Lang = "en") => app + "/" + (lang === "km" ? "?lang=km" : "") + "#grab";
 // The code inside a link button's address (once or join), so the language button can keep the same link.
-export function codeIn(url: string, key: "once" | "join"): string | null {
+export function codeIn(url: string, key: "once" | "join" | "bind"): string | null {
   try {
     return new URL(url).searchParams.get(key);
   } catch {
@@ -157,11 +163,13 @@ export function codeIn(url: string, key: "once" | "join"): string | null {
 export const onceCode = (url: string) => codeIn(url, "once");
 
 // Someone new: a button that opens the sign-up form on the website (a one-time link), and the Grab staff sign-in.
-export function welcomeNew(app: string, lang: Lang, code: string, prefix = "") {
+// "I already have an account" (with a bind code): sign in on the website, and that account is linked here.
+export function welcomeNew(app: string, lang: Lang, code: string, prefix = "", bind = "") {
   const t = TEXT[lang], other: Lang = lang === "en" ? "km" : "en";
   return {
     text: prefix + t.welcomeNew,
     reply_markup: { inline_keyboard: [[{ text: t.orgButton, url: joinUrl(app, lang, code) }], [{ text: t.staffButton, url: staffSite(app, lang) }],
+      ...(bind ? [[{ text: t.haveAccount, url: bindUrl(app, lang, bind) }]] : []),
       [{ text: t.other, callback_data: switchData(other, "welcome") }]] },
   };
 }
@@ -173,12 +181,13 @@ export function linkMessage(app: string, lang: Lang, who: Account, code: string,
     reply_markup: { inline_keyboard: [[{ text: t.linkButton, url: onceUrl(app, lang, code) }], [{ text: t.other, callback_data: switchData(other, hello ? "hello" : "link", who.kind) }]] },
   };
 }
-// After /logout: the accounts linked to this Telegram, one button each.
-export function pickMessage(lang: Lang, accounts: Account[]) {
+// After /logout: the accounts linked to this Telegram, one button each, and Add another account (with a bind code).
+export function pickMessage(lang: Lang, accounts: Account[], app = "", bind = "") {
   const t = TEXT[lang], other: Lang = lang === "en" ? "km" : "en";
   return {
     text: t.logout,
     reply_markup: { inline_keyboard: [...accounts.map((a) => [{ text: `${a.name} (${t.role[a.kind]})`, callback_data: pickData(lang, a.kind) }]),
+      ...(app && bind ? [[{ text: t.addAccount, url: bindUrl(app, lang, bind) }]] : []),
       [{ text: t.other, callback_data: switchData(other, "logout") }]] },
   };
 }

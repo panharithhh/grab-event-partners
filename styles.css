@@ -567,3 +567,4 @@ html[lang=km] .stub .dd{line-height:1.1}
 /* Connect Telegram, above the chats */
 .tgconnect{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin:0 0 14px;padding:12px 16px;border-radius:14px;background:var(--g50)}
 .tgconnect p{margin:0;font-size:15px}
+.bindnote{margin:0 0 4px;padding:10px 14px;border-radius:12px;background:var(--g50);font-size:15px;font-weight:600}

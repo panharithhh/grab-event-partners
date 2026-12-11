@@ -122,3 +122,14 @@ Deno.test("the Connect Telegram link from the website", () => {
   eq(readMessage("/start c_short", "en").kind, "welcome", "a short code is a plain start");
   eq(readMessage("/link c_" + code, "en").kind, "link", "only /start connects");
 });
+
+Deno.test("Add another account opens the website with a bind code", () => {
+  const two = [{ kind: "organizer" as const, name: "mixue" }];
+  const p = pickMessage("en", two, "https://ep.example", "B".repeat(43));
+  const urls = p.reply_markup.inline_keyboard.flat().map((b: any) => b.url).filter(Boolean);
+  eq(urls, ["https://ep.example/?bind=" + "B".repeat(43)], "pick: add account link");
+  eq(p.text.includes("add another account"), true, "pick text says how to add");
+  const w = welcomeNew("https://ep.example", "km", "J".repeat(43), "", "B".repeat(43));
+  eq(w.reply_markup.inline_keyboard.flat().some((b: any) => b.url === "https://ep.example/?bind=" + "B".repeat(43) + "&lang=km" && b.text === TEXT.km.haveAccount), true, "welcome: I already have an account");
+  eq(codeIn("https://ep.example/?bind=abc", "bind"), "abc", "the language button keeps the bind code");
+});

@@ -55,17 +55,22 @@
   // account with one (/?join=<code>). Grab staff and the team's admins sign in with email and password.
   const RIDE = new URLSearchParams(location.search).get('ride');
   const linkCode = k => (c => (c && /^[\w-]{20,100}$/.test(c) ? c : null))(new URLSearchParams(location.search).get(k));
-  const ONCE = linkCode('once'), JOIN = linkCode('join');
+  const ONCE = linkCode('once'), JOIN = linkCode('join'), BIND = linkCode('bind');
+  // The bot's "Add another account" link: this browser signs out, the person signs in or signs up, and then that
+  // account is linked to their Telegram (bindPending). The code waits in this tab until then.
+  const BIND_KEY = 'ep-bind';
+  if (BIND) { try { sessionStorage.setItem(BIND_KEY, BIND); } catch (e) { /* the link then does nothing */ } }
+  const bindWaiting = () => { try { return sessionStorage.getItem(BIND_KEY) || ''; } catch (e) { return ''; } };
   const ONCE_KEY = 'ep-once'; // the account signed in on this browser: with a one-time link, or with a password
   const POSTER = !!RIDE && new URLSearchParams(location.search).get('poster') === '1'; // the organizer came to print the poster
   // Event Partner no longer runs inside Telegram as a Mini App. A button in an old bot message can still open this page
   // there: Telegram adds its launch data to the address. Then a short note says what to do instead.
   const IN_TG = /tgWebAppData=/.test(location.hash);
   // The one-time code leaves the address at once, so it is not kept in the browser's history.
-  if (!IN_TG && !RIDE && /[?&](once|join|lang)=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
+  if (!IN_TG && !RIDE && /[?&](once|join|bind|lang)=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
   const S = { user: null, staff: null, me: null, role: null, rules: null, reqs: [], orgs: [], msgs: [], dec: [], acts: null, actsBy: '', accounts: [], made: null,
     chan: null, open: new Set(), loadedAt: 0, ready: false, loading: '', err: null, bot: undefined,
-    once: ONCE, join: JOIN, joinCode: '', joinName: '', onceBad: '', onceUser: null };
+    once: ONCE, join: JOIN, bindFresh: !!BIND, joinCode: '', joinName: '', onceBad: '', onceUser: null };
   // The demo accounts (the server marks them demo) sign in with email and password in any browser.
   // They stay signed in until Sign out, and they are never linked to anyone's Telegram.
   const isDemo = u => !!(u && u.app_metadata && u.app_metadata.demo);
@@ -479,6 +484,7 @@
       drawBar();
       S.ready = true;
       route();
+      if ((role === 'staff' || role === 'organizer') && bindWaiting()) bindPending();
     } catch (e) {
       S.role = 'error';
       S.err = e;
@@ -494,6 +500,8 @@
     try { session = (await sb.auth.getSession()).data.session; } catch (e) { session = null; }
     const code = S.once, join = S.join;
     S.once = null; S.join = null; S.onceBad = '';
+    // Add another account: start signed out, so the person picks the account to link.
+    if (S.bindFresh) { S.bindFresh = false; if (session) { await endSession(); session = null; } }
     if (join) {
       // A sign-up link: the form for a new organizer shows until the account is made.
       app.innerHTML = loadingHtml(N('Opening Event Partner.'));
@@ -532,6 +540,17 @@
     // library keeps the old sign-in. So this browser forgets the sign-in itself, whatever the server says.
     try { await Promise.race([sb.auth.signOut({ scope: 'local' }), new Promise(r => setTimeout(r, 3000))]); } catch (e) { /* the session is gone already */ }
     try { Object.keys(localStorage).filter(k => /^sb-.*-auth-token/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (e) { /* storage is blocked */ }
+  }
+  // After sign-in or sign-up from the bot's "Add another account": link this account to that Telegram.
+  async function bindPending() {
+    const code = bindWaiting();
+    try { sessionStorage.removeItem(BIND_KEY); } catch (e) { /* nothing to clear */ }
+    const r = await portalCall('bind', { code });
+    if (r.state === 'ok') {
+      if (S.staff) S.staff.tg_user_id = S.staff.tg_user_id || 1;
+      if (S.me) S.me.tg_chat_id = S.me.tg_chat_id || 1;
+      toast(T('Telegram is connected to this account. The bot will tell you about new messages.'));
+    } else toast(T('The Telegram link no longer works. Tap Add another account in the bot again.'), true);
   }
   async function portalCall(action, body) {
     try {
@@ -744,7 +763,7 @@
     </ol>
     <p class="note">${T('Grab supports events in kind, never with cash. Event Partner is not an official Grab service.')}</p>
   </div>
-  <div class="card auth"><div class="join">
+  <div class="card auth"><div class="join">${bindWaiting() ? '<p class="bindnote">' + T('Sign in or create an account. It will be connected to your Telegram.') + '</p>' : ''}
     ${badHtml()}
     <h2>${T('Create your organizer account')}</h2>
     <form id="fUp" class="up" novalidate>

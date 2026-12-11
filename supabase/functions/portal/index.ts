@@ -10,6 +10,8 @@
 //              password. The account is made and the browser then signs in with the password. No Telegram needed.
 //   connect    a signed-in person asks for a one-time code to link their Telegram (t.me/<bot>?start=c_<code>).
 //              The bot then sends them an alert for each new message.
+//   bind       the bot's "Add another account" link (?bind=<code>): once the person signs in or signs up on the
+//              website, that account is linked to their Telegram, and the bot says so.
 // Deploy with JWT verification off: the browser is not signed in yet.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -45,6 +47,7 @@ Deno.serve(async (req: Request) => {
     if (body.action === "register") return reply(await register(body));
     if (body.action === "signup") return reply(await signup(body));
     if (body.action === "connect") return reply(await connect(req));
+    if (body.action === "bind") return reply(await bind(req, String(body.code ?? "")));
   } catch (e) {
     console.error(e);
     return reply({ state: "error" }, 500);
@@ -165,4 +168,54 @@ async function connect(req: Request) {
     return { state: "error" };
   }
   return { state: "ok", code };
+}
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);
+
+// Links the Telegram from a bind code to the signed-in account: a Grab staff account or an organizer. One Telegram
+// links to one account of each kind, so an older link of the same kind moves here.
+async function bind(req: Request, code: string) {
+  const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const { data: who } = await admin.auth.getUser(jwt);
+  const id = who?.user?.id;
+  if (!id) return { state: "signin" };
+  if (!goodCode(code)) return { state: "invalid" };
+  const now = new Date().toISOString();
+  const { data: rows, error } = await admin.from("login_links").update({ used_at: now })
+    .eq("code_hash", await sha256(code)).eq("purpose", "bind").is("used_at", null).gt("expires_at", now).select("tg_id");
+  if (error) throw error;
+  const tg = Number(rows?.[0]?.tg_id);
+  if (!tg) return { state: "invalid" };
+  const { data: st } = await admin.from("staff").select("user_id, display_name, disabled_at").eq("user_id", id).maybeSingle();
+  let name = "", kind = "organizer";
+  if (st && !st.disabled_at) {
+    await admin.from("staff").update({ tg_user_id: null }).eq("tg_user_id", tg).neq("user_id", id);
+    const { error: e } = await admin.from("staff").update({ tg_user_id: tg }).eq("user_id", id);
+    if (e) throw e;
+    name = st.display_name; kind = "staff";
+  } else {
+    const { data: o } = await admin.from("organizers").select("id, org_name").eq("id", id).maybeSingle();
+    if (!o) return { state: "invalid" };
+    await admin.from("organizers").update({ tg_chat_id: null }).eq("tg_chat_id", tg).neq("id", id);
+    const { error: e } = await admin.from("organizers").update({ tg_chat_id: tg }).eq("id", id);
+    if (e) throw e;
+    name = o.org_name;
+  }
+  await admin.from("tg_signin").upsert({ tg_id: tg, account: kind, updated_at: now });
+  const token = Deno.env.get("TELEGRAM_BOT_TOKEN");
+  if (token) {
+    try {
+      await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: tg, parse_mode: "HTML",
+          text: `✅ Telegram is connected to <b>${esc(name)}</b>. Send /link to open it, and the bot will tell you about new messages.\n` +
+            `✅ Telegram បានភ្ជាប់ជាមួយ <b>${esc(name)}</b> ហើយ។ ផ្ញើ /link ដើម្បីបើកវា ហើយបូតនឹងប្រាប់អ្នកពេលមានសារថ្មី។`,
+        }),
+      });
+    } catch (e) {
+      console.error("bind message", e);
+    }
+  }
+  return { state: "ok", kind, name };
 }

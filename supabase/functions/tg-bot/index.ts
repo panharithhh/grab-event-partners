@@ -119,10 +119,10 @@ async function sha256(text: string) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
-// A new one-time link. Only one works at a time: the older unused ones of the same account or person stop.
+// A new one-time link. Only one of each kind works at a time: the older unused ones of the same account or person stop.
 // Links older than a day are cleared out.
 async function newCode(row: Record<string, unknown>, older: [string, unknown]) {
-  await admin.from("login_links").delete().eq(older[0], older[1]).is("used_at", null);
+  await admin.from("login_links").delete().eq(older[0], older[1]).eq("purpose", row.purpose).is("used_at", null);
   await admin.from("login_links").delete().lt("created_at", new Date(Date.now() - 24 * 3600_000).toISOString());
   const code = randomCode();
   const { error } = await admin.from("login_links").insert({
@@ -136,6 +136,8 @@ async function newCode(row: Record<string, unknown>, older: [string, unknown]) {
 }
 type From = { id: number; first_name?: string; last_name?: string; username?: string };
 const signInCode = (id: string) => newCode({ purpose: "login", user_id: id }, ["user_id", id]);
+// "Add another account" and "I already have an account": a code for the website that links this Telegram.
+const bindCode = (chat: number) => newCode({ purpose: "bind", tg_id: chat }, ["tg_id", chat]);
 const signUpCode = (u: From) =>
   newCode({ purpose: "join", tg_id: u.id, tg_name: [u.first_name, u.last_name].filter(Boolean).join(" ").slice(0, 120), tg_username: u.username ?? "" }, ["tg_id", u.id]);
 
@@ -144,11 +146,11 @@ const signUpCode = (u: From) =>
 async function openFor(chat: number, from: From, lang: Lang, kind: "welcome" | "link") {
   const { list, open } = await accountsOf(chat);
   if (!list.length) {
-    const code = await signUpCode(from);
+    const code = await signUpCode(from), bind = await bindCode(chat);
     if (!code) return await say(chat, { text: TEXT[lang].linkFailed });
-    return await say(chat, welcomeNew(APP, lang, code, kind === "link" ? TEXT[lang].noAccount : ""), true);
+    return await say(chat, welcomeNew(APP, lang, code, kind === "link" ? TEXT[lang].noAccount : "", bind ?? ""), true);
   }
-  if (open === null && list.length > 1) return await say(chat, pickMessage(lang, list), true);
+  if (open === null && list.length > 1) return await say(chat, pickMessage(lang, list, APP, (await bindCode(chat)) ?? ""), true);
   const who = list.find((a) => a.kind === open) ?? list[0];
   const code = await signInCode(who.id);
   if (!code) return await say(chat, { text: TEXT[lang].linkFailed });
@@ -206,11 +208,13 @@ async function logOut(chat: number, from: From, lang: Lang) {
     return await say(chat, { text: TEXT[lang].failed });
   }
   await admin.from("login_links").delete().in("user_id", list.map((a) => a.id)).is("used_at", null);
-  await say(chat, pickMessage(lang, list), true);
+  await say(chat, pickMessage(lang, list, APP, (await bindCode(chat)) ?? ""), true);
 }
 
 // The first link button in a message, for the language button that keeps the same link.
 const firstUrl = (msg: any) => ((msg.reply_markup?.inline_keyboard ?? []).flat().find((b: any) => typeof b?.url === "string")?.url as string) ?? "";
+// The bind code in a message's "Add another account" button, so the language button keeps it.
+const bindIn = (msg: any) => ((msg.reply_markup?.inline_keyboard ?? []).flat().map((b: any) => codeIn(b?.url ?? "", "bind")).find(Boolean) as string) ?? "";
 const answer = (q: any, text?: string) => tg("answerCallbackQuery", { callback_query_id: q.id, ...(text ? { text } : {}) });
 const edit = (msg: any, body: Record<string, unknown>) => tg("editMessageText", { chat_id: msg.chat.id, message_id: msg.message_id, ...options, ...body });
 
@@ -247,8 +251,8 @@ async function onButton(q: any) {
     // The same sign-up link. A welcome from before has no link: then the note to send /link.
     const code = codeIn(firstUrl(msg), "join");
     if (!code) return await answer(q, TEXT[sw.lang].oldButton);
-    body = welcomeNew(APP, sw.lang, code);
-  } else if (sw.kind === "logout") body = pickMessage(sw.lang, (await accountsOf(chat)).list);
+    body = welcomeNew(APP, sw.lang, code, "", bindIn(msg));
+  } else if (sw.kind === "logout") body = pickMessage(sw.lang, (await accountsOf(chat)).list, APP, bindIn(msg));
   else body = help(APP, sw.lang);
   await edit(msg, body);
   await answer(q);
