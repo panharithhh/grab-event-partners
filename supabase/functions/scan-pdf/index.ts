@@ -14,6 +14,7 @@ const reply = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 const MODEL = Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash-lite";
+const RUBRIC_VERSION = "2026-04-v1";
 // A 10 MB PDF is about 13.4 MB as base64.
 const MAX_B64 = 14 * 1024 * 1024;
 
@@ -54,6 +55,25 @@ Return a single JSON object with these keys (use null when the document does not
 - ask_rides: boolean (true if asking Grab for ride discounts/promo codes) or null
 - ask_app: boolean (true if asking Grab for in-app promotion) or null
 - booth_fee: integer (booth fee in USD for Grab to pay, 0 if free/not asked) or null
+- proposal: object matching the sponsorship packages in the PDF, or null:
+  {
+    "shared": array of short strings describing shared goals/benefits,
+    "packs": array of packages [
+      {
+        "tier": "gold" | "silver" | "bronze" | "other",
+        "name": string (custom tier name when tier is "other", else null),
+        "value": number (requested value in USD) or null,
+        "benefits": { "logo": string, "stage": string, "app": string, "sampling": string, "usage": number (0-100) },
+        "support": {
+          "rides": { "users": integer, "rides_per_user": integer, "pct": number (0-100), "khr": integer, "text": string },
+          "app": { "text": string },
+          "booth": { "usd": number },
+          "other": { "name": string, "text": string, "usd": number }
+        }
+      }
+    ]
+  }
+- sources: object mapping extracted key names to { "page": integer or null, "quote": string (short verbatim snippet, max 120 chars) }
 
 Return ONLY valid JSON.`;
 
@@ -66,6 +86,58 @@ const boolOrNull = (v: unknown) => (typeof v === "boolean" ? v : null);
 const strOrNull = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
 const dateOrNull = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v.trim()) ? v.trim() : null);
 const timeOrNull = (v: unknown) => (typeof v === "string" && /^\d{2}:\d{2}$/.test(v.trim().slice(0, 5)) ? v.trim().slice(0, 5) : null);
+
+function sanitizeProposal(raw: any) {
+  if (!raw || typeof raw !== "object") return null;
+  const shared = Array.isArray(raw.shared) ? raw.shared.map((x: unknown) => strOrNull(x, 600)).filter(Boolean).slice(0, 6) : [];
+  const tiers = ["gold", "silver", "bronze", "other"];
+  const packs = Array.isArray(raw.packs) ? raw.packs.slice(0, 6).map((p: any) => {
+    if (!p || typeof p !== "object") return null;
+    const tier = typeof p.tier === "string" && tiers.includes(p.tier.toLowerCase()) ? p.tier.toLowerCase() : "other";
+    const val = typeof p.value === "number" && Number.isFinite(p.value) && p.value >= 0 ? Math.round(p.value * 100) / 100 : null;
+    const ben: Record<string, unknown> = {};
+    if (p.benefits && typeof p.benefits === "object") {
+      for (const k of ["logo", "stage", "app", "sampling"]) {
+        const s = strOrNull(p.benefits[k], 600);
+        if (s) ben[k] = { text: s };
+      }
+      if (typeof p.benefits.usage === "number" && p.benefits.usage >= 0 && p.benefits.usage <= 100) {
+        ben.usage = { pct: Math.round(p.benefits.usage * 10) / 10 };
+      }
+    }
+    const sup: Record<string, unknown> = {};
+    if (p.support && typeof p.support === "object") {
+      const sp = p.support;
+      if (sp.rides && typeof sp.rides === "object") {
+        sup.rides = {
+          users: nonNegInt(sp.rides.users),
+          rides_per_user: nonNegInt(sp.rides.rides_per_user),
+          pct: typeof sp.rides.pct === "number" && sp.rides.pct >= 0 && sp.rides.pct <= 100 ? Math.round(sp.rides.pct * 10) / 10 : null,
+          khr: nonNegInt(sp.rides.khr),
+          text: strOrNull(sp.rides.text, 600) || "",
+        };
+      }
+      if (sp.app && typeof sp.app === "object") sup.app = { text: strOrNull(sp.app.text, 600) || "" };
+      if (sp.booth && typeof sp.booth === "object") sup.booth = { usd: typeof sp.booth.usd === "number" && sp.booth.usd >= 0 ? Math.round(sp.booth.usd * 100) / 100 : null };
+      if (sp.other && typeof sp.other === "object") sup.other = { name: strOrNull(sp.other.name, 80) || "", text: strOrNull(sp.other.text, 600) || "", usd: typeof sp.other.usd === "number" && sp.other.usd >= 0 ? Math.round(sp.other.usd * 100) / 100 : null };
+    }
+    return { tier, name: tier === "other" ? strOrNull(p.name, 60) : null, value: val, ben, support: sup };
+  }).filter(Boolean) : [];
+  if (!shared.length && !packs.length) return null;
+  return { shared, packs };
+}
+
+// deno-lint-ignore no-explicit-any
+function sanitizeSources(raw: any) {
+  if (!raw || typeof raw !== "object") return null;
+  const out: Record<string, { page: number | null; quote: string | null }> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (!v || typeof v !== "object") continue;
+    const obj = v as Record<string, unknown>;
+    out[k] = { page: nonNegInt(obj.page), quote: strOrNull(obj.quote, 120) };
+  }
+  return Object.keys(out).length ? out : null;
+}
 
 // deno-lint-ignore no-explicit-any
 function sanitize(raw: any) {
@@ -101,6 +173,8 @@ function sanitize(raw: any) {
     ask_rides: boolOrNull(raw.ask_rides),
     ask_app: boolOrNull(raw.ask_app),
     booth_fee: nonNegInt(raw.booth_fee),
+    proposal: sanitizeProposal(raw.proposal),
+    sources: sanitizeSources(raw.sources),
   };
 }
 
@@ -116,58 +190,185 @@ Deno.serve(async (req: Request) => {
   } catch {
     return reply({ error: "Invalid JSON." }, 400);
   }
-  const pdfBase64 = typeof body.pdfBase64 === "string" ? body.pdfBase64.trim() : "";
+  const pdfBase64 = typeof body.pdfBase64 === "string" ? body.pdfBase64.replace(/\s+/g, "") : "";
   if (!pdfBase64) return reply({ error: "Missing pdfBase64." }, 400);
   if (pdfBase64.length > MAX_B64) return reply({ error: "PDF payload too large." }, 413);
+  let bytes: Uint8Array;
+  try {
+    const bin = atob(pdfBase64);
+    bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  } catch {
+    return reply({ error: "Invalid base64 PDF." }, 400);
+  }
+  if (bytes.length > 10 * 1024 * 1024) return reply({ error: "The PDF must be 10 MB or smaller." }, 413);
+  if (bytes.length < 5 || bytes[0] !== 0x25 || bytes[1] !== 0x50 || bytes[2] !== 0x44 || bytes[3] !== 0x46 || bytes[4] !== 0x2d) {
+    return reply({ error: "The file must be a valid PDF." }, 400);
+  }
 
   // One retry list: the model, then a fallback. Busy answers (429, 5xx) are tried again after a short wait.
   const models = [MODEL, ...(MODEL === "gemini-3.5-flash-lite" ? ["gemini-3.1-flash-lite"] : [])];
-  const callGemini = (m: string, withThinkZero: boolean) => {
+  const callGeminiParts = (m: string, partsIn: unknown[], withThinkZero: boolean) => {
     const generationConfig: Record<string, unknown> = { temperature: 0, maxOutputTokens: 2048, responseMimeType: "application/json" };
     if (withThinkZero) generationConfig.thinkingConfig = { thinkingBudget: 0 };
     return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
       body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ inlineData: { mimeType: "application/pdf", data: pdfBase64 } }, { text: PROMPT }] }],
+        contents: [{ role: "user", parts: partsIn }],
         generationConfig,
       }),
     });
   };
-
-  let gRes: Response | null = null;
-  let usedModel = MODEL;
-  try {
+  const runGemini = async (partsIn: unknown[]) => {
+    let res: Response | null = null;
+    let mUsed = MODEL;
     for (const m of models) {
-      usedModel = m;
+      mUsed = m;
       for (let attempt = 0; attempt < 3; attempt++) {
-        gRes = await callGemini(m, true);
-        if (gRes.status === 400) gRes = await callGemini(m, false);
-        if (gRes.ok) break;
-        if (![429, 500, 502, 503, 504].includes(gRes.status)) break;
+        res = await callGeminiParts(m, partsIn, true);
+        if (res.status === 400) res = await callGeminiParts(m, partsIn, false);
+        if (res.ok) break;
+        if (![429, 500, 502, 503, 504].includes(res.status)) break;
         await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
       }
-      if (gRes?.ok) break;
+      if (res?.ok) break;
     }
+    return { res, model: mUsed };
+  };
+  // deno-lint-ignore no-explicit-any
+  const parseGeminiJson = async (res: Response | null): Promise<any> => {
+    if (!res || !res.ok) return null;
+    const d = await res.json();
+    // deno-lint-ignore no-explicit-any
+    const ps: any[] = d?.candidates?.[0]?.content?.parts || [];
+    const txt = ps.filter((p) => typeof p.text === "string" && !p.thought).map((p) => p.text).join("");
+    const cl = txt.replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/i, "").trim();
+    try { return { json: JSON.parse(cl), usage: d?.usageMetadata || null }; } catch { return null; }
+  };
+
+  // Stage 1: PDF extraction
+  let stage1: { res: Response | null; model: string };
+  try {
+    stage1 = await runGemini([{ inlineData: { mimeType: "application/pdf", data: pdfBase64 } }, { text: PROMPT }]);
   } catch (e) {
     console.error("gemini fetch", e);
     return reply({ error: "Could not reach Gemini." }, 502);
   }
+  const gRes = stage1.res;
+  const usedModel = stage1.model;
   if (!gRes || !gRes.ok) {
     const detail = gRes ? await gRes.text().catch(() => "") : "";
     console.error("Gemini error:", gRes?.status, detail.slice(0, 300));
     return reply({ error: `Gemini API error (${gRes ? gRes.status : "unknown"}).` }, 502);
   }
-  const data = await gRes.json();
-  // deno-lint-ignore no-explicit-any
-  const parts: any[] = data?.candidates?.[0]?.content?.parts || [];
-  const text = parts.filter((p) => typeof p.text === "string" && !p.thought).map((p) => p.text).join("");
-  const clean = text.replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/i, "").trim();
-  let parsed;
-  try {
-    parsed = JSON.parse(clean);
-  } catch {
-    return reply({ error: "Could not parse JSON from Gemini." }, 422);
+  const parsed1 = await parseGeminiJson(gRes);
+  if (!parsed1) return reply({ error: "Could not parse JSON from Gemini." }, 422);
+  const fields = sanitize(parsed1.json ?? {});
+
+  // Stages 2 & 3: Assessment & Verification (when staff requestData is provided)
+  const reqData = body.requestData && typeof body.requestData === "object" ? body.requestData as Record<string, unknown> : null;
+  if (!reqData) {
+    return reply({ fields, status: "done", rubric_version: RUBRIC_VERSION, model: usedModel, usage: parsed1.usage });
   }
-  return reply({ fields: sanitize(parsed ?? {}), model: usedModel, usage: data?.usageMetadata || null });
+
+  // Stage 2: Assessment against form submission & rubric
+  const assessPrompt = `You are Grab Cambodia's sponsorship reviewer (${RUBRIC_VERSION}).
+Compare the PDF extracted fields against the organizer's submitted request and score summary.
+PDF fields: ${JSON.stringify(fields)}
+Submitted request & rubric evaluation: ${JSON.stringify(reqData)}
+Return ONLY valid JSON:
+{
+  "verified": boolean (true if PDF supports the form with no major discrepancies),
+  "mismatches": array of short strings describing any concrete mismatch between PDF and form (empty array if none),
+  "evidence": array of up to 4 short factual evidence bullets from the PDF/form supporting the assessment,
+  "risk_flags": array of short risk strings (e.g. rival sponsor, low attendance, missing PUDO, over-budget) or empty array,
+  "summary": string (1-2 sentence assessment)
+}`;
+  // deno-lint-ignore no-explicit-any
+  let assessment: any = null;
+  try {
+    const s2 = await runGemini([{ text: assessPrompt }]);
+    const p2 = await parseGeminiJson(s2.res);
+    if (p2?.json && typeof p2.json === "object") assessment = p2.json;
+  } catch (e) {
+    console.error("stage 2 assess error", e);
+  }
+  if (!assessment) {
+    const mm: string[] = [];
+    if (fields.people != null && typeof reqData.people === "number" && Math.abs(fields.people - reqData.people) > Math.max(50, reqData.people * 0.25)) {
+      mm.push(`PDF says ${fields.people} people (form says ${reqData.people})`);
+    }
+    if (fields.event_date && reqData.event_date && fields.event_date !== reqData.event_date) {
+      mm.push(`PDF date is ${fields.event_date} (form says ${reqData.event_date})`);
+    }
+    if (fields.city && reqData.city && fields.city !== reqData.city) {
+      mm.push(`PDF city is ${fields.city} (form says ${reqData.city})`);
+    }
+    if (fields.rival_sponsor === true && !reqData.rival_sponsor) {
+      mm.push("PDF mentions a rival ride app sponsor");
+    }
+    assessment = {
+      verified: mm.length === 0,
+      mismatches: mm,
+      evidence: fields.venue ? [`Venue in PDF: ${fields.venue}`] : [],
+      risk_flags: fields.rival_sponsor ? ["rival_sponsor"] : [],
+      summary: mm.length ? mm.join("; ") : "PDF details match the submitted form.",
+    };
+  }
+
+  // Stage 3: Verification & Recommendation
+  const verifyPrompt = `You are the final verification stage for Grab Cambodia Event Partners (${RUBRIC_VERSION}).
+Given the Stage 2 assessment and rubric metrics, decide the recommended action.
+Assessment: ${JSON.stringify(assessment)}
+Metrics: ${JSON.stringify({ score: reqData.score, cost: reqData.cost, budget_left: reqData.budget_left, review_line: reqData.review_line, fi: reqData.fi })}
+Rules:
+- If mismatches is non-empty, recommend "info" and ask the organizer to clarify the discrepancies.
+- If budget_left < cost and score < 70, recommend "decline".
+- If budget_left < cost and score >= 70, recommend "info" asking to lower the ask.
+- If score >= 75 and cost <= budget_left and verified is true, recommend "approve".
+- Otherwise recommend "info" asking for more visibility/proof.
+Return ONLY valid JSON:
+{
+  "recommendation": "approve" | "info" | "decline",
+  "confidence": "high" | "medium" | "low",
+  "reason": string (concise staff-facing reason),
+  "ask_message": string (polite organizer-facing message if action is "info", empty string otherwise)
+}`;
+  // deno-lint-ignore no-explicit-any
+  let verification: any = null;
+  try {
+    const s3 = await runGemini([{ text: verifyPrompt }]);
+    const p3 = await parseGeminiJson(s3.res);
+    if (p3?.json && ["approve", "info", "decline"].includes(p3.json.recommendation)) verification = p3.json;
+  } catch (e) {
+    console.error("stage 3 verify error", e);
+  }
+  if (!verification) {
+    const mm = Array.isArray(assessment.mismatches) ? assessment.mismatches : [];
+    const sc = Number(reqData.score || 0), cost = Number(reqData.cost || 0), left = Number(reqData.budget_left || 0);
+    let rec = "info";
+    if (mm.length) rec = "info";
+    else if (left < cost) rec = sc < 70 ? "decline" : "info";
+    else if (sc >= 75) rec = "approve";
+    verification = {
+      recommendation: rec,
+      confidence: mm.length ? "high" : "medium",
+      reason: assessment.summary || `Score ${sc}, cost $${cost}, budget left $${left}.`,
+      ask_message: mm.length ? `Please clarify the following details from your proposal PDF: ${mm.join("; ")}.` : "",
+    };
+  }
+  verification.rubric_version = RUBRIC_VERSION;
+  verification.status = "done";
+  verification.stages = ["extract", "assess", "verify"];
+
+  return reply({
+    fields,
+    assessment,
+    verification,
+    rubric_version: RUBRIC_VERSION,
+    status: "done",
+    model: usedModel,
+    usage: parsed1.usage,
+  });
 });

@@ -17,7 +17,7 @@ exports.makeFake = function makeFake(db) {
     : t === 'activity' ? (isStaff() || isAdmin() ? (db.activity = db.activity || []) : [])
     : t === 'decisions' ? (isStaff() ? db.decisions : [])
     : t === 'messages' ? (isStaff() ? db.messages : db.messages.filter(m => ownReq(m.request_id)))
-    : t === 'rules' ? db.rules
+    : t === 'rules' ? (isStaff() || isAdmin() ? db.rules : [])
     : t === 'staff' ? db.staff.filter(r => r.user_id === uid())
     : t === 'organizers' ? (isStaff() ? db.organizers : db.organizers.filter(r => r.id === uid()))
     : (isStaff() ? db.requests : db.requests.filter(r => r.organizer_id === uid()));
@@ -87,14 +87,15 @@ exports.makeFake = function makeFake(db) {
       } else if (this.op === 'insert') {
         if (this.t !== 'requests') return { data: null, error: { message: 'not allowed' } };
         const id = crypto.randomUUID();
-        const row = Object.assign({ id, created_at: new Date().toISOString(), status: 'submitted', decision_note: '', organizer_id: uid(), approved_amount: null, result_rides: null, result_new_users: null, result_spent: null, ask_pickup: false }, this.p);
+        const row = Object.assign({ id, created_at: new Date().toISOString(), status: 'submitted', decision_note: '', organizer_id: uid(), approved_amount: null, result_rides: null, result_new_users: null, result_spent: null, ask_pickup: false, grab_package: null, discuss_packages: null, ai_status: 'idle', ai_assessment: null, rubric_version: null, agreement_version: null, agreement_snapshot: null, agreement_confirmed_at: null, agreement_confirmed_by: null }, this.p);
+        if (!isStaff()) Object.assign(row, { status: 'submitted', decision_note: '', organizer_id: uid(), approved_amount: null, result_rides: null, result_new_users: null, result_spent: null, grab_package: null, discuss_packages: null, ai_status: 'idle', ai_assessment: null, rubric_version: null, agreement_version: null, agreement_snapshot: null, agreement_confirmed_at: null, agreement_confirmed_by: null });
         row.code = id.replace(/-/g, '').slice(0, 8).toUpperCase();
         db.requests.push(row); rows = [row];
       } else if (this.op === 'update') {
         if (this.t === 'requests' && !isStaff()) {
           for (const r of rows) {
             if (!['submitted', 'info'].includes(r.status)) return { data: null, error: { message: 'This request is already decided and cannot be changed' } };
-            if ('status' in this.p || 'approved_amount' in this.p || 'decision_note' in this.p) return { data: null, error: { message: 'Only Grab staff can change review fields' } };
+            if ('status' in this.p || 'approved_amount' in this.p || 'decision_note' in this.p || ('grab_package' in this.p && this.p.grab_package !== r.grab_package) || ('discuss_packages' in this.p && JSON.stringify(this.p.discuss_packages) !== JSON.stringify(r.discuss_packages)) || ('ai_status' in this.p && this.p.ai_status !== r.ai_status) || ('ai_assessment' in this.p && JSON.stringify(this.p.ai_assessment) !== JSON.stringify(r.ai_assessment)) || ('rubric_version' in this.p && this.p.rubric_version !== r.rubric_version) || 'agreement_version' in this.p || 'agreement_snapshot' in this.p || 'agreement_confirmed_at' in this.p || 'agreement_confirmed_by' in this.p) return { data: null, error: { message: 'Only Grab staff can change review fields' } };
           }
           rows.forEach(r => { Object.assign(r, this.p); r.status = 'submitted'; });
         } else if (this.t === 'organizers' && !isStaff() && 'verified' in this.p) return { data: null, error: { message: 'Only Grab staff can change verification' } };
@@ -138,7 +139,91 @@ exports.makeFake = function makeFake(db) {
     }) },
     channel: () => ({ on() { return this; }, subscribe() { return this; } }),
     removeChannel: () => {},
-    rpc: async (name, args) => { const r = db.requests.find(x => x.code === String(args.p_code).toUpperCase() && x.status !== 'declined'); if (!r) return { data: null, error: null }; const o = db.organizers.find(x => x.id === r.organizer_id), R = db.rules[0]; return { data: { name: r.name, event_date: r.event_date, venue: r.venue, org_name: o.org_name, approved: r.status === 'approved', ask_rides: r.ask_rides, max_off: R.max_off, rides: R.rides_per_rider }, error: null }; },
+    rpc: async (name, args) => {
+      const R = db.rules[0] || {};
+      const evalReq = r => {
+        const AUD_SCORES = [4, 5, 3, 2, 1, 3, 3, 2];
+        const OLD_AUD = { 5: 5, 4: 4, 3: 3, 2: 2, 1: 1, 0: 0 };
+        let audPts = 0;
+        if (Array.isArray(r.audience_groups) && r.audience_groups.length) {
+          audPts = Math.max(...r.audience_groups.map(i => AUD_SCORES[+i] ?? 0));
+        } else if (r.audience != null) {
+          audPts = OLD_AUD[+r.audience] ?? 3;
+        }
+        const ages = Array.isArray(r.age_groups) && r.age_groups.length ? r.age_groups.map(Number) : [];
+        const agePts = ages.length ? (!ages.includes(0) ? 1 : ages.length === 1 ? 5 : ages.length === 2 ? 4 : 2) : (r.under25 != null ? +r.under25 : 2);
+        const est = r.est_reach != null || r.est_rides != null;
+        const proofPts = est ? (r.est_reach != null ? 2 : 0) + (r.est_rides != null ? 2 : 0) + (r.doc_path || (Array.isArray(r.brand_images) && r.brand_images.length) ? 1 : 0) : (r.id ? (+r.proof || 0) : 0);
+        const VIS_PTS = [2, 1, 1, 1];
+        const visPts = Math.min(5, (r.visibility || []).reduce((t, i) => t + (VIS_PTS[+i] || 0), 0));
+        const s = [(audPts + agePts) / 2, Math.min(5, (+r.parking || 0) + (+r.ends || 0)), proofPts, visPts];
+        const w = (R.weights || [30, 25, 20, 25]).map(Number);
+        const wsum = w.reduce((a, b) => a + b, 0) || 1;
+        const p = s.map((v, i) => v / 5 * w[i] / wsum * 100);
+        const score = Math.round(p.reduce((a, b) => a + b, 0));
+        const plan = (+r.people || 0) * (+R.keep_pct || 50) / 100;
+        const riders = plan * (+R.take_pct || 15) / 100;
+        let rides = riders * (+R.rides_per_rider || 2);
+        let rideCost = r.ask_rides ? Math.round(rides * (+R.max_off || 1.5)) : 0;
+        let booth = Math.round(+r.booth_fee || 0);
+        let otherUsd = 0;
+        if (r.proposal && Array.isArray(r.proposal.support) && r.proposal.support.length) {
+          const sup = (r.grab_package && r.proposal.support.find(s => s.pkg === r.grab_package)) || r.proposal.support[0];
+          const st = (sup && sup.types) || {};
+          if (st.rides) {
+            const u = st.rides.users != null ? +st.rides.users : riders;
+            const rpu = st.rides.rides_per_user != null ? +st.rides.rides_per_user : (+R.rides_per_rider || 2);
+            const perRide = st.rides.khr != null ? (+st.rides.khr / 4000) : (+R.max_off || 1.5);
+            rides = u * rpu;
+            rideCost = Math.round(rides * perRide);
+          } else {
+            rideCost = 0;
+          }
+          booth = Math.round(st.booth && st.booth.usd != null ? +st.booth.usd : 0);
+          otherUsd = Math.round(st.other && st.other.usd != null ? +st.other.usd : 0);
+        }
+        const cost = rideCost + booth + otherUsd;
+        const parseD = d => { const parts = String(d || '').slice(0, 10).split('-').map(Number); return new Date(parts[0] || 2000, (parts[1] || 1) - 1, parts[2] || 1); };
+        const mid = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+        const dt = Math.round((parseD(r.event_date) - mid(new Date())) / 864e5);
+        const sent = r.created_at ? mid(new Date(r.created_at)) : mid(new Date());
+        const notice = Math.round((parseD(r.event_date) - sent) / 864e5);
+        const fi = notice < (+R.min_weeks || 4) * 7 ? 0 : !r.in_area ? 1 : r.rival_sponsor ? 2 : plan < (+R.min_people || 500) ? 3 : -1;
+        return { s, p, score, plan, riders, rides, rideCost, booth, cost, dt, notice, fi, proof: proofPts, vis: visPts, selected: fi < 0 && score >= (+R.review_line || 60), need_est: proofPts < 4, need_vis: visPts < 5, max_off: +R.max_off || 1.5, rides_per_rider: +R.rides_per_rider || 2 };
+      };
+      if (name === 'organizer_requests') {
+        if (!uid()) return { data: null, error: { message: 'permission denied' } };
+        const out = db.requests.filter(r => r.organizer_id === uid()).slice().sort((a, b) => String(a.event_date).localeCompare(String(b.event_date))).map(r => {
+          const ev = evalReq(r);
+          return Object.assign(JSON.parse(JSON.stringify(r)), { _dt: ev.dt, _fi: ev.fi, _selected: ev.selected, _need_est: ev.need_est, _need_vis: ev.need_vis, _max_off: ev.max_off, _rides: ev.rides_per_rider });
+        });
+        return { data: out, error: null };
+      }
+      if (name === 'staff_requests') {
+        if (!isStaff()) return { data: null, error: { message: 'Only Grab staff can read all requests' } };
+        const out = db.requests.slice().sort((a, b) => String(a.event_date).localeCompare(String(b.event_date))).map(r => Object.assign(JSON.parse(JSON.stringify(r)), { _c: evalReq(r) }));
+        return { data: out, error: null };
+      }
+      if (name === 'reset_rules') {
+        if (!isAdmin()) return { data: null, error: { message: 'Only admins can reset scoring rules' } };
+        Object.assign(R, { weights: [30, 25, 20, 25], review_line: 60, budget: 2000, keep_pct: 50, take_pct: 15, rides_per_rider: 2, max_off: 1.5, min_people: 500, min_weeks: 4 });
+        return { data: JSON.parse(JSON.stringify(R)), error: null };
+      }
+      if (name === 'confirm_agreement') {
+        const reqRow = db.requests.find(x => x.id === args.p_request_id);
+        if (!reqRow) return { data: null, error: { message: 'Request not found' } };
+        if (reqRow.organizer_id !== uid()) return { data: null, error: { message: 'Only the organizer can confirm this agreement' } };
+        if (reqRow.status !== 'approved') return { data: null, error: { message: 'Only approved requests can be confirmed' } };
+        if (!reqRow.agreement_confirmed_at) {
+          reqRow.agreement_version = String(args.p_version || '2026-04-v1').slice(0, 40);
+          reqRow.agreement_snapshot = args.p_snapshot || {};
+          reqRow.agreement_confirmed_at = new Date().toISOString();
+          reqRow.agreement_confirmed_by = uid();
+        }
+        return { data: JSON.parse(JSON.stringify(reqRow)), error: null };
+      }
+      const r = db.requests.find(x => x.code === String(args.p_code).toUpperCase() && x.status !== 'declined'); if (!r) return { data: null, error: null }; const o = db.organizers.find(x => x.id === r.organizer_id); return { data: { name: r.name, event_date: r.event_date, venue: r.venue, org_name: o.org_name, approved: r.status === 'approved', ask_rides: r.ask_rides, max_off: R.max_off, rides: R.rides_per_rider }, error: null };
+    },
     functions: { invoke: async (name, { body }) => {
       if (name === 'notify') { (db.notified = db.notified || []).push(body.message_id); return { data: { sent: false, reason: 'test' }, error: null }; }
       if (name === 'portal') return { data: portal(body, uid()), error: null };

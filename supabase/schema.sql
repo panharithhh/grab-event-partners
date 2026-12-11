@@ -158,6 +158,15 @@ begin
       new.result_rides := null;
       new.result_new_users := null;
       new.result_spent := null;
+      new.grab_package := null;
+      new.discuss_packages := null;
+      new.ai_status := 'idle';
+      new.ai_assessment := null;
+      new.rubric_version := null;
+      new.agreement_version := null;
+      new.agreement_snapshot := null;
+      new.agreement_confirmed_at := null;
+      new.agreement_confirmed_by := null;
     end if;
     return new;
   end if;
@@ -176,6 +185,15 @@ begin
   if new.organizer_id <> old.organizer_id
      or new.decision_note is distinct from old.decision_note
      or new.approved_amount is distinct from old.approved_amount
+     or new.grab_package is distinct from old.grab_package
+     or new.discuss_packages is distinct from old.discuss_packages
+     or new.ai_status is distinct from old.ai_status
+     or new.ai_assessment is distinct from old.ai_assessment
+     or new.rubric_version is distinct from old.rubric_version
+     or new.agreement_version is distinct from old.agreement_version
+     or new.agreement_snapshot is distinct from old.agreement_snapshot
+     or new.agreement_confirmed_at is distinct from old.agreement_confirmed_at
+     or new.agreement_confirmed_by is distinct from old.agreement_confirmed_by
      or new.reviewed_by is distinct from old.reviewed_by
      or new.reviewed_at is distinct from old.reviewed_at
      or new.result_rides is distinct from old.result_rides
@@ -241,8 +259,9 @@ create policy "Organizers edit their own account, staff edit all" on public.orga
 create policy "Staff read their own staff row" on public.staff
   for select to authenticated using (user_id = (select auth.uid()));
 
-create policy "Signed-in users read the rules" on public.rules
-  for select to authenticated using (true);
+drop policy if exists "Signed-in users read the rules" on public.rules;
+create policy "Staff and admins read the rules" on public.rules
+  for select to authenticated using ((select public.is_staff()) or (select public.is_admin()));
 create policy "Staff change the rules" on public.rules
   for update to authenticated using ((select public.is_staff())) with check ((select public.is_staff()));
 
@@ -730,3 +749,235 @@ grant execute on function public.forget_sessions(uuid[]) to service_role;
 -- proposal holds { v: 2, shared, packs, support }. discuss_packages holds the package ids Grab staff pick to discuss.
 -- guard_request sets discuss_packages to null on an organizer insert and keeps the old value on an organizer update.
 alter table public.requests add column if not exists proposal jsonb, add column if not exists discuss_packages text[];
+-- Three-stage backend Gemini workflow: extraction, assessment, and verification results + rubric version.
+alter table public.requests add column if not exists ai_status text not null default 'idle' check (ai_status in ('idle', 'extracting', 'assessing', 'verifying', 'done', 'error'));
+alter table public.requests add column if not exists ai_assessment jsonb;
+alter table public.requests add column if not exists rubric_version text;
+-- Immutable agreement confirmation with versioned snapshot (replaces chat-text detection).
+alter table public.requests add column if not exists agreement_version text;
+alter table public.requests add column if not exists agreement_snapshot jsonb;
+alter table public.requests add column if not exists agreement_confirmed_at timestamptz;
+alter table public.requests add column if not exists agreement_confirmed_by uuid references auth.users(id) on delete set null;
+
+create or replace function public.confirm_agreement(p_request_id uuid, p_version text, p_snapshot jsonb)
+returns public.requests language plpgsql security definer set search_path = '' as $$
+declare
+  r public.requests;
+begin
+  select * into r from public.requests where id = p_request_id;
+  if not found then
+    raise exception 'Request not found';
+  end if;
+  if r.organizer_id <> (select auth.uid()) then
+    raise exception 'Only the organizer can confirm this agreement';
+  end if;
+  if r.status <> 'approved' then
+    raise exception 'Only approved requests can be confirmed';
+  end if;
+  if r.agreement_confirmed_at is not null then
+    return r;
+  end if;
+  update public.requests
+  set agreement_version = left(coalesce(nullif(trim(p_version), ''), '2026-04-v1'), 40),
+      agreement_snapshot = coalesce(p_snapshot, '{}'::jsonb),
+      agreement_confirmed_at = now(),
+      agreement_confirmed_by = (select auth.uid())
+  where id = p_request_id
+  returning * into r;
+  return r;
+end $$;
+revoke all on function public.confirm_agreement(uuid, text, jsonb) from public, anon, authenticated;
+grant execute on function public.confirm_agreement(uuid, text, jsonb) to authenticated;
+
+-- Backend scoring: private rubric stays on the server; organizers never read public.rules or numeric scores.
+create or replace function public.eval_request(r public.requests, ru public.rules)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  aud_pts numeric := 0;
+  old_aud integer[] := array[0, 1, 2, 3, 4, 5]; -- map fallback
+  grp integer;
+  aud_scores integer[] := array[4, 5, 3, 2, 1, 3, 3, 2];
+  age_pts numeric := 2;
+  age_cnt integer := 0;
+  has_young boolean := false;
+  park_pts numeric := coalesce(r.parking, 0);
+  end_pts numeric := coalesce(r.ends, 0);
+  est boolean := (r.est_reach is not null or r.est_rides is not null);
+  proof_pts numeric := 0;
+  vis_pts numeric := 0;
+  vis_map integer[] := array[2, 1, 1, 1];
+  v integer;
+  s0 numeric; s1 numeric; s2 numeric; s3 numeric;
+  w0 numeric; w1 numeric; w2 numeric; w3 numeric; wsum numeric;
+  p0 numeric; p1 numeric; p2 numeric; p3 numeric;
+  score integer;
+  plan numeric; riders numeric; rides numeric; ride_cost numeric; booth numeric; cost numeric;
+  sup jsonb; tr jsonb; u_cnt numeric; rpu_cnt numeric; per_ride numeric; other_usd numeric := 0;
+  dt integer; sent date; notice integer;
+  fi integer := -1;
+begin
+  if r.audience_groups is not null and array_length(r.audience_groups, 1) > 0 then
+    foreach grp in array r.audience_groups loop
+      if grp between 0 and 7 then
+        aud_pts := greatest(aud_pts, aud_scores[grp + 1]);
+      end if;
+    end loop;
+  elsif r.audience is not null then
+    aud_pts := case r.audience when 5 then 5 when 4 then 4 when 3 then 3 when 2 then 2 when 1 then 1 else 0 end;
+  end if;
+
+  if r.age_groups is not null and array_length(r.age_groups, 1) > 0 then
+    age_cnt := array_length(r.age_groups, 1);
+    has_young := (0 = any(r.age_groups));
+    age_pts := case when not has_young then 1 when age_cnt = 1 then 5 when age_cnt = 2 then 4 else 2 end;
+  elsif r.under25 is not null then
+    age_pts := r.under25;
+  end if;
+
+  if est then
+    proof_pts := (case when r.est_reach is not null then 2 else 0 end)
+               + (case when r.est_rides is not null then 2 else 0 end)
+               + (case when coalesce(r.doc_path, '') <> '' or coalesce(array_length(r.brand_images, 1), 0) > 0 then 1 else 0 end);
+  elsif r.id is not null then
+    proof_pts := coalesce(r.proof, 0);
+  end if;
+
+  if r.visibility is not null then
+    foreach v in array r.visibility loop
+      if v between 0 and 3 then vis_pts := vis_pts + vis_map[v + 1]; end if;
+    end loop;
+  end if;
+  vis_pts := least(5, vis_pts);
+
+  s0 := (aud_pts + age_pts) / 2.0;
+  s1 := least(5, park_pts + end_pts);
+  s2 := proof_pts;
+  s3 := vis_pts;
+
+  w0 := coalesce(ru.weights[1], 30);
+  w1 := coalesce(ru.weights[2], 25);
+  w2 := coalesce(ru.weights[3], 20);
+  w3 := coalesce(ru.weights[4], 25);
+  wsum := greatest(1, w0 + w1 + w2 + w3);
+
+  p0 := s0 / 5.0 * w0 / wsum * 100.0;
+  p1 := s1 / 5.0 * w1 / wsum * 100.0;
+  p2 := s2 / 5.0 * w2 / wsum * 100.0;
+  p3 := s3 / 5.0 * w3 / wsum * 100.0;
+  score := round(p0 + p1 + p2 + p3)::integer;
+
+  plan := coalesce(r.people, 0) * coalesce(ru.keep_pct, 50) / 100.0;
+  riders := plan * coalesce(ru.take_pct, 15) / 100.0;
+  rides := riders * coalesce(ru.rides_per_rider, 2);
+
+  if r.proposal is not null and jsonb_typeof(r.proposal->'support') = 'array' and jsonb_array_length(r.proposal->'support') > 0 then
+    if coalesce(r.grab_package, '') <> '' then
+      select elem into sup from jsonb_array_elements(r.proposal->'support') elem where elem->>'pkg' = r.grab_package limit 1;
+    end if;
+    if sup is null then
+      sup := r.proposal->'support'->0;
+    end if;
+    tr := sup->'types'->'rides';
+    if tr is not null and jsonb_typeof(tr) = 'object' then
+      u_cnt := coalesce((tr->>'users')::numeric, riders);
+      rpu_cnt := coalesce((tr->>'rides_per_user')::numeric, coalesce(ru.rides_per_rider, 2));
+      per_ride := case when tr->>'khr' is not null then (tr->>'khr')::numeric / 4000.0 else coalesce(ru.max_off, 1.5) end;
+      rides := u_cnt * rpu_cnt;
+      ride_cost := round(rides * per_ride);
+    else
+      ride_cost := 0;
+    end if;
+    booth := round(coalesce((sup->'types'->'booth'->>'usd')::numeric, 0));
+    other_usd := round(coalesce((sup->'types'->'other'->>'usd')::numeric, 0));
+    cost := ride_cost + booth + other_usd;
+  else
+    ride_cost := case when r.ask_rides then round(rides * coalesce(ru.max_off, 1.5)) else 0 end;
+    booth := round(coalesce(r.booth_fee, 0));
+    cost := ride_cost + booth;
+  end if;
+
+  dt := (r.event_date - current_date);
+  sent := coalesce(r.created_at::date, current_date);
+  notice := (r.event_date - sent);
+
+  if notice < coalesce(ru.min_weeks, 4) * 7 then fi := 0;
+  elsif not coalesce(r.in_area, false) then fi := 1;
+  elsif coalesce(r.rival_sponsor, false) then fi := 2;
+  elsif plan < coalesce(ru.min_people, 500) then fi := 3;
+  end if;
+
+  return jsonb_build_object(
+    's', jsonb_build_array(s0, s1, s2, s3),
+    'p', jsonb_build_array(p0, p1, p2, p3),
+    'score', score,
+    'plan', plan,
+    'riders', riders,
+    'rides', rides,
+    'rideCost', ride_cost,
+    'booth', booth,
+    'cost', cost,
+    'dt', dt,
+    'notice', notice,
+    'fi', fi,
+    'proof', proof_pts,
+    'vis', vis_pts,
+    'selected', (fi < 0 and score >= coalesce(ru.review_line, 60)),
+    'need_est', (proof_pts < 4),
+    'need_vis', (vis_pts < 5),
+    'max_off', coalesce(ru.max_off, 1.5),
+    'rides_per_rider', coalesce(ru.rides_per_rider, 2)
+  );
+end $$;
+revoke all on function public.eval_request(public.requests, public.rules) from public, anon, authenticated;
+
+create or replace function public.organizer_requests()
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(
+    to_jsonb(r) || jsonb_build_object(
+      '_dt', (ev->>'dt')::integer,
+      '_fi', (ev->>'fi')::integer,
+      '_selected', (ev->>'selected')::boolean,
+      '_need_est', (ev->>'need_est')::boolean,
+      '_need_vis', (ev->>'need_vis')::boolean,
+      '_max_off', (ev->>'max_off')::numeric,
+      '_rides', (ev->>'rides_per_rider')::numeric
+    ) order by r.event_date asc
+  ), '[]'::jsonb)
+  from public.requests r
+  cross join (select * from public.rules where id = 1 limit 1) ru
+  cross join lateral (select public.eval_request(r, ru) as ev) s
+  where r.organizer_id = (select auth.uid());
+$$;
+revoke all on function public.organizer_requests() from public, anon;
+grant execute on function public.organizer_requests() to authenticated;
+
+create or replace function public.staff_requests()
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_staff() then raise exception 'Only Grab staff can read all requests'; end if;
+  return (
+    select coalesce(jsonb_agg(
+      to_jsonb(r) || jsonb_build_object('_c', public.eval_request(r, ru))
+      order by r.event_date asc
+    ), '[]'::jsonb)
+    from public.requests r
+    cross join (select * from public.rules where id = 1 limit 1) ru
+  );
+end $$;
+revoke all on function public.staff_requests() from public, anon;
+grant execute on function public.staff_requests() to authenticated;
+
+create or replace function public.reset_rules()
+returns public.rules language plpgsql security definer set search_path = '' as $$
+declare out_row public.rules;
+begin
+  if not public.is_admin() then raise exception 'Only admins can reset scoring rules'; end if;
+  update public.rules
+  set weights = array[30, 25, 20, 25], review_line = 60, budget = 2000, keep_pct = 50,
+      take_pct = 15, rides_per_rider = 2, max_off = 1.5, min_people = 500, min_weeks = 4
+  where id = 1
+  returning * into out_row;
+  return out_row;
+end $$;
+revoke all on function public.reset_rules() from public, anon;
+grant execute on function public.reset_rules() to authenticated;

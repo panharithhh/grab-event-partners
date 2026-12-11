@@ -209,7 +209,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   const cards = [...d.querySelectorAll('.card.req')];
   check('home shows tabs, not the how-it-works steps', [...d.querySelectorAll('.tabs a')].map(a => a.textContent).join(',') === 'Your requests,Messages,Past events' && !d.querySelector('.flow'), [...d.querySelectorAll('.tabs a')].map(a => a.textContent).join(','));
   check('home lists only the open request', cards.length === 1, cards.length);
-  check('concert is in Grab review', cards[0].querySelector('.chip').textContent === 'In Grab review', cards[0].querySelector('.chip').textContent);
+  check('concert is in Grab review', cards[0].querySelector('.chip').textContent === 'In Grab review' && cards[0].textContent.includes('#' + db.requests.find(r => r.name === 'Riverside Concert Night').code), cards[0].querySelector('.chip').textContent);
   check('the request has no ride link or QR code box', !cards[0].querySelector('.kit') && !cards[0].querySelector('[data-poster]'));
   check('no chat on a request Grab has not approved', !cards[0].querySelector('.chat') && !cards[0].querySelector('a[href^="#messages"]'));
   await go(w, '#past');
@@ -380,7 +380,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   w.close();
 
   // Grab staff sign in on the website with email and password.
-  ({ w, d, errors } = open(SITE + '#grab', db));
+  ({ w, d, errors } = open(SITE + '#grab', db, x => x.localStorage.setItem('ep-doc-scans', JSON.stringify({ 'org/concert-plan.pdf': { fields: { people: 6000 }, status: 'done' } }))));
   await sleep(120);
   await signIn(w, d, 'reviewer@example.com', 'wrong-password');
   check('wrong password shows an error', txt(d, '#err') === 'The email or password is not right.', txt(d, '#err'));
@@ -776,7 +776,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('no script errors on the Admin page', errors.length === 0, errors.join(' || '));
   w.close();
   // A turned-off Grab account can not sign in, and an earlier sign-in ends.
-  ({ w, d, errors } = open(SITE + '#grab', db));
+  ({ w, d, errors } = open(SITE + '#grab', db, x => x.localStorage.setItem('ep-doc-scans', JSON.stringify({ 'org/concert-plan.pdf': { fields: { people: 6000 }, status: 'done' } }))));
   await sleep(120);
   await signIn(w, d, 'sokha@grab.example', sokhaPw);
   check('a turned-off Grab account can not sign in', txt(d, '#err') === 'This Grab account is turned off. Ask the Event Partner team to turn it on.' && !d.querySelector('.tabs'), txt(d, '#err'));
@@ -786,6 +786,83 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   await sleep(150);
   check('a turned-off account that was signed in is signed out', !d.querySelector('.tabs') && txt(d, '#who') === '' && txt(d, '.once-bad') === 'This Grab account is turned off. Ask the Event Partner team to turn it on.' && w.localStorage.getItem('ep-once') === null, txt(d, 'h1'));
   check('no script errors for a turned-off account', errors.length === 0, errors.join(' || '));
+  w.close();
+  // Audit checks: package-specific ride terms, non-staff guard on review/AI fields, and backend 3-stage AI assessment display.
+  const pkgReqId = crypto.randomUUID();
+  db.requests.push({
+    id: pkgReqId, code: 'PKG3TEST', organizer_id: river.id, created_at: now, name: 'Package Terms & AI Test', event_type: 1,
+    event_date: day(45), venue: 'Koh Pich Hall', in_area: true, rival_sponsor: false, people: 1200, audience: 4,
+    under25: 5, parking: 1, ends: 2, proof: 5, visibility: [0, 1, 2], promotion: 'Social media', ask_rides: true,
+    booth_fee: 300, ask_pickup: false, ask_app: false, proof_link: '', notes: '', status: 'submitted', decision_note: '',
+    approved_amount: null, reviewed_at: null, ai_status: 'done', rubric_version: '2026-04-v1',
+    ai_assessment: {
+      fields: { people: 1200, venue: 'Koh Pich Hall' },
+      assessment: { verified: true, mismatches: [], evidence: ['Venue in PDF: Koh Pich Hall'], risk_flags: [], summary: 'PDF matches form.' },
+      verification: { recommendation: 'approve', confidence: 'high', reason: 'Backend verified: 1,200 attendees at Koh Pich Hall.', ask_message: '', rubric_version: '2026-04-v1', status: 'done', stages: ['extract', 'assess', 'verify'] }
+    },
+    proposal: {
+      v: 2, shared: ['Reach university students.'],
+      packs: [
+        { id: 'pk-a', tier: 'gold', name: null, value: 800, ben: { stage: { text: 'Main stage' } }, extra: [], cond: '' },
+        { id: 'pk-b', tier: 'silver', name: null, value: 400, ben: { logo: { text: 'Poster logo', imgs: [] } }, extra: [], cond: '' }
+      ],
+      support: [
+        { id: 'sp-a', pkg: 'pk-a', types: { rides: { users: 100, rides_per_user: 2, pct: 50, khr: 6000, text: 'Event night only' }, booth: { usd: 300 } }, alt: false },
+        { id: 'sp-b', pkg: 'pk-b', types: { app: { text: '1-week banner' } }, alt: false }
+      ]
+    }
+  });
+  // Non-staff organizer cannot update grab_package, discuss_packages, or ai_* fields, and cannot read rules.
+  const orgSb = makeFake(db);
+  await orgSb.auth.signInWithPassword({ email: 'techclub@example.com', password: 'EventDemo-7419' });
+  const techId = db.organizers.find(o => o.email === 'techclub@example.com').id;
+  const ownReq = await orgSb.from('requests').insert({ name: 'Tech Tamper Test', event_type: 0, event_date: day(35), venue: 'RUPP', in_area: true, rival_sponsor: false, people: 600, grab_package: 'pk-a', ai_status: 'done' }).select().single();
+  check('organizer insert resets grab_package and ai_status', ownReq.data && ownReq.data.grab_package === null && ownReq.data.ai_status === 'idle', JSON.stringify(ownReq));
+  const rulesRes = await orgSb.from('rules').select('*');
+  check('organizer cannot read scoring rules', Array.isArray(rulesRes.data) && rulesRes.data.length === 0, JSON.stringify(rulesRes));
+  const tamperRes = await orgSb.from('requests').update({ grab_package: 'pk-a', ai_status: 'done' }).eq('id', ownReq.data.id).select();
+  check('organizer cannot tamper with grab_package or ai_status', !!tamperRes.error && tamperRes.error.message.includes('Only Grab staff'), JSON.stringify(tamperRes));
+  // Staff sees backend rubric_version + evidence and package-specific ride terms in Approve modal.
+  db.rules[0].review_line = 60;
+  ({ w, d, errors } = open(SITE + '#grab/queue', db));
+  await sleep(120);
+  await signIn(w, d, 'reviewer@example.com', 'EventDemo-7419');
+  await sleep(150);
+  const aiCard = [...d.querySelectorAll('.qcard')].find(c => c.textContent.includes('Package Terms & AI Test'));
+  check('staff card shows backend rubric version and evidence', !!aiCard && aiCard.textContent.includes('Rubric 2026-04-v1') && aiCard.textContent.includes('Venue in PDF: Koh Pich Hall') && aiCard.textContent.includes('Backend verified: 1,200 attendees'), aiCard ? aiCard.textContent : 'missing card');
+  aiCard.querySelector('[data-act="approve"]').click(); await sleep(80);
+  const pkgRadios = [...d.querySelectorAll('#decide input[name="pkg"]')];
+  pkgRadios[0].checked = true; pkgRadios[0].dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(40);
+  const termsTxt = d.querySelector('#decide [data-terms]').textContent;
+  check('selected package terms include users, rides per user, discount % and KHR cap', termsTxt.includes('50% off') && termsTxt.includes('6,000 KHR per ride') && termsTxt.includes('2 rides per user') && termsTxt.includes('100 users') && !termsTxt.includes('1-week banner'), termsTxt);
+  pkgRadios[1].checked = true; pkgRadios[1].dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(40);
+  const termsTxtB = d.querySelector('#decide [data-terms]').textContent;
+  check('switching package updates terms to that package support only', termsTxtB.includes('1-week banner') && !termsTxtB.includes('6,000 KHR') && !termsTxtB.includes('Booth'), termsTxtB);
+  w.close();
+  // Audit check: chat text alone does not confirm agreement; confirm_agreement RPC sets immutable snapshot/version.
+  db.messages.push({ id: crypto.randomUUID(), request_id: pkgReqId, sender_id: river.id, from_staff: false, body: 'Confirmed agreement for Package Terms & AI Test ($800).', created_at: now });
+  const rRow = db.requests.find(x => x.id === pkgReqId);
+  rRow.status = 'approved'; rRow.approved_amount = 800; rRow.grab_package = 'pk-a';
+  const riverSb = makeFake(db);
+  await riverSb.auth.signInWithPassword({ email: 'techclub@example.com', password: 'EventDemo-7419' });
+  const nonOwnerAgree = await riverSb.rpc('confirm_agreement', { p_request_id: pkgReqId, p_version: '2026-04-v1', p_snapshot: { ok: true } });
+  check('only the request organizer can call confirm_agreement', !!nonOwnerAgree.error, JSON.stringify(nonOwnerAgree));
+  check('chat prefix alone does not set agreement_confirmed_at', !rRow.agreement_confirmed_at && !rRow.agreement_version, JSON.stringify(rRow.agreement_confirmed_at));
+  // Audit check: failed PDF scan shows Verification unavailable with no AI pick button highlight.
+  const failDocReqId = crypto.randomUUID();
+  db.requests.push({
+    id: failDocReqId, code: 'FAILPDF1', organizer_id: river.id, created_at: now, name: 'Unchecked PDF Event', event_type: 1,
+    event_date: day(45), venue: 'Koh Pich', in_area: true, rival_sponsor: false, people: 1200, audience: 4,
+    under25: 5, parking: 1, ends: 2, proof: 5, visibility: [0, 1, 2], promotion: 'Social', ask_rides: true,
+    booth_fee: 0, ask_pickup: false, ask_app: false, proof_link: '', notes: '', status: 'submitted', decision_note: '',
+    approved_amount: null, reviewed_at: null, doc_path: 'org/unchecked.pdf', doc_name: 'unchecked.pdf'
+  });
+  ({ w, d, errors } = open(SITE + '#grab/queue', db, x => x.localStorage.setItem('ep-doc-scans', JSON.stringify({ 'org/unchecked.pdf': { failed: true, status: 'error' } }))));
+  await sleep(120);
+  await signIn(w, d, 'reviewer@example.com', 'EventDemo-7419');
+  await sleep(150);
+  const unchkCard = [...d.querySelectorAll('.qcard')].find(c => c.textContent.includes('Unchecked PDF Event'));
+  check('failed PDF scan shows Verification unavailable and does not highlight Approve', !!unchkCard && unchkCard.textContent.includes('Verification unavailable') && !unchkCard.querySelector('.act.pick'), unchkCard ? unchkCard.textContent : 'missing');
   w.close();
   console.log(fails ? fails + ' FAILED' : 'ALL PASSED');
   process.exitCode = fails ? 1 : 0;

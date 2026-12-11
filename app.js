@@ -122,8 +122,8 @@
   const TYPES = [N('Education or university'), N('Concert or festival'), N('Tech or business'), N('Sports'), N('Community market'), N('Car or motor show'), N('Other')];
   // Guest groups an organizer can tick. The number is how much the group rides Grab (0 to 5). Add new groups at the end only:
   // requests store the position. The audience score is the best group ticked.
-  const AUDG = [[N('High school students'), 4], [N('University students'), 5], [N('Working professionals'), 3], [N('Business owners / entrepreneurs'), 2],
-    [N('Families'), 1], [N('Community / interest groups'), 3], [N('General public / mixed audience'), 3], [N('Other'), 2]];
+  const AUDG = [[N('High school students')], [N('University students')], [N('Working professionals')], [N('Business owners / entrepreneurs')],
+    [N('Families')], [N('Community / interest groups')], [N('General public / mixed audience')], [N('Other')]];
   // Optional audience details. Not scored. Empty means not answered.
   const INTL = [[N('Expats'), 0], [N('International visitors'), 1], [N('Both'), 2], [N('Neither'), 3], [N('Not sure'), 4]];
   const MINORS = [[N('Yes'), 0], [N('No'), 1], [N('Not sure'), 2]];
@@ -163,7 +163,6 @@
   const listText = L => g => (Array.isArray(g) ? g : []).map(Number).filter(i => L[i]).map(i => T(L[i][0])).join(', ');
   const ageText = listText(AGES), travelText = listText(TRAVEL);
   const audGroups = r => (Array.isArray(r.audience_groups) && r.audience_groups.length ? r.audience_groups.map(Number) : r.audience == null ? [] : [OLD_AUD[num(r.audience)]]).filter(i => AUDG[i]);
-  const audScore = g => (g.length ? Math.max(...g.map(i => AUDG[i][1])) : 0);
   const audText = g => (g || []).map(Number).filter(i => AUDG[i]).map(i => T(AUDG[i][0])).join(', ');
   // The young-guest points (0 to 5) come from the ticked age ranges: only 15 to 24 is best, 15 to 24 with one other range is next.
   // Requests sent before the age boxes keep their old answer: show it as the closest age ranges.
@@ -180,7 +179,7 @@
   // When the event ends sets the late-night points: before 6 pm, 6 to 9 pm, after 9 pm or after midnight.
   const endsOf = (t, ex) => { if (!t) return ex ? num(ex.ends) : 0; const [h, m] = t.split(':').map(Number); return h < 6 ? 2 : h < 18 ? 0 : (h < 21 || (h === 21 && !m)) ? 1 : 2; };
   const END = [[N('Before 6 pm'), 0], [N('6 to 9 pm'), 1], [N('After 9 pm'), 2]];
-  const VIS = [[N('Booth on the main walking path'), 2], [N('Stage slot or mention'), 1], [N('Grab logo on posters and tickets'), 1], [N('Grab pickup point at the venue'), 1]];
+  const VIS = [[N('Booth on the main walking path')], [N('Stage slot or mention')], [N('Grab logo on posters and tickets')], [N('Grab pickup point at the venue')]];
   // The label of a scored answer, from its points.
   const optLabel = (opts, v) => { const o = opts.find(x => x[1] === num(v)); return o ? T(o[0]) : ''; };
   // The four scored questions, in the same order as the weights. Each one earns 0 to 5 points.
@@ -193,7 +192,6 @@
   ];
   const NOTE_MAX = 500;
   const SHORT = [N('short notice'), N('outside the service area'), N('rival ride app sponsor'), N('too few people')];
-  const DEF = { weights: [30, 25, 20, 25], review_line: 60, budget: 2000, keep_pct: 50, take_pct: 15, rides_per_rider: 2, max_off: 1.5, min_people: 500, min_weeks: 4 };
   // The organizer's home: one tab each for open requests, chats with Grab and past events.
   // The tab bar: section links, and Refresh on the right. The page has one Refresh, so it lives here.
   const REFRESH_ICON = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3.5v3.6h-3.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -231,41 +229,22 @@
     const [y, m] = key.split('-').map(Number), d = new Date(y, m - 1, 1), yr = y !== today().getFullYear() ? ' ' + y : '';
     return (LANG === 'km' && KD ? KD.months[m - 1] : d.toLocaleDateString('en-GB', { month: 'long' })) + yr;
   };
-  const pts = (list, idx) => Math.min(5, (idx || []).reduce((t, i) => t + (list[i] ? list[i][1] : 0), 0));
-  function calc(r) {
+  function staffChecks(r, c) {
     const R = S.rules;
-    // Measurable value: the organizer's own estimates (2 points each) and a PDF or photos (1 point).
-    // A request sent before the estimates existed keeps the score from its old proof answer.
-    const est = r.est_reach != null || r.est_rides != null;
-    const proof = est ? (r.est_reach != null ? 2 : 0) + (r.est_rides != null ? 2 : 0) + (r.doc_path || (Array.isArray(r.brand_images) && r.brand_images.length) ? 1 : 0)
-      : r.id ? num(r.proof) : 0, vis = pts(VIS, r.visibility);
-    // Audience fit: who attends and the age mix. Mobility: parking and end time.
-    // Brand visibility: what Grab gets.
-    const s = [(num(r.audience) + num(r.under25)) / 2, Math.min(5, num(r.parking) + num(r.ends)), proof, vis];
-    const wt = wsum();
-    const p = s.map((v, i) => v / 5 * num(R.weights[i]) / wt * 100);
-    const score = Math.round(p.reduce((a, b) => a + b, 0));
-    const plan = num(r.people) * num(R.keep_pct) / 100;
-    const riders = plan * num(R.take_pct) / 100;
-    const rides = riders * num(R.rides_per_rider);
-    const rideCost = r.ask_rides ? Math.round(rides * num(R.max_off)) : 0;
-    const booth = Math.round(num(r.booth_fee));
-    const cost = rideCost + booth;
-    const dt = daysTo(r.event_date);
-    const sent = r.created_at ? midnight(new Date(r.created_at)) : today();
-    const notice = Math.round((parse(r.event_date) - sent) / 864e5);
-    const checks = [
-      [T('At least {n} weeks of notice', { n: R.min_weeks }), notice >= num(R.min_weeks) * 7, notice < 0 ? T('The date had passed when it was sent.') : T('Sent {n} days before the event.', { n: notice })],
+    return [
+      [T('At least {n} weeks of notice', { n: R.min_weeks }), c.notice >= num(R.min_weeks) * 7, c.notice < 0 ? T('The date had passed when it was sent.') : T('Sent {n} days before the event.', { n: c.notice })],
       [T("Inside Grab's service area"), !!r.in_area, r.in_area ? T('The venue is inside.') : T('The venue is outside.')],
       [T('No rival ride app sponsor'), !r.rival_sponsor, r.rival_sponsor ? T('A rival ride app sponsors it.') : T('None listed.')],
-      [T('At least {n} people after the cut', { n: fmt(R.min_people) }), plan >= num(R.min_people), T('Grab plans for {a} of {b} expected.', { a: fmt(plan), b: fmt(r.people) })]
+      [T('At least {n} people after the cut', { n: fmt(R.min_people) }), c.plan >= num(R.min_people), T('Grab plans for {a} of {b} expected.', { a: fmt(c.plan), b: fmt(r.people) })]
     ];
-    const fi = checks.findIndex(c => !c[1]);
-    return { s, p, score, plan, riders, rides, rideCost, booth, cost, dt, checks, fi, proof, vis };
   }
   function ranked(list) {
     const R = S.rules, line = num(R.review_line);
-    const rows = list.map(r => ({ q: r, c: calc(r) }));
+    const rows = list.map(r => {
+      const c = Object.assign({ s: [0, 0, 0, 0], p: [0, 0, 0, 0], score: 0, plan: 0, riders: 0, rides: 0, rideCost: 0, booth: 0, cost: 0, dt: daysTo(r.event_date), notice: 0, fi: -1, proof: 0, vis: 0 }, r._c || {});
+      c.checks = staffChecks(r, c);
+      return { q: r, c };
+    });
     const pass = rows.filter(x => x.c.fi < 0).sort((a, b) => b.c.score - a.c.score || a.c.dt - b.c.dt);
     const fail = rows.filter(x => x.c.fi >= 0).sort((a, b) => a.c.dt - b.c.dt);
     const budget = num(R.budget);
@@ -495,12 +474,14 @@
   /* ---------- data ---------- */
   async function loadAll() {
     if (S.role === 'admin') return loadAdmin();
-    const [rules, reqs] = await Promise.all([
-      loadRules(),
-      q(sb.from('requests').select('*').order('event_date', { ascending: true }))
-    ]);
-    S.rules = rules;
-    S.reqs = reqs || [];
+    if (S.role === 'organizer') {
+      S.rules = null;
+      S.reqs = (await q(sb.rpc('organizer_requests'))) || [];
+    } else {
+      const [rules, reqs] = await Promise.all([loadRules(), q(sb.rpc('staff_requests'))]);
+      S.rules = rules;
+      S.reqs = reqs || [];
+    }
     // Chat messages. If they fail to load, the rest of the app still works.
     try { S.msgs = (await q(sb.from('messages').select('*').order('created_at', { ascending: true }))) || []; } catch (e) { S.msgs = []; }
     if (S.role === 'staff') {
@@ -519,9 +500,7 @@
   }
   async function loadRules() {
     const rules = await q(sb.from('rules').select('*').eq('id', 1).single());
-    const wts = (rules.weights || []).map(Number);
-    // An old rules row has 6 weights. Use the defaults until the row has one weight per question.
-    rules.weights = wts.length === QS.length ? wts : DEF.weights.slice();
+    rules.weights = (rules.weights || []).map(Number);
     return rules;
   }
   // The Admin page: the Grab accounts (the admin function reads them), the scoring rules and the history.
@@ -954,15 +933,15 @@
   }
 
   /* ---------- organizer ---------- */
-  function stage(r, c) {
-    const line = num(S.rules.review_line);
+  function stage(r) {
+    const dt = r._dt != null ? r._dt : daysTo(r.event_date);
     if (r.status === 'declined') return { label: T('Declined'), tone: 'bad', step: 3 };
     if (r.status === 'approved') {
-      if (c.dt < 0) return r.result_rides != null ? { label: T('Finished, results in'), tone: 'ok', step: 4 } : { label: T('Finished'), tone: 'ok', step: 3 };
+      if (dt < 0) return r.result_rides != null ? { label: T('Finished, results in'), tone: 'ok', step: 4 } : { label: T('Finished'), tone: 'ok', step: 3 };
       return { label: T('Approved'), tone: 'ok', step: 3 };
     }
-    if (c.fi >= 0) return { label: T('Free kit'), tone: 'muted', step: 3, skip: true };
-    if (c.score < line) return { label: T('Free kit and vouchers'), tone: 'muted', step: 3, skip: true };
+    if (num(r._fi) >= 0) return { label: T('Free kit'), tone: 'muted', step: 3, skip: true };
+    if (!r._selected) return { label: T('Free kit and vouchers'), tone: 'muted', step: 3, skip: true };
     if (r.status === 'info') return { label: T('Grab needs details'), tone: 'warn', step: 2 };
     return { label: T('In Grab review'), tone: 'warn', step: 2 };
   }
@@ -971,10 +950,27 @@
     const names = [sentAt ? T('Sent {d}', { d: esc(shortDay(sentAt)) }) : T('Sent'), T('Checked'), sg.skip ? T('No review needed') : T('Grab decision'), T('Results')];
     return '<ol class="tl" aria-label="' + esc(T('Progress')) + '">' + names.map((n, i) => '<li class="' + (i < sg.step ? 'done' : i === sg.step ? 'now' : '') + '">' + n + '</li>').join('') + '</ol>';
   }
+  const AGREEMENT_VERSION = '2026-04-v1';
   const AGREE_PREFIX = 'Confirmed agreement for ';
-  const agreedOf = r => S.msgs.find(m => m.request_id === r.id && !m.from_staff && String(m.body || '').startsWith(AGREE_PREFIX));
-  function levelHtml(r, c) {
-    const line = num(S.rules.review_line);
+  const agreedOf = r => !!(r && r.agreement_confirmed_at && r.agreement_version);
+  function agreementSnapshot(r) {
+    const { list: packs } = packagesOf(r);
+    const chosen = r.grab_package ? packs.find(p => p.key === r.grab_package) : null;
+    return {
+      version: AGREEMENT_VERSION,
+      request_id: r.id,
+      code: r.code || '',
+      event_name: r.name || '',
+      event_date: r.event_date || '',
+      venue: r.venue || '',
+      approved_amount: r.approved_amount,
+      grab_package: r.grab_package || null,
+      package_name: chosen ? chosen.name : null,
+      support: chosen && chosen.sup ? chosen.sup.types : null,
+      benefits: chosen ? chosen.benefits : null
+    };
+  }
+  function levelHtml(r) {
     if (r.status === 'approved') {
       const ag = agreedOf(r);
       const box = ag ? '' : '<div class="agree-box"><label class="ck"><input type="checkbox" data-agree-ck="' + esc(r.id) + '"> ' + T('I have read and agree to the terms and conditions.') + '</label><button class="btn main small" type="button" data-agree="' + esc(r.id) + '" disabled>' + T('Confirm agreement') + '</button></div>';
@@ -982,17 +978,18 @@
         '<details class="more"' + (ag ? '' : ' open') + '><summary>' + T('Terms and conditions') + '</summary>' + termsHtml(r, r.approved_amount) + box + '</details>';
     }
     if (r.status === 'declined') return '<p class="level">' + T("Grab can't fund this event this time. Your free kit below still works.") + '</p>';
-    if (c.fi >= 0) return '<p class="level">' + T('This request did not pass one check: <b>{c}</b>. You still get the free kit: a ride link, a QR code and a poster. You can also buy ride vouchers for your guests.', { c: esc(T(SHORT[c.fi])) }) + '</p>';
+    const fi = r._fi != null ? num(r._fi) : -1;
+    if (fi >= 0) return '<p class="level">' + T('This request did not pass one check: <b>{c}</b>. You still get the free kit: a ride link, a QR code and a poster. You can also buy ride vouchers for your guests.', { c: esc(T(SHORT[fi])) }) + '</p>';
     // Organizers see the outcome, never the score or the points.
-    if (c.score < line) return '<p class="level">' + T('Not selected for Grab review this time. You get the free kit, and you can buy ride vouchers for your guests.') + '</p>';
+    if (!r._selected) return '<p class="level">' + T('Not selected for Grab review this time. You get the free kit, and you can buy ride vouchers for your guests.') + '</p>';
     if (r.status === 'info') return '<p class="level">' + T('Grab needs more details. Reply in Messages, or edit your request and send it again.') + '</p>';
     return '<p class="level">' + T('Grab reviews requests every week.') + '</p>';
   }
   // Advice for an open request, without points. Each tip shows only when that answer can still improve.
-  function tipsHtml(c) {
+  function tipsHtml(r) {
     const out = [];
-    if (c.proof < 4) out.push(T('Add your estimates of the people who will see Grab and the Grab rides.'));
-    if (c.vis < 5) out.push(T('Give Grab more visibility, such as a booth on the main walking path or a stage mention.'));
+    if (r._need_est) out.push(T('Add your estimates of the people who will see Grab and the Grab rides.'));
+    if (r._need_vis) out.push(T('Give Grab more visibility, such as a booth on the main walking path or a stage mention.'));
     return out.length ? '<details class="more"><summary>' + T('How to make your request stronger') + '</summary><ul class="tips">' + out.map(t => '<li>' + t + '</li>').join('') + '</ul></details>' : '';
   }
   function resultsHtml(r) {
@@ -1000,28 +997,28 @@
     return '<div class="res"><div><b>' + fmt(r.result_rides) + '</b><span>' + T('rides') + '</span></div><div><b>' + fmt(r.result_new_users) + '</b><span>' + T('new Grab users') + '</span></div><div><b>' + money(r.result_spent) + '</b><span>' + T('Grab spent') + '</span></div></div>';
   }
   // One request as a ticket: the date on the stub, then the name, where it stands, and what the organizer can do.
-  function orgCard(x) {
-    const r = x.q, c = x.c, sg = stage(r, c), open = r.status === 'info';
+  function orgCard(r) {
+    const dt = r._dt != null ? r._dt : daysTo(r.event_date), sg = stage(r), open = r.status === 'info';
     const acts = (open ? '<a class="btn" href="#edit/' + esc(r.id) + '">' + T('Edit') + '</a><button class="btn danger" type="button" data-withdraw="' + esc(r.id) + '">' + T('Withdraw') + '</button>' : '') +
       (hasChat(r) ? '<a class="btn soft" href="#messages/' + esc(r.id) + '">' + T('Message Grab') + '</a>' : '');
-    return '<article class="card req ticket" data-tone="' + sg.tone + '">' + stubHtml(r.event_date, c.dt) + '<div class="tbody">' +
-      '<div class="req-top"><div><h3>' + esc(r.name) + '</h3><p class="meta">' + esc(r.venue || T('Venue not given')) + '</p></div><span class="chip ' + sg.tone + '">' + esc(sg.label) + '</span></div>' +
+    return '<article class="card req ticket" data-tone="' + sg.tone + '">' + stubHtml(r.event_date, dt) + '<div class="tbody">' +
+      '<div class="req-top"><div><h3>' + esc(r.name) + '</h3><p class="meta">' + esc(r.venue || T('Venue not given')) + (r.code ? ' · #' + esc(r.code) : '') + '</p></div><span class="chip ' + sg.tone + '">' + esc(sg.label) + '</span></div>' +
       timeline(sg, r.created_at) +
       (r.decision_note ? '<p class="msg"><b>' + T('Message from Grab:') + '</b> ' + esc(noteOf(r.decision_note)) + '</p>' : '') +
-      levelHtml(r, c) + resultsHtml(r) +
+      levelHtml(r) + resultsHtml(r) +
       (r.doc_path ? '<div class="doc"><span>' + T('Attached: {f}', { f: esc(r.doc_name) }) + '</span><button class="btn small" type="button" data-doc="' + esc(r.doc_path) + '">' + T('Open PDF') + '</button></div>' : '') +
       (imgsOf(r).length ? shotsHtml(imgsOf(r)) : '') +
-      (open ? tipsHtml(c) : '') +
+      (open ? tipsHtml(r) : '') +
       (acts ? '<div class="row-end">' + acts + '</div>' : '') +
       '</div></article>';
   }
   function renderOrganizer(tab, chatId) {
     const me = S.me;
-    const rows = S.reqs.map(r => ({ q: r, c: calc(r) }));
+    const dtOf = r => (r._dt != null ? r._dt : daysTo(r.event_date));
     // Open requests: the newest one first, so a request you just sent is at the top.
-    const sentAt = x => new Date(x.q.created_at || 0).getTime();
-    const upcoming = rows.filter(x => x.c.dt >= 0).sort((a, b) => sentAt(b) - sentAt(a) || a.c.dt - b.c.dt);
-    const past = rows.filter(x => x.c.dt < 0).sort((a, b) => b.c.dt - a.c.dt);
+    const sentAt = r => new Date(r.created_at || 0).getTime();
+    const upcoming = S.reqs.filter(r => dtOf(r) >= 0).sort((a, b) => sentAt(b) - sentAt(a) || dtOf(a) - dtOf(b));
+    const past = S.reqs.filter(r => dtOf(r) < 0).sort((a, b) => dtOf(b) - dtOf(a));
     // The tab already names the list, so the heading is for screen readers only.
     const head = h => '<h2 class="sr">' + h + '</h2>';
     const body = tab === 'messages'
@@ -1166,8 +1163,8 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       ben: Object.fromEntries(Object.entries(p.ben || {}).map(([k, b]) => [k, Object.assign({ on: true }, b, k === 'usage' ? { pct: b && b.pct != null ? String(b.pct) : '' } : {}, k === 'logo' ? { imgs: (b && b.imgs) || [], files: [] } : {})])),
       extra: (p.extra || []).map(x => ({ id: propId(), name: x.name || '', text: x.text || '' })), cond: p.cond || '' }));
     const support = (saved.support || []).map(s => ({ id: s.id || propId(), pkg: s.pkg || '', alt: s.alt === true ? 'yes' : s.alt === false ? 'no' : '', alt_note: s.alt_note || '',
-      types: Object.fromEntries(Object.entries(s.types || {}).map(([k, t]) => [k, Object.assign({ on: true }, t, { khr: t && t.khr != null ? String(t.khr) : '', usd: t && t.usd != null ? String(t.usd) : '' })])) }));
-    return { shared: (saved.shared || []).length ? saved.shared.slice() : [''], packs: packs.length ? packs : [newPack()], support };
+      types: Object.fromEntries(Object.entries(s.types || {}).map(([k, t]) => [k, Object.assign({ on: true }, t, { khr: t && t.khr != null ? String(t.khr) : '', users: t && t.users != null ? String(t.users) : '', rides_per_user: t && t.rides_per_user != null ? String(t.rides_per_user) : '', pct: t && t.pct != null ? String(t.pct) : '', usd: t && t.usd != null ? String(t.usd) : '' })])) }));
+    return { shared: (saved.shared || []).length ? saved.shared.slice() : [''], packs: packs.length ? packs : [newPack()], support, sources: saved.sources || null };
   }
   // What is sent: only the boxes that are ticked, and only the answers that show. Blank is null, not 0.
   function cleanProp(P) {
@@ -1190,14 +1187,17 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       SUPS.forEach(([k]) => {
         const t = s.types[k];
         if (!t || !t.on) return;
-        if (k === 'rides') { const n = String(t.khr ?? '').trim(); types.rides = { khr: /^\d+$/.test(n) ? +n : null, text: txt(t.text, 600) }; }
+        if (k === 'rides') {
+          const n = String(t.khr ?? '').trim(), u = String(t.users ?? '').trim(), rpu = String(t.rides_per_user ?? '').trim(), pc = String(t.pct ?? '').trim();
+          types.rides = { khr: /^\d+$/.test(n) ? +n : null, users: /^\d+$/.test(u) ? +u : null, rides_per_user: /^\d+$/.test(rpu) ? +rpu : null, pct: pc !== '' && !isNaN(+pc) ? Math.round(+pc * 10) / 10 : null, text: txt(t.text, 600) };
+        }
         else if (k === 'app') types.app = { text: txt(t.text, 600) };
         else if (k === 'booth') types.booth = { usd: num2(t.usd ?? '') };
         else types.other = { name: txt(t.name, 80), text: txt(t.text, 600), usd: num2(t.usd ?? '') };
       });
       return Object.assign({ id: s.id, pkg: s.pkg, types, alt: s.alt === 'yes' ? true : s.alt === 'no' ? false : null }, s.alt === 'yes' ? { alt_note: txt(s.alt_note, 600) } : {});
     });
-    return { v: 2, shared: P.shared.map(x => txt(x, 600)).filter(Boolean), packs, support };
+    return Object.assign({ v: 2, shared: P.shared.map(x => txt(x, 600)).filter(Boolean), packs, support }, P.sources ? { sources: P.sources } : {});
   }
   // The first thing to fix before sending, with the box it belongs to: [element id, message].
   function propProblem(P) {
@@ -1239,7 +1239,13 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       if (!on.length) return [id + '-t-rides', T('Tick at least one kind of support.')];
       for (const [k] of on) {
         const t = s.types[k];
-        if (k === 'rides' && String(t.khr ?? '').trim() !== '' && !/^\d+$/.test(String(t.khr).trim())) return [id + '-t-rides-khr', T('Use a whole number of riel, like 5000.')];
+        if (k === 'rides') {
+          if (String(t.users ?? '').trim() !== '' && !/^\d+$/.test(String(t.users).trim())) return [id + '-t-rides-users', T('Use a whole number of users.')];
+          if (String(t.rides_per_user ?? '').trim() !== '' && !/^\d+$/.test(String(t.rides_per_user).trim())) return [id + '-t-rides-rpu', T('Use a whole number of rides.')];
+          const pc = String(t.pct ?? '').trim();
+          if (pc !== '' && (isNaN(+pc) || +pc < 0 || +pc > 100)) return [id + '-t-rides-pct', T('Use a percentage from 0 to 100.')];
+          if (String(t.khr ?? '').trim() !== '' && !/^\d+$/.test(String(t.khr).trim())) return [id + '-t-rides-khr', T('Use a whole number of riel, like 5000.')];
+        }
         if (k === 'app' && !String(t.text || '').trim()) return [id + '-t-app-text', T('Describe the promotion you need.')];
         if ((k === 'booth' || k === 'other') && String(t.usd ?? '').trim() !== '' && !USD_RE.test(String(t.usd).trim())) return [id + '-t-' + k + '-usd', T('Use a number of 0 or more, with up to 2 decimals. For example 500 or 499.50.')];
         if (k === 'other' && !String(t.name || '').trim()) return [id + '-t-other-name', T('Add what the support is.')];
@@ -1250,15 +1256,16 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     }
     return null;
   }
-  // The old columns that the score and the cost read, from the new offer. The score rules do not change.
+  // The old columns that the score and the cost read, from the primary package's offer (without combining flags across packages).
   function propLegacy(C) {
-    const types = C.support.map(s => s.types);
+    const s0 = C.support[0];
+    const t0 = (s0 && s0.types) || {};
+    const p0 = (s0 && C.packs.find(p => p.id === s0.pkg)) || C.packs[0];
     const vis = new Set();
-    C.packs.forEach(p => { if (p.ben.stage) vis.add(1); if (p.ben.logo) vis.add(2); });
+    if (p0 && p0.ben) { if (p0.ben.stage) vis.add(1); if (p0.ben.logo) vis.add(2); }
     return {
-      ask_rides: types.some(t => t.rides), ask_app: types.some(t => t.app),
-      // Packages are alternatives, so the booth fees are never added up: the cost estimate takes the biggest one.
-      booth_fee: Math.round(Math.max(0, ...types.map(t => (t.booth && t.booth.usd != null ? t.booth.usd : 0)))),
+      ask_rides: !!t0.rides, ask_app: !!t0.app,
+      booth_fee: Math.round(t0.booth && t0.booth.usd != null ? t0.booth.usd : 0),
       visibility: [...vis].sort()
     };
   }
@@ -1321,7 +1328,13 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     const t = k => s.types[k] || {}, tp = k => path + '.types.' + k;
     const more = k => {
       const tid = id + '-t-' + k;
-      if (k === 'rides') return fe(tid + '-khr', T('Discount per ride (KHR, optional)'), unitIn(tid + '-khr', tp(k) + '.khr', t(k).khr, 'KHR', false, 'numeric', T('For example: 5000')), { hint: T('A whole number of riel. Leave blank if you do not know yet.') }) +
+      if (k === 'rides') return '<div class="two">' +
+        fe(tid + '-users', T('Users (optional)'), '<input id="' + tid + '-users" type="text" inputmode="numeric" data-p="' + tp(k) + '.users" value="' + esc(t(k).users || '') + '" placeholder="' + esc(T('For example: 200')) + '">') +
+        fe(tid + '-rpu', T('Rides per user (optional)'), '<input id="' + tid + '-rpu" type="text" inputmode="numeric" data-p="' + tp(k) + '.rides_per_user" value="' + esc(t(k).rides_per_user || '') + '" placeholder="' + esc(T('For example: 2')) + '">') +
+        '</div><div class="two">' +
+        fe(tid + '-pct', T('Discount % (optional)'), unitIn(tid + '-pct', tp(k) + '.pct', t(k).pct, '%', true, 'decimal', T('For example: 50'))) +
+        fe(tid + '-khr', T('Discount per ride (KHR, optional)'), unitIn(tid + '-khr', tp(k) + '.khr', t(k).khr, 'KHR', false, 'numeric', T('For example: 5000')), { hint: T('A whole number of riel. Leave blank if you do not know yet.') }) +
+        '</div>' +
         fe(tid + '-text', T('Details (optional)'), area(tid + '-text', tp(k) + '.text', t(k).text, T('For example: for guests going to and from the venue on the event day.')));
       if (k === 'app') return fe(tid + '-text', T('Describe the promotion you need'), area(tid + '-text', tp(k) + '.text', t(k).text, T('For example: a banner in the Grab app for 1 week before the event.')), { req: true });
       if (k === 'booth') return fe(tid + '-usd', T('Booth fee (USD, optional)'), unitIn(tid + '-usd', tp(k) + '.usd', t(k).usd, '$', true, 'decimal', T('For example: 200')), { hint: T('Leave blank if you do not know it yet.') });
@@ -1377,7 +1390,14 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
   function supportLines(s) {
     const out = [];
     const t = s.types || {};
-    if (t.rides) out.push(T('Ride discounts for guests') + (t.rides.khr != null ? ': ' + T('{n} KHR per ride', { n: fmt(t.rides.khr) }) : '') + (t.rides.text ? '. ' + t.rides.text : ''));
+    if (t.rides) {
+      const rp = [];
+      if (t.rides.pct != null) rp.push(T('{p}% off', { p: t.rides.pct }));
+      if (t.rides.khr != null) rp.push(T('up to {k} KHR per ride', { k: fmt(t.rides.khr) }));
+      if (t.rides.rides_per_user != null) rp.push(T('{n} rides per user', { n: fmt(t.rides.rides_per_user) }));
+      if (t.rides.users != null) rp.push(T('for {u} users', { u: fmt(t.rides.users) }));
+      out.push(T('Ride discounts for guests') + (rp.length ? ': ' + rp.join(', ') : '') + (t.rides.text ? '. ' + t.rides.text : ''));
+    }
     if (t.app) out.push(T('Promotion of your event in the Grab app') + (t.app.text ? ': ' + t.app.text : ''));
     if (t.booth) out.push(T('Booth fee paid by Grab') + ': ' + (t.booth.usd != null ? usd(t.booth.usd) : T('amount not known yet')));
     if (t.other) out.push((t.other.name || T('Other in-kind support')) + (t.other.usd != null ? ' (' + usd(t.other.usd) + ')' : '') + (t.other.text ? ': ' + t.other.text : ''));
@@ -1419,7 +1439,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     const draftKey = id || 'new';
     if (!S.offer || S.offer.key !== draftKey) S.offer = { key: draftKey, P: propDraftOf(ex && ex.proposal) };
     const P = S.offer.P, OH = offerHtml(P);
-    const sub = ex && ex.status === 'info' && ex.decision_note ? T('Grab asked: {q}', { q: esc(ex.decision_note) }) : T('Takes about five minutes.');
+    const sub = (ex && ex.code ? '#' + esc(ex.code) + ' · ' : '') + (ex && ex.status === 'info' && ex.decision_note ? T('Grab asked: {q}', { q: esc(ex.decision_note) }) : T('Takes about five minutes.'));
     // One form section per scored question: its title and an optional free-text box. Organizers never see the points.
     const secHead = i => '<h2>' + [T('Who comes to your event'), T('How guests get there')][i] + '</h2>';
     const noteBox = (i, label, ph) => '<div class="f"><label for="r-n' + i + '">' + label + '</label><textarea id="r-n' + i + '" class="short" maxlength="' + NOTE_MAX + '" placeholder="' + esc(ph) + '">' + esc(i === 3 ? parsedBrand.note : (d[QS[i][3]] || '')) + '</textarea></div>';
@@ -1451,7 +1471,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), 
         <div class="f"><label for="r-people" class="req">${T('People expected')}</label><input id="r-people" type="number" min="1" step="50" inputmode="numeric" placeholder="${esc(T('For example: 1000'))}" value="${esc(d.people)}"></div>
         <div class="f"><label for="r-rival" class="req">${T('Does another ride app sponsor this event?')}</label><select id="r-rival"><option value="">${T('Choose')}</option>${opt(0, T('No'), d.rival_sponsor == null ? '' : d.rival_sponsor ? 1 : 0)}${opt(1, T('Yes'), d.rival_sponsor == null ? '' : d.rival_sponsor ? 1 : 0)}</select></div>
       </div>
-      <div class="f"><label for="r-s-proof">${T('Proof of ticket sales or registrations (optional)')}</label><input id="r-s-proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"><span class="hint">${d.attend_proof_name ? T('Attached: {f}. Choose a file to replace it.', { f: esc(d.attend_proof_name) }) : T('A photo or PDF, 10 MB or smaller.')}</span></div>
+      <div class="f"><label for="r-s-proof">${T('Proof of ticket sales or registrations (optional)')}</label><input id="r-s-proof" type="file" accept="application/pdf,.pdf"><span class="hint">${d.attend_proof_name ? T('Attached: {f}. Choose a file to replace it.', { f: esc(d.attend_proof_name) }) : T('PDF only, 10 MB or smaller.')}</span></div>
     </div>
     <div class="formsec" id="sec-2">${secHead(0)}
       <fieldset class="f" id="r-aud"><legend class="req">${T('Who is your event mainly for?')}</legend><span class="hint above">${T('Tick all that apply. For a broad audience, choose "General public / mixed audience".')}</span><div class="ckgrid">${AUDG.map((o, i) => box('aud', i, o, audGroups(d))).join('')}</div></fieldset>
@@ -1481,7 +1501,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), 
       <div class="f"><label for="r-pudo" class="req">${T('Is there a good pickup and drop-off area?')}</label><span class="hint above">${T('A place where Grab cars and tuk-tuks can stop safely to let guests in and out.')}</span><select id="r-pudo">${opt('', T('Choose'), d.pudo ?? '')}${PUDO.map(o => opt(o[1], T(o[0]), d.pudo ?? '')).join('')}</select></div>
       <div class="srcbox" id="r-pudo-more" hidden><div class="two">
         <div class="f"><label for="r-pudo-link">${T('Map pin link (optional)')}</label><input id="r-pudo-link" type="url" maxlength="300" placeholder="${esc(T('Paste a Google Maps link'))}" value="${esc(d.pudo_link || '')}"></div>
-        <div class="f"><label for="r-pudo-plan">${T('Venue plan (optional)')}</label><input id="r-pudo-plan" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"><span class="hint">${d.pudo_plan_name ? T('Attached: {f}. Choose a file to replace it.', { f: esc(d.pudo_plan_name) }) : T('A photo or PDF, 10 MB or smaller.')}</span></div>
+        <div class="f"><label for="r-pudo-plan">${T('Venue plan (optional)')}</label><input id="r-pudo-plan" type="file" accept="application/pdf,.pdf"><span class="hint">${d.pudo_plan_name ? T('Attached: {f}. Choose a file to replace it.', { f: esc(d.pudo_plan_name) }) : T('PDF only, 10 MB or smaller.')}</span></div>
       </div></div>
       ${noteBox(1, T('Anything else about how guests get there? (optional)'), T('For example: no bus stop nearby, or guests go home after midnight.'))}
     </div>
@@ -1534,9 +1554,8 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), 
         const raw = el ? el.value.trim() : (d[x[3]] || '');
         v[x[3]] = raw.slice(0, NOTE_MAX);
       });
-      v.audience = audScore(v.audience_groups);
-      // The age question is gone: a new request gets the middle score, and an old one keeps its own.
-      v.under25 = ex && ex.under25 != null ? num(ex.under25) : youngOf(v.age_groups);
+      v.audience = ex && ex.audience != null ? num(ex.audience) : 0;
+      v.under25 = ex && ex.under25 != null ? num(ex.under25) : 2;
       return v;
     };
     const f = $('#fReq');
@@ -1661,7 +1680,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), 
       }
       draw();
     });
-    const draw = () => { const v = read(); $('#live').innerHTML = liveHtml(v, calc(v)); };
+    const draw = () => { const v = read(); $('#live').innerHTML = liveHtml(v, { dt: v.event_date ? daysTo(v.event_date) : null }); };
     f.addEventListener('input', draw);
     f.addEventListener('change', draw);
     const setSecOn = id => {
@@ -1687,8 +1706,9 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), 
     draw();
     // An empty select, date or time shows its hint in grey, like a placeholder.
     const grey = () => $$('select, input[type=date], input[type=time]', f).forEach(e => e.classList.toggle('unset', e.value === ''));
-    f.addEventListener('input', grey);
-    f.addEventListener('change', grey);
+    const editedFields = new Set();
+    f.addEventListener('input', ev => { if (ev.target && ev.target.id) editedFields.add(ev.target.id); grey(); });
+    f.addEventListener('change', ev => { if (ev.target && ev.target.id) editedFields.add(ev.target.id); grey(); });
     grey();
     const toBase64 = file => new Promise((res, rej) => {
       const r = new FileReader();
@@ -1696,14 +1716,22 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), 
       r.onerror = () => rej(r.error || new Error('read failed'));
       r.readAsDataURL(file);
     });
-    const applyScanned = s => {
+    const applyScanned = async s => {
       if (!s || typeof s !== 'object') return;
-      const set = (id, val) => { if (val != null && $('#' + id)) $('#' + id).value = String(val); };
+      const scalarMap = [['r-name', s.name], ['r-type', s.event_type], ['r-city', s.city], ['r-date', s.event_date], ['r-end', s.end_date], ['r-start', s.start_time], ['r-endt', s.end_time], ['r-venue', s.venue], ['r-people', s.people], ['r-main', s.main_group], ['r-share', s.main_share], ['r-intl', s.intl], ['r-minors', s.minors], ['r-n0', s.audience_note], ['r-park', s.parking], ['r-pudo', s.pudo], ['r-n1', s.travel_note]];
+      const hasEdits = scalarMap.some(([id, val]) => val != null && editedFields.has(id) && $('#' + id) && String($('#' + id).value || '').trim() !== '' && String($('#' + id).value) !== String(val));
+      const replaceEdited = hasEdits ? await ask(T('Replace edited fields?'), T('You already edited some fields. Replace them with values from the PDF?'), T('Replace'), T('Keep mine')) : true;
+      const set = (id, val) => {
+        const el = $('#' + id);
+        if (val == null || !el) return;
+        if (!replaceEdited && editedFields.has(id) && String(el.value || '').trim() !== '') return;
+        el.value = String(val);
+      };
       set('r-name', s.name); set('r-type', s.event_type); set('r-city', s.city);
       set('r-date', s.event_date); set('r-end', s.end_date);
       set('r-start', s.start_time); set('r-endt', s.end_time);
       set('r-venue', s.venue); set('r-people', s.people);
-      if (s.rival_sponsor != null) $('#r-rival').value = s.rival_sponsor ? '1' : '0';
+      if (s.rival_sponsor != null && (replaceEdited || !editedFields.has('r-rival'))) $('#r-rival').value = s.rival_sponsor ? '1' : '0';
       if (Array.isArray(s.audience_groups) && s.audience_groups.length) {
         $$('#r-aud input').forEach(c => { c.checked = s.audience_groups.includes(+c.value); });
         syncMain();
@@ -1715,18 +1743,52 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), 
       set('r-park', s.parking);
       if (s.pudo != null) { set('r-pudo', s.pudo); syncPudo(); }
       set('r-n1', s.travel_note);
-      // The offer: what the PDF says Grab gets and needs goes into the first package and its support request.
-      const p0 = P.packs[0];
-      let s0 = P.support.find(x => x.pkg === p0.id);
-      if (!s0) { s0 = newSupport(p0.id); P.support.push(s0); }
-      if (Array.isArray(s.visibility)) {
-        if (s.visibility.includes(2)) p0.ben.logo = Object.assign({ text: '' }, p0.ben.logo, { on: true });
-        if (s.visibility.includes(1)) p0.ben.stage = Object.assign({ text: '' }, p0.ben.stage, { on: true });
+      if (s.sources) P.sources = s.sources;
+      const offerEdited = P.packs.some(pk => pk.tier || String(pk.value || '').trim() !== '');
+      if (s.proposal && Array.isArray(s.proposal.packs) && s.proposal.packs.length && (replaceEdited || !offerEdited)) {
+        if (Array.isArray(s.proposal.shared) && s.proposal.shared.length) P.shared = s.proposal.shared.slice();
+        P.packs = [];
+        P.support = [];
+        s.proposal.packs.forEach(pk => {
+          const pNew = newPack();
+          pNew.tier = pk.tier || 'other';
+          pNew.custom = pk.name || '';
+          pNew.value = pk.value != null ? String(pk.value) : '';
+          if (pk.ben && typeof pk.ben === 'object') {
+            for (const [bk, bv] of Object.entries(pk.ben)) {
+              pNew.ben[bk] = Object.assign({ on: true }, bv, bk === 'usage' ? { pct: bv && bv.pct != null ? String(bv.pct) : '' } : {});
+            }
+          }
+          P.packs.push(pNew);
+          if (pk.support && typeof pk.support === 'object' && Object.keys(pk.support).length) {
+            const sNew = newSupport(pNew.id);
+            for (const [sk, sv] of Object.entries(pk.support)) {
+              if (!sv) continue;
+              sNew.types[sk] = Object.assign({ on: true }, sv, {
+                khr: sv.khr != null ? String(sv.khr) : '',
+                users: sv.users != null ? String(sv.users) : '',
+                rides_per_user: sv.rides_per_user != null ? String(sv.rides_per_user) : '',
+                pct: sv.pct != null ? String(sv.pct) : '',
+                usd: sv.usd != null ? String(sv.usd) : ''
+              });
+            }
+            P.support.push(sNew);
+          }
+        });
+        if (!P.support.length && P.packs.length) P.support.push(newSupport(P.packs[0].id));
+      } else {
+        const p0 = P.packs[0];
+        let s0 = P.support.find(x => x.pkg === p0.id);
+        if (!s0) { s0 = newSupport(p0.id); P.support.push(s0); }
+        if (Array.isArray(s.visibility)) {
+          if (s.visibility.includes(2)) p0.ben.logo = Object.assign({ text: '' }, p0.ben.logo, { on: true });
+          if (s.visibility.includes(1)) p0.ben.stage = Object.assign({ text: '' }, p0.ben.stage, { on: true });
+        }
+        if (s.measure_note && !P.shared.some(x => String(x).trim())) P.shared[0] = s.measure_note;
+        if (s.ask_rides) s0.types.rides = Object.assign({}, s0.types.rides, { on: true });
+        if (s.ask_app) s0.types.app = Object.assign({}, s0.types.app, { on: true });
+        if (s.booth_fee > 0) s0.types.booth = Object.assign({}, s0.types.booth, { on: true, usd: String(s.booth_fee) });
       }
-      if (s.measure_note && !P.shared.some(x => String(x).trim())) P.shared[0] = s.measure_note;
-      if (s.ask_rides) s0.types.rides = Object.assign({}, s0.types.rides, { on: true });
-      if (s.ask_app) s0.types.app = Object.assign({}, s0.types.app, { on: true });
-      if (s.booth_fee > 0) s0.types.booth = Object.assign({}, s0.types.booth, { on: true, usd: String(s.booth_fee) });
       drawOffer();
       draw();
     };
@@ -1752,7 +1814,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), 
           if (error || !data || !data.fields) throw error || new Error('scan failed');
           fields = data.fields;
         }
-        applyScanned(fields);
+        await applyScanned(fields);
         msg.textContent = T('Filled in details from {f}. Review and click Send request.', { f: file.name });
       } catch (e) {
         msg.textContent = T('Could not scan the PDF. You can still fill in the form and send it.');
@@ -1800,10 +1862,11 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), 
       const file = $('#r-doc').files && $('#r-doc').files[0];
       if (file && !/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { err.textContent = T('The file must be a PDF.'); $('#r-doc').focus(); return; }
       if (file && file.size > 10 * 1024 * 1024) { err.textContent = T('The PDF must be 10 MB or smaller.'); $('#r-doc').focus(); return; }
+      const isPdf = f => (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') && f.size <= 10 * 1024 * 1024;
       const planFile = v.pudo === 0 && $('#r-pudo-plan').files && $('#r-pudo-plan').files[0];
-      if (planFile && (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(planFile.type) || planFile.size > 10 * 1024 * 1024)) { err.textContent = T('The venue plan must be a photo or PDF, 10 MB or smaller.'); $('#r-pudo-plan').focus(); return; }
+      if (planFile && !isPdf(planFile)) { err.textContent = T('The venue plan must be a PDF, 10 MB or smaller.'); $('#r-pudo-plan').focus(); return; }
       const proofFile = $('#r-s-proof').files && $('#r-s-proof').files[0];
-      if (proofFile && (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(proofFile.type) || proofFile.size > 10 * 1024 * 1024)) { err.textContent = T('The proof must be a photo or PDF, 10 MB or smaller.'); $('#r-s-proof').focus(); return; }
+      if (proofFile && !isPdf(proofFile)) { err.textContent = T('The proof must be a PDF, 10 MB or smaller.'); $('#r-s-proof').focus(); return; }
       err.textContent = '';
       const row = Object.assign({}, v);
       delete row.created_at;
@@ -1818,17 +1881,15 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), 
         }
         // The venue plan goes into the same private folder.
         if (planFile) {
-          const ext = planFile.type === 'application/pdf' ? 'pdf' : planFile.type.split('/')[1].replace('jpeg', 'jpg');
-          const path = S.user.id + '/' + (crypto.randomUUID ? crypto.randomUUID() : Date.now()) + '.' + ext;
-          const up = await sb.storage.from('docs').upload(path, planFile, { contentType: planFile.type, upsert: false });
+          const path = S.user.id + '/' + (crypto.randomUUID ? crypto.randomUUID() : Date.now()) + '.pdf';
+          const up = await sb.storage.from('docs').upload(path, planFile, { contentType: 'application/pdf', upsert: false });
           if (up.error) throw up.error;
           row.pudo_plan = path; row.pudo_plan_name = planFile.name.slice(0, 200);
         }
         // The proof of ticket sales goes into the same private folder.
         if (proofFile) {
-          const ext = proofFile.type === 'application/pdf' ? 'pdf' : proofFile.type.split('/')[1].replace('jpeg', 'jpg');
-          const path = S.user.id + '/' + (crypto.randomUUID ? crypto.randomUUID() : Date.now()) + '.' + ext;
-          const up = await sb.storage.from('docs').upload(path, proofFile, { contentType: proofFile.type, upsert: false });
+          const path = S.user.id + '/' + (crypto.randomUUID ? crypto.randomUUID() : Date.now()) + '.pdf';
+          const up = await sb.storage.from('docs').upload(path, proofFile, { contentType: 'application/pdf', upsert: false });
           if (up.error) throw up.error;
           row.attend_proof = path; row.attend_proof_name = proofFile.name.slice(0, 200);
         }
@@ -1966,7 +2027,7 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
   </div>
   <div class="qact">
     ${r.status === 'info' ? '<div class="ai ai-wait"><span class="ai-k">' + T('Waiting for the organizer') + '</span><p>' + T('Grab asked for more details. You can still approve or decline now.') + '</p></div>'
-      : '<div class="ai ai-' + p.act + '"><span class="ai-k">' + T('AI suggestion') + '</span><p>' + esc(p.text) + '</p></div>'}
+      : '<div class="ai ai-' + (p.act || 'wait') + '"><span class="ai-k">' + (p.pending ? T('Verification pending') : p.unavailable ? T('Verification unavailable') : T('AI suggestion')) + (p.rubric_version ? ' · ' + esc(T('Rubric {v}', { v: p.rubric_version })) : '') + '</span><p>' + esc(p.text) + '</p>' + (p.evidence && p.evidence.length ? '<p class="meta">' + esc(T('Evidence: {e}', { e: p.evidence.join('; ') })) + '</p>' : '') + '</div>'}
     <div class="acts">${['approve', 'info', 'decline'].map(a => '<button type="button" class="act act-' + a + (a === p.act && r.status !== 'info' ? ' pick' : '') + '" data-decide="' + esc(r.id) + '" data-act="' + a + '"><span>' + ACT[a]() + '</span></button>').join('')}</div>
   </div>
 </article>`;
@@ -2002,7 +2063,9 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
   // The organizer's sponsorship packages from the request: each tier with its name (as saved), price and benefits.
   function packagesOf(r) {
     if (isProp(r.proposal)) {
+      const sups = r.proposal.support || [];
       return { pk: { tiers: [], std: [], custom: [], note: '' }, prop: true, list: r.proposal.packs.map((p, i) => ({ key: p.id, name: packName(p, i), price: p.value == null ? 0 : p.value, has: p.value != null,
+        sup: sups.find(s => s.pkg === p.id) || null,
         benefits: benefitLines(p).map(b => b.label + (b.text ? ': ' + b.text : '')) })) };
     }
     const pk = parseBrandNote(r.brand_note, r.visibility);
@@ -2011,15 +2074,49 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
     return { pk, list: hasTable ? pk.tiers.map((t, i) => ({ key: t.name || 'Package ' + (i + 1), name: t.name || T('Package {n}', { n: i + 1 }),
       price: num(String(t.value || '').replace(/[^0-9.]/g, '')), has: !!t.value, benefits: rows.filter(x => x.cols[i]).map(x => x.label) })) : [] };
   }
+  function pkgCost(r, p, R) {
+    const t = p && p.sup && p.sup.types;
+    if (!t) return null;
+    const ru = R || { keep_pct: 50, take_pct: 15, rides_per_rider: 2, max_off: 1.5 };
+    let rideCost = 0;
+    if (t.rides) {
+      const u = t.rides.users != null ? num(t.rides.users) : (num(r.people) * num(ru.keep_pct || 50) / 100 * num(ru.take_pct || 15) / 100);
+      const rpu = t.rides.rides_per_user != null ? num(t.rides.rides_per_user) : num(ru.rides_per_rider || 2);
+      const perRide = t.rides.khr != null ? num(t.rides.khr) / 4000 : num(ru.max_off || 1.5);
+      rideCost = Math.round(u * rpu * perRide);
+    }
+    const booth = Math.round(t.booth && t.booth.usd != null ? num(t.booth.usd) : 0);
+    const other = Math.round(t.other && t.other.usd != null ? num(t.other.usd) : 0);
+    return rideCost + booth + other;
+  }
   function termsHtml(r, amount) {
-    const R = S.rules, org = orgOf(r.organizer_id).org_name || (S.me && S.me.id === r.organizer_id ? S.me.org_name : '') || '';
-    const gives = [];
-    if (r.ask_rides) gives.push(T('Ride discounts: up to {off} off each ride, {n} rides per guest, to and from the venue on the event day.', { off: '$' + num(R.max_off).toFixed(2), n: num(R.rides_per_rider) }));
-    if (num(r.booth_fee) > 0) gives.push(T('Booth: Grab pays the booth fee, up to {m}.', { m: money(r.booth_fee) }));
-    if (r.ask_app) gives.push(T('Promotion of your event in the Grab app.'));
-    // What Grab gets: the rows of the organizer's package table that have a tick, with the tiers that include them.
-    // When Grab picked one of the organizer's packages, Grab gets that package's benefits.
+    const R = S.rules || { max_off: r._max_off, rides_per_rider: r._rides }, org = orgOf(r.organizer_id).org_name || (S.me && S.me.id === r.organizer_id ? S.me.org_name : '') || '';
     const { pk, list: packs, prop } = packagesOf(r), chosen = r.grab_package ? packs.find(p => p.key === r.grab_package) : null, named = pk.tiers.some(t => t.name);
+    const sup = chosen && chosen.sup ? chosen.sup : (prop && packs.length === 1 && packs[0].sup ? packs[0].sup : null);
+    const gives = [];
+    if (sup && sup.types) {
+      const st = sup.types;
+      if (st.rides) {
+        const tr = st.rides, parts = [];
+        if (tr.pct != null) parts.push(T('{p}% off', { p: tr.pct }));
+        if (tr.khr != null) parts.push(T('up to {k} KHR per ride', { k: fmt(tr.khr) }));
+        else parts.push(T('up to {off} per ride', { off: '$' + num(R.max_off).toFixed(2) }));
+        const rpu = tr.rides_per_user != null ? tr.rides_per_user : num(R.rides_per_rider);
+        parts.push(T('{n} rides per user', { n: fmt(rpu) }));
+        if (tr.users != null) parts.push(T('for {u} users', { u: fmt(tr.users) }));
+        gives.push(T('Ride discounts: {d}.', { d: parts.join(', ') }) + (tr.text ? ' ' + tr.text : ''));
+      }
+      if (st.booth) {
+        const busd = st.booth.usd != null ? st.booth.usd : r.booth_fee;
+        gives.push(num(busd) > 0 ? T('Booth: Grab pays the booth fee, up to {m}.', { m: money(busd) }) : T('Booth support at the event.'));
+      }
+      if (st.app) gives.push(st.app.text ? T('Promotion in the Grab app: {d}.', { d: st.app.text }) : T('Promotion of your event in the Grab app.'));
+      if (st.other) gives.push((st.other.name ? st.other.name + ': ' : '') + (st.other.text || '') + (st.other.usd != null ? ' (' + money(st.other.usd) + ')' : ''));
+    } else {
+      if (r.ask_rides) gives.push(T('Ride discounts: up to {off} off each ride, {n} rides per guest, to and from the venue on the event day.', { off: '$' + num(R.max_off).toFixed(2), n: num(R.rides_per_rider) }));
+      if (num(r.booth_fee) > 0) gives.push(T('Booth: Grab pays the booth fee, up to {m}.', { m: money(r.booth_fee) }));
+      if (r.ask_app) gives.push(T('Promotion of your event in the Grab app.'));
+    }
     const gets = chosen ? chosen.benefits.slice() : prop ? packs.map(p => p.name + ': ' + p.benefits.join('; ')) : pk.std.map((x, i) => ({ label: x.label || T(VIS[i][0]), cols: x.cols })).concat(pk.custom).filter(x => x.label && x.cols.some(Boolean))
       .map(x => x.label + (named ? ' (' + pk.tiers.filter((t, i) => x.cols[i]).map(t => t.name || T('Package tier')).join(', ') + ')' : ''));
     if (pk.note) gets.push(pk.note);
@@ -2064,44 +2161,85 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
     }
     return out;
   }
-  async function scanStaffDoc(docPath) {
+  async function scanStaffDoc(r, c, sugg, left) {
+    const docPath = r && r.doc_path;
     if (!docPath || S.docScans[docPath]) return;
-    S.docScans[docPath] = { loading: true };
+    S.docScans[docPath] = { loading: true, status: 'extracting' };
     try {
       const { data, error } = await sb.storage.from('docs').createSignedUrl(docPath, 600);
       if (error || !data || !data.signedUrl) throw error || new Error('no url');
-      const blob = await fetch(data.signedUrl).then(r => r.blob());
+      const blob = await fetch(data.signedUrl).then(res => res.blob());
       const b64 = await new Promise((res, rej) => {
         const rd = new FileReader();
         rd.onload = () => res(String(rd.result || '').split(',')[1] || '');
         rd.onerror = () => rej(rd.error || new Error('read failed'));
         rd.readAsDataURL(blob);
       });
-      // On a laptop the dev server reads the PDF (POST /api/scan-pdf). On the live site the scan-pdf function does,
-      // so the Gemini key stays on the server.
-      let fields = null;
+      const requestData = {
+        people: r.people, event_date: r.event_date, city: r.city, rival_sponsor: !!r.rival_sponsor,
+        score: c ? c.score : null, cost: c ? c.cost : null, budget_left: left != null ? left : null,
+        review_line: S.rules ? num(S.rules.review_line) : 60, fi: c ? c.fi : -1
+      };
+      // On a laptop the dev server reads and assesses the PDF (POST /api/scan-pdf). On the live site the scan-pdf function does.
+      let resObj = null;
       if (/^(localhost|127\.0\.0\.1)$/i.test(location.hostname)) {
-        const r = await fetch('/api/scan-pdf', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pdfBase64: b64, fileName: docPath }) });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok || !j.fields) throw new Error(j.error || 'scan failed');
-        fields = j.fields;
+        const res = await fetch('/api/scan-pdf', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pdfBase64: b64, fileName: docPath, requestData }) });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok || !j.fields) throw new Error(j.error || 'scan failed');
+        resObj = j;
       } else {
-        const { data: d2, error: e2 } = await sb.functions.invoke('scan-pdf', { body: { pdfBase64: b64, fileName: docPath } });
+        const { data: d2, error: e2 } = await sb.functions.invoke('scan-pdf', { body: { pdfBase64: b64, fileName: docPath, requestData } });
         if (e2 || !d2 || !d2.fields) throw e2 || new Error('scan failed');
-        fields = d2.fields;
+        resObj = d2;
       }
-      S.docScans[docPath] = { fields };
+      const saved = { fields: resObj.fields, assessment: resObj.assessment || null, verification: resObj.verification || null, rubric_version: resObj.rubric_version || null, status: resObj.status || 'done' };
+      S.docScans[docPath] = saved;
       try { localStorage.setItem('ep-doc-scans', JSON.stringify(S.docScans)); } catch (e) { /* storage full */ }
+      if (r.id) {
+        r.ai_status = saved.status;
+        r.rubric_version = saved.rubric_version;
+        r.ai_assessment = { fields: saved.fields, assessment: saved.assessment, verification: saved.verification };
+        sb.from('requests').update({ ai_status: saved.status, rubric_version: saved.rubric_version, ai_assessment: r.ai_assessment }).eq('id', r.id).then(() => {}).catch(() => {});
+      }
       redraw();
     } catch (e) {
-      S.docScans[docPath] = { failed: true };
+      S.docScans[docPath] = { failed: true, status: 'error' };
+      redraw();
     }
   }
   function aiPick(x) {
-    const r = x.q, s = x.c.score, left = money(x.sugg), month = esc(monthName(x.month || monthOf(r.event_date)));
-    const scan = r.doc_path ? S.docScans[r.doc_path] : null;
-    if (r.doc_path && !scan) scanStaffDoc(r.doc_path);
-    const diffs = scan && scan.fields ? pdfDiffs(r, scan.fields) : [];
+    const r = x.q, s = x.c.score, evMonth = x.month || monthOf(r.event_date), leftNum = leftFor(evMonth), left = money(x.sugg), month = esc(monthName(evMonth));
+    const savedAi = r.ai_assessment && typeof r.ai_assessment === 'object' ? r.ai_assessment : null;
+    const scan = (r.doc_path ? S.docScans[r.doc_path] : null) || (savedAi ? Object.assign({}, savedAi, { rubric_version: r.rubric_version, status: r.ai_status }) : null);
+    if (r.doc_path && !scan) scanStaffDoc(r, x.c, x.sugg, leftNum);
+    const curScan = r.doc_path ? (S.docScans[r.doc_path] || scan) : scan;
+    if (r.doc_path && (!curScan || curScan.loading)) {
+      return {
+        act: null, pending: true,
+        ask: T('Thank you for your request. Please tell us how people will see Grab at your event, and add photos or links from your past events. Then send your request again.'),
+        text: T('Verification pending. Review the PDF manually or wait for the scan to finish.')
+      };
+    }
+    if (r.doc_path && curScan.failed) {
+      return {
+        act: null, unavailable: true,
+        ask: T('Thank you for your request. Please tell us how people will see Grab at your event, and add photos or links from your past events. Then send your request again.'),
+        text: T('Verification unavailable. The PDF could not be checked automatically; please review it manually.')
+      };
+    }
+    if (curScan && curScan.verification && ['approve', 'info', 'decline'].includes(curScan.verification.recommendation)) {
+      const v = curScan.verification, a = curScan.assessment || {};
+      const askMsg = v.ask_message || (x.st === 'part' ? T('Thank you for your request. Grab can support up to {m} for events in {month}. Please lower your ask to {m} and send your request again.', { m: left, month }) : T('Thank you for your request. Please tell us how people will see Grab at your event, and add photos or links from your past events. Then send your request again.'));
+      return {
+        act: v.recommendation,
+        ask: askMsg,
+        text: v.reason || a.summary || '',
+        evidence: Array.isArray(a.evidence) ? a.evidence : [],
+        rubric_version: v.rubric_version || curScan.rubric_version || r.rubric_version || '',
+        status: v.status || curScan.status || r.ai_status || 'done'
+      };
+    }
+    const diffs = curScan && curScan.fields ? pdfDiffs(r, curScan.fields) : [];
     if (diffs.length) {
       const joined = diffs.join('; ');
       return {
@@ -2110,7 +2248,7 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
         text: T('PDF mismatch: {d}.', { d: joined })
       };
     }
-    const pdfNote = scan && scan.fields ? ' ' + T('PDF matches the form.') : '';
+    const pdfNote = curScan && curScan.fields ? ' ' + T('PDF matches the form.') : '';
     const ask = x.st === 'part' ? T('Thank you for your request. Grab can support up to {m} for events in {month}. Please lower your ask to {m} and send your request again.', { m: left, month })
       : x.st === 'wait' ? T('Thank you for your request. The budget for events in {month} is used up. Please make your ask smaller, then send your request again.', { month })
       : T('Thank you for your request. Please tell us how people will see Grab at your event, and add photos or links from your past events. Then send your request again.');
@@ -2154,7 +2292,10 @@ ${act === 'approve' ? `<section class="dterms" data-for="approve"><div><h3>${T('
     if (el.amount) el.amount.addEventListener('input', () => { if (!typed) el.note.value = defaultNote('approve', amt(), r); termsBox(); });
     $$('input[name=pkg]', f).forEach(rb => rb.addEventListener('change', () => {
       const p = rb.value !== '' ? packs[+rb.value] : null;
-      if (p && p.has) { el.amount.value = Math.round(p.price); el.amount.dispatchEvent(new Event('input')); } else termsBox();
+      const est = p ? pkgCost(r, p, S.rules) : null;
+      if (p && p.has && p.price > 0) { el.amount.value = Math.round(p.price); el.amount.dispatchEvent(new Event('input')); }
+      else if (est != null) { el.amount.value = Math.round(est); el.amount.dispatchEvent(new Event('input')); }
+      else termsBox();
     }));
     termsBox();
     const shut = () => { if (d.open) { if (d.close) d.close(); else d.open = false; } };
@@ -2273,11 +2414,13 @@ ${admin ? '<p class="err" id="err" role="alert"></p><div class="row-end"><button
     const f = $('#fRules');
     const sumNow = () => { $('#wsum').textContent = QS.reduce((t, x, i) => t + num(f.elements['w' + i].value), 0); };
     f.addEventListener('input', sumNow);
-    $('#rDefaults').addEventListener('click', () => {
-      DEF.weights.forEach((w, i) => { f.elements['w' + i].value = w; });
-      ['review_line', 'keep_pct', 'min_people', 'min_weeks', 'max_off', 'take_pct', 'rides_per_rider'].forEach(k => { f.elements[k].value = DEF[k]; });
-      sumNow();
-      toast(T('Defaults filled in. Save to apply them.'));
+    $('#rDefaults').addEventListener('click', async () => {
+      try {
+        await q(sb.rpc('reset_rules'));
+        await loadAll();
+        toast(T('Rules saved. Every request has a new score.'));
+        renderAdmin('rules');
+      } catch (e) { toast(friendly(e), true); }
     });
     f.addEventListener('submit', async ev => {
       ev.preventDefault();
@@ -2347,7 +2490,7 @@ ${admin ? '<p class="err" id="err" role="alert"></p><div class="row-end"><button
     example();
     f.addEventListener('input', example);
     $('#bDefaults').addEventListener('click', () => {
-      f.elements.budget.value = DEF.budget;
+      f.elements.budget.value = 2000;
       example();
       toast(T('Defaults filled in. Save to apply them.'));
     });
@@ -2679,6 +2822,9 @@ ${tabBar(ATABS.map(t => '<a href="#admin/' + t[0] + '" class="' + (t[0] === tab 
       if (!r || !ck || !ck.checked) return;
       ag.disabled = true; ck.disabled = true;
       try {
+        const snap = agreementSnapshot(r);
+        const updated = await q(sb.rpc('confirm_agreement', { p_request_id: r.id, p_version: AGREEMENT_VERSION, p_snapshot: snap }));
+        if (updated) Object.assign(r, updated);
         const body = AGREE_PREFIX + r.name + ' (' + money(r.approved_amount) + ').';
         const m = await q(sb.from('messages').insert({ request_id: r.id, sender_id: S.user.id, from_staff: false, body }).select().single());
         S.msgs.push(m);
