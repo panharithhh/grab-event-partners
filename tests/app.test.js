@@ -218,7 +218,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   await go(w, '#messages');
   check('the organizer has one chat with Grab, open at once', d.querySelectorAll('.tg-item').length === 1 && txt(d, '.tg-item .tg-name') === 'Grab' && txt(d, 'main h2') === 'Messages' && !!d.querySelector('[data-thread="' + river.id + '"]'), d.querySelectorAll('.tg-item').length);
   await go(w, '#new');
-  check('new request form opens', !!d.getElementById('fReq') && txt(d, '#live h2') === 'Instant check', txt(d, '#live h2'));
+  check('new request form opens', !!d.getElementById('fReq') && !!d.querySelector('#live .ticket.mini'), txt(d, '#live'));
   check('a new request starts empty, with grey hints', d.getElementById('r-type').value === '' && d.getElementById('r-date').value === '' && d.getElementById('r-people').value === '' && !d.querySelector('#r-aud input:checked') && d.getElementById('r-type').classList.contains('unset') && d.getElementById('r-date').classList.contains('unset'), [d.getElementById('r-type').value, d.getElementById('r-date').value, d.getElementById('r-people').value, d.querySelectorAll('#r-aud input:checked').length, d.querySelectorAll('#r-ages input:checked').length, d.getElementById('r-type').className].join('/'));
   submit(w, d.getElementById('fReq')); await sleep(60);
   setv(d, 'r-name', 'Test Film Night'); submit(w, d.getElementById('fReq')); await sleep(60);
@@ -332,7 +332,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   d.querySelector('[data-add-pack]').click(); await sleep(10);
   const p3 = packIds()[1];
   pickV(p3 + '-tier', 'silver'); setv(d, p3 + '-value', '800'); tick(p3 + '-b-intro'); setv(d, p3 + '-b-intro-text', 'We introduce Grab to 20 shops.');
-  check('instant check shows the 4 checks and no score', d.querySelectorAll('#live .checks li').length === 4 && !d.querySelector('#live .num') && !/score|points/i.test(txt(d, '#live')), txt(d, '#live'));
+  check('live preview shows the ticket and no score', !!d.querySelector('#live .ticket.mini') && !d.querySelector('#live .num') && !/score|points/i.test(txt(d, '#live')), txt(d, '#live'));
   submit(w, d.getElementById('fReq')); await sleep(250);
   check('new request saved and listed', d.querySelectorAll('.card.req').length === 2 && txt(d, '#toast').startsWith('Sent'), d.querySelectorAll('.card.req').length + ' / ' + txt(d, '#toast') + ' / ' + txt(d, '#err'));
   check('the newest request is at the top', txt(d, '.card.req h3') === 'Test Film Night', [...d.querySelectorAll('.card.req h3')].map(h => h.textContent).join(', '));

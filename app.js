@@ -1077,8 +1077,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
   const FORM_SECS = ['About the event', 'Who comes to your event', 'How guests get there', 'Shared goals and expected outcomes', 'Your offer to Grab', 'Support requested from Grab'];
   function liveHtml(v, c) {
     const name = v.name ? esc(v.name) : '<span class="empty-name">' + T('Event name') + '</span>';
-    return '<div class="card ticket mini" aria-hidden="true">' + stubHtml(v.event_date, v.event_date ? c.dt : null) + '<div class="tbody"><h3>' + name + '</h3><p class="meta">' + esc(v.venue || T('Venue')) + '</p></div></div>' +
-      '<div class="live-checks"><h2>' + T('Instant check') + '</h2><ul class="checks">' + c.checks.map(k => '<li class="' + (k[1] ? 'ok' : 'no') + '"><b>' + (k[1] ? T('Pass') : T('Fail')) + '</b> ' + esc(k[0]) + '</li>').join('') + '</ul></div>';
+    return '<div class="card ticket mini" aria-hidden="true">' + stubHtml(v.event_date, v.event_date ? c.dt : null) + '<div class="tbody"><h3>' + name + '</h3><p class="meta">' + esc(v.venue || T('Venue')) + '</p></div></div>';
   }
   // When an organizer sends a request again after Grab asked for details, the fields they changed are saved with it
   // (old and new values), so Grab staff check only those. Each field: its key, its label and how to show a value.

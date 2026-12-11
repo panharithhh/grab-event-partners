@@ -47,7 +47,6 @@ window.EP_KM = {
   "rival ride app sponsor": "មានកម្មវិធីជិះគូប្រជែងឧបត្ថម្ភ",
   "too few people": "មនុស្សតិចពេក",
 
-  "Instant check": "ពិនិត្យភ្លាមៗ",
   "Needs a decision": "ត្រូវសម្រេចចិត្ត",
   "All requests": "សំណើទាំងអស់",
   "Organizers": "អ្នករៀបចំ",
