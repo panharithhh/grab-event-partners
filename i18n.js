@@ -359,7 +359,6 @@ window.EP_KM = {
   "Sent {d}": "បានផ្ញើ {d}",
   "Budget": "ថវិកា",
   "Approved on": "អនុម័តនៅ",
-  "Set how much Grab gives each month and how the cost of each event is estimated.": "កំណត់ចំនួនថវិកាដែល Grab ផ្តល់ជារៀងរាល់ខែ និងរបៀបប៉ាន់ស្មានថ្លៃនៃព្រឹត្តិការណ៍នីមួយៗ។",
   "over the budget": "លើសថវិកា",
   "left in {month}": "នៅសល់ក្នុងខែ{month}",
   "Approved in {month}": "បានអនុម័តក្នុងខែ{month}",
@@ -368,7 +367,6 @@ window.EP_KM = {
   "Save budget": "រក្សាទុកថវិកា",
   "Budget saved. Cost estimates are updated.": "បានរក្សាទុកថវិកា។ ការប៉ាន់ស្មានថ្លៃត្រូវបានធ្វើបច្ចុប្បន្នភាពហើយ។",
   "Example: at an event of 1,000 people, about {n} guests use the link and take {r} rides, so Grab pays up to {c}.": "ឧទាហរណ៍៖ នៅព្រឹត្តិការណ៍ដែលមានមនុស្ស 1,000 នាក់ ភ្ញៀវប្រហែល {n} នាក់ប្រើតំណ ហើយជិះ {r} ដង ដូច្នេះ Grab ចំណាយមិនលើស {c}។",
-  "The monthly budget and ride costs are set in the <a href=\"#grab/budget\">Budget</a> tab.": "ថវិកាប្រចាំខែ និងថ្លៃជិះ ត្រូវបានកំណត់នៅក្នុងផ្ទាំង <a href=\"#grab/budget\">ថវិកា</a>។",
   "Open the Telegram bot": "បើកបូត Telegram",
   "This account has no organizer profile. Ask Grab staff for access.": "គណនីនេះមិនមានប្រវត្តិរូបអ្នករៀបចំទេ។ សូមស្នើសុំសិទ្ធិពីបុគ្គលិក Grab។",
   "You sign in with Telegram. Status: {s}.": "អ្នកចូលគណនីតាម Telegram។ ស្ថានភាព៖ {s}។",
@@ -630,7 +628,10 @@ window.EP_KM = {
   "to": "ដល់",
   "Get a new link in Telegram": "យកតំណថ្មីក្នុង Telegram",
   "The new link opens your account. Each link works once, for 15 minutes.": "តំណថ្មីនឹងបើកគណនីរបស់អ្នក។ តំណនីមួយៗប្រើបានតែម្តង ក្នុងរយៈពេល 15 នាទី។",
-  "Grab asked for details. These come back to the top when the organizer sends them again.": "Grab បានសុំព័ត៌មានបន្ថែម។ សំណើទាំងនេះនឹងត្រឡប់មកខាងលើវិញ នៅពេលអ្នករៀបចំផ្ញើវាម្តងទៀត។"
+  "Grab asked for details. These come back to the top when the organizer sends them again.": "Grab បានសុំព័ត៌មានបន្ថែម។ សំណើទាំងនេះនឹងត្រឡប់មកខាងលើវិញ នៅពេលអ្នករៀបចំផ្ញើវាម្តងទៀត។",
+  "Ride costs": "ថ្លៃជិះ",
+  "Set how much Grab gives each month. The Event Partner team sets the ride costs in the scoring rules.": "កំណត់ថវិកាដែល Grab ផ្តល់ជូនជារៀងរាល់ខែ។ ក្រុម Event Partner កំណត់ថ្លៃជិះនៅក្នុងច្បាប់ដាក់ពិន្ទុ។",
+  "The monthly budget is set in the <a href=\"#grab/budget\">Budget</a> tab.": "ថវិកាប្រចាំខែត្រូវបានកំណត់នៅផ្ទាំង <a href=\"#grab/budget\">ថវិកា</a>។"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

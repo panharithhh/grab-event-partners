@@ -663,3 +663,17 @@ alter table public.requests add column if not exists city text;
 alter table public.requests add column if not exists end_date date;
 alter table public.requests drop constraint if exists requests_end_date_check;
 alter table public.requests add constraint requests_end_date_check check (end_date is null or end_date >= event_date);
+
+-- The ride costs (max discount per ride, guests who use the link, rides per guest) are admin-only too.
+-- Grab staff set only the monthly budget.
+create or replace function public.guard_rules()
+returns trigger language plpgsql set search_path = ''
+as $$
+begin
+  if not public.is_admin() and (new.weights is distinct from old.weights or new.review_line is distinct from old.review_line
+     or new.keep_pct is distinct from old.keep_pct or new.min_people is distinct from old.min_people or new.min_weeks is distinct from old.min_weeks
+     or new.max_off is distinct from old.max_off or new.take_pct is distinct from old.take_pct or new.rides_per_rider is distinct from old.rides_per_rider) then
+    raise exception 'Only the Event Partner team can change the scoring rules and ride costs';
+  end if;
+  return new;
+end $$;

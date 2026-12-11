@@ -99,7 +99,7 @@ exports.makeFake = function makeFake(db) {
           rows.forEach(r => { Object.assign(r, this.p); r.status = 'submitted'; });
         } else if (this.t === 'organizers' && !isStaff() && 'verified' in this.p) return { data: null, error: { message: 'Only Grab staff can change verification' } };
         else if (this.t === 'rules' && !isStaff() && !isAdmin()) rows = [];
-        else if (this.t === 'rules' && !isAdmin() && ['weights', 'review_line', 'keep_pct', 'min_people', 'min_weeks'].some(k => k in this.p)) return { data: null, error: { message: 'Only the Event Partner team can change the scoring rules' } };
+        else if (this.t === 'rules' && !isAdmin() && ['weights', 'review_line', 'keep_pct', 'min_people', 'min_weeks', 'max_off', 'take_pct', 'rides_per_rider'].some(k => k in this.p)) return { data: null, error: { message: 'Only the Event Partner team can change the scoring rules' } };
         else rows.forEach(r => {
           const before = JSON.parse(JSON.stringify(r));
           Object.assign(r, this.p);

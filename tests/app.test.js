@@ -362,7 +362,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   await go(w, '#grab/results');
   check('there is no Results tab', !d.querySelector('.tabs a[href="#grab/results"]'));
   await go(w, '#grab/rules');
-  check('Grab staff can read the scoring rules but not change them', !d.getElementById('fRules') && !d.querySelector('#tab input') && txt(d, '.rules-ro .note') === 'Only the Event Partner team can change these rules.' && [...d.querySelectorAll('#tab .rov')].map(x => x.textContent).join() === '4,500,50,30,25,20,25,60' && !!d.querySelector('#tab a[href="#grab/budget"]'), [...d.querySelectorAll('#tab .rov')].map(x => x.textContent).join());
+  check('Grab staff can read the scoring rules but not change them', !d.getElementById('fRules') && !d.querySelector('#tab input') && txt(d, '.rules-ro .note') === 'Only the Event Partner team can change these rules.' && [...d.querySelectorAll('#tab .rov')].map(x => x.textContent).join() === '4,500,50,30,25,20,25,60,$1.50,15,2' && !!d.querySelector('#tab a[href="#grab/budget"]'), [...d.querySelectorAll('#tab .rov')].map(x => x.textContent).join());
   const blocked = await w.supabase.createClient().from('rules').update({ review_line: 10 }).eq('id', 1).select().single();
   check('the database refuses a rule change from Grab staff', db.rules[0].review_line === 60);
   await go(w, '#grab/budget');

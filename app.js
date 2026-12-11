@@ -1630,7 +1630,13 @@ ${admin ? '<form id="fRules" novalidate>' : '<div class="rules-ro"><p class="not
     <div class="set">
       <label>${T(FIELD.review_line)}${val('review_line', num(R.review_line), 'min="0" max="100"')}</label>
     </div>
-    ${admin ? '' : '<p class="small">' + T('The monthly budget and ride costs are set in the <a href="#grab/budget">Budget</a> tab.') + '</p>'}</div>
+    <h4 class="sub">${T('Ride costs')}</h4>
+    <div class="set">
+      <label>${T(FIELD.max_off)}${admin ? '<input name="max_off" type="number" min="0" step="0.25" value="' + num(R.max_off) + '">' : '<span class="rov">$' + num(R.max_off).toFixed(2) + '</span>'}</label>
+      <label>${T(FIELD.take_pct)}${val('take_pct', num(R.take_pct), 'min="0" max="100"')}</label>
+      <label>${T(FIELD.rides_per_rider)}${val('rides_per_rider', num(R.rides_per_rider), 'min="1" max="10" step="1"')}</label>
+    </div>
+    ${admin ? '' : '<p class="small">' + T('The monthly budget is set in the <a href="#grab/budget">Budget</a> tab.') + '</p>'}</div>
 </div>
 ${admin ? '<p class="err" id="err" role="alert"></p><div class="row-end"><button class="btn" type="button" id="rDefaults">' + T('Fill in the defaults') + '</button><button class="btn main" type="submit">' + T('Save rules') + '</button></div></form>' : '</div>'}`;
     if (!admin) return;
@@ -1639,7 +1645,7 @@ ${admin ? '<p class="err" id="err" role="alert"></p><div class="row-end"><button
     f.addEventListener('input', sumNow);
     $('#rDefaults').addEventListener('click', () => {
       DEF.weights.forEach((w, i) => { f.elements['w' + i].value = w; });
-      ['review_line', 'keep_pct', 'min_people', 'min_weeks'].forEach(k => { f.elements[k].value = DEF[k]; });
+      ['review_line', 'keep_pct', 'min_people', 'min_weeks', 'max_off', 'take_pct', 'rides_per_rider'].forEach(k => { f.elements[k].value = DEF[k]; });
       sumNow();
       toast(T('Defaults filled in. Save to apply them.'));
     });
@@ -1649,7 +1655,8 @@ ${admin ? '<p class="err" id="err" role="alert"></p><div class="row-end"><button
       const g = k => Number(f.elements[k].value);
       const patch = {
         weights: QS.map((x, i) => Math.max(0, Math.round(g('w' + i)) || 0)),
-        review_line: Math.round(g('review_line')), keep_pct: Math.round(g('keep_pct')), min_people: Math.round(g('min_people')), min_weeks: Math.round(g('min_weeks'))
+        review_line: Math.round(g('review_line')), keep_pct: Math.round(g('keep_pct')), min_people: Math.round(g('min_people')), min_weeks: Math.round(g('min_weeks')),
+        max_off: g('max_off'), take_pct: Math.round(g('take_pct')), rides_per_rider: Math.round(g('rides_per_rider'))
       };
       const bad = Object.entries(patch).find(([k, v]) => k !== 'weights' && (!isFinite(v) || v < 0));
       if (bad) { err.textContent = T('Check the value for {f}.', { f: T(FIELD[bad[0]]) }); return; }
@@ -1671,7 +1678,7 @@ ${admin ? '<p class="err" id="err" role="alert"></p><div class="row-end"><button
     const done = S.reqs.filter(r => r.status === 'approved' && r.reviewed_at && new Date(r.reviewed_at) >= monthStart())
       .sort((a, b) => new Date(b.reviewed_at) - new Date(a.reviewed_at));
     const H = { e: T('Event'), o: T('Organizer'), d: T('Approved on'), a: T('Amount') };
-    el.innerHTML = `<div class="sec-head"><h2 class="sr">${T('Budget')}</h2><p class="meta">${T('Set how much Grab gives each month and how the cost of each event is estimated.')}</p></div>
+    el.innerHTML = `<div class="sec-head"><h2 class="sr">${T('Budget')}</h2><p class="meta">${T('Set how much Grab gives each month. The Event Partner team sets the ride costs in the scoring rules.')}</p></div>
 <div class="budget">
   <div>
     <div class="insight">
@@ -1689,9 +1696,6 @@ ${admin ? '<p class="err" id="err" role="alert"></p><div class="row-end"><button
     <h3>${T('Budget settings')}</h3>
     <div class="set">
       <label class="wide">${T(FIELD.budget)}<input name="budget" type="number" min="0" step="100" value="${num(R.budget)}"></label>
-      <label>${T(FIELD.max_off)}<input name="max_off" type="number" min="0" step="0.25" value="${num(R.max_off)}"></label>
-      <label>${T(FIELD.take_pct)}<input name="take_pct" type="number" min="0" max="100" value="${num(R.take_pct)}"></label>
-      <label>${T(FIELD.rides_per_rider)}<input name="rides_per_rider" type="number" min="1" max="10" step="1" value="${num(R.rides_per_rider)}"></label>
     </div>
     <p class="small" id="bEx"></p>
     <p class="err" id="err" role="alert"></p>
@@ -1701,20 +1705,21 @@ ${admin ? '<p class="err" id="err" role="alert"></p><div class="row-end"><button
     const f = $('#fBudget'), g = k => Number(f.elements[k].value);
     // A worked example, so the settings read as money: what one event of 1,000 people would cost.
     const example = () => {
-      const riders = Math.round(1000 * num(R.keep_pct) / 100 * (g('take_pct') || 0) / 100), rides = riders * (g('rides_per_rider') || 0);
-      $('#bEx').textContent = T('Example: at an event of 1,000 people, about {n} guests use the link and take {r} rides, so Grab pays up to {c}.', { n: fmt(riders), r: fmt(rides), c: money(rides * (g('max_off') || 0)) });
+      // The ride costs come from the scoring rules, which the Event Partner team sets.
+      const riders = Math.round(1000 * num(R.keep_pct) / 100 * num(R.take_pct) / 100), rides = riders * num(R.rides_per_rider);
+      $('#bEx').textContent = T('Example: at an event of 1,000 people, about {n} guests use the link and take {r} rides, so Grab pays up to {c}.', { n: fmt(riders), r: fmt(rides), c: money(rides * num(R.max_off)) });
     };
     example();
     f.addEventListener('input', example);
     $('#bDefaults').addEventListener('click', () => {
-      ['budget', 'max_off', 'take_pct', 'rides_per_rider'].forEach(k => { f.elements[k].value = DEF[k]; });
+      f.elements.budget.value = DEF.budget;
       example();
       toast(T('Defaults filled in. Save to apply them.'));
     });
     f.addEventListener('submit', async ev => {
       ev.preventDefault();
       const btn = $('button[type=submit]', f), err = $('#err');
-      const patch = { budget: g('budget'), max_off: g('max_off'), take_pct: Math.round(g('take_pct')), rides_per_rider: g('rides_per_rider') };
+      const patch = { budget: g('budget') };
       const bad = Object.entries(patch).find(([k, v]) => !isFinite(v) || v < 0 || f.elements[k].value === '');
       if (bad) { err.textContent = T('Check the value for {f}.', { f: T(FIELD[bad[0]]) }); return; }
       err.textContent = '';
