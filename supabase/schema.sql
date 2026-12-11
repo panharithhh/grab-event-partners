@@ -656,3 +656,10 @@ create trigger guard_rules before update on public.rules for each row execute fu
 -- Sent again after Grab asked for details: when, and the fields the organizer changed ([field, old, new] each).
 alter table public.requests add column if not exists resent_at timestamptz;
 alter table public.requests add column if not exists changes jsonb;
+
+-- The city of the event (one of Grab's cities in Cambodia, or 'other'), and the last day of an event that runs for
+-- more than one day. The app sets in_area from the city.
+alter table public.requests add column if not exists city text;
+alter table public.requests add column if not exists end_date date;
+alter table public.requests drop constraint if exists requests_end_date_check;
+alter table public.requests add constraint requests_end_date_check check (end_date is null or end_date >= event_date);

@@ -4,7 +4,7 @@
 // the message itself. Its button opens the chat on the website, signed in. Telegram opens it in its own browser.
 // The button is a one-time link: it works once, within
 // 15 minutes (public.login_links keeps only a hash of it). After that, /link in the bot gives a new one.
-// Everyone else gets an email, also without the message itself.
+// Everyone else gets an email. An organizer's email does not show the message; Grab staff's email does.
 // The app calls it right after it saves a message. JWT verification stays on.
 //
 // Telegram uses TELEGRAM_BOT_TOKEN, the same secret as the tg-bot function.
@@ -96,13 +96,18 @@ Deno.serve(async (req: Request) => {
     else {
       const link = app + (m.kind === "info" ? "/#edit/" : m.from_staff ? "/#messages/" : "/#grab/messages/") + r.id;
       const open = m.kind === "info" ? "Edit and send again" : "Open the chat";
-      const subject = `New message from ${sender} about ${r.name}`;
-      // Like Telegram, the email does not show the message itself.
+      const subject = `[No reply] New message from ${sender} about ${r.name}`;
+      // To an organizer the email does not show the message itself, like Telegram. Grab staff get the message, so they
+      // know what is going on before they open the chat.
       const contact = (Deno.env.get("MAIL_REPLY_TO") || "").trim();
       const foot = "This email is sent automatically. Do not reply to it: answer in the chat in Event Partner." + (contact ? ` Other questions: ${contact}.` : "");
-      const text = `You have a new message in Event Partner from ${sender}, about ${r.name}.\n\n${open}: ${link}\n\n${foot}`;
+      const shown = m.from_staff ? "" : String(m.body || "").slice(0, 1000);
+      const text = `No reply: this is an automatic email from Event Partner.\n\nYou have a new message in Event Partner from ${sender}, about ${r.name}.` +
+        (shown ? `\n\n"${shown}"` : "") + `\n\n${open}: ${link}\n\n${foot}`;
       const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#1C1C1C">` +
+        `<p style="margin:0 0 16px;padding:8px 12px;border-radius:8px;background:#F2F2F2;font-size:13px;color:#4A4A4A">No reply: this is an automatic email from Event Partner.</p>` +
         `<p>You have a new message in Event Partner from <b>${esc(sender)}</b>, about <b>${esc(r.name)}</b>.</p>` +
+        (shown ? `<p style="margin:0 0 16px;padding:12px 14px;border-left:3px solid #00B14F;background:#F7F7F7;white-space:pre-wrap">${esc(shown)}</p>` : "") +
         `<p><a href="${esc(link)}" style="display:inline-block;background:#00B14F;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:bold">${open}</a></p>` +
         `<p style="margin-top:24px;font-size:13px;color:#6B6B6B">${esc(foot)}</p></div>`;
       email = await send(emailTo, subject, text, html);

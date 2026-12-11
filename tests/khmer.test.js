@@ -136,7 +136,7 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   await go(w, '#past'); left = leftovers(d, allow()); check('Khmer organizer tab "past" has no English left', !left.length, left.join(' '));
   await go(w, '');
   await go(w, '#new');
-  setv(d, 'r-name', 'Test KM Night');
+  setv(d, 'r-name', 'Test KM Night'); setv(d, 'r-city', 'Siem Reap');
   await clickLang(w, 'en'); check('switch to English on the form keeps the name', d.getElementById('r-name').value === 'Test KM Night' && txt(d, 'h1') === 'Ask Grab to support your event');
   await clickLang(w, 'km'); check('switch back to Khmer keeps the name', d.getElementById('r-name').value === 'Test KM Night' && txt(d, '#live h2') === KM['Instant check'], txt(d, '#live h2'));
   left = leftovers(d, allow()); check('Khmer request form has no English left', !left.length, left.join(' '));

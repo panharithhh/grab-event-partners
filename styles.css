@@ -642,3 +642,5 @@ html[lang=km] .stub .dd{line-height:1.1}
 td .rov{font-size:16px}
 .chg{margin:0;padding:0;list-style:none;display:grid;gap:4px}
 .chg li{padding:4px 10px;border-radius:8px;background:var(--amberbg);color:var(--ink);font-size:14px}
+.f .hint.above{display:block;margin:-2px 0 8px}
+.two>.f{align-self:start}

@@ -118,7 +118,13 @@
   /* ---------- scoring model ---------- */
   const TYPES = [N('Education or university'), N('Concert or festival'), N('Tech or business'), N('Sports'), N('Community market'), N('Car or motor show'), N('Other')];
   const AUD = [[N('Mostly students or young adults'), 5], [N('Young workers, 25 to 35'), 4], [N('Mixed public'), 3], [N('Mostly tourists'), 2], [N('Families who drive together'), 1], [N('Car owners or drivers'), 0]];
-  const YNG = [[N('75% or more'), 5], [N('50 to 75%'), 4], [N('25 to 50%'), 2], [N('Less than 25%'), 1]];
+  const YNG = [[N('Most of them: 75% or more'), 5], [N('More than half: 50 to 75%'), 4], [N('Some: 25 to 50%'), 2], [N('A few: less than 25%'), 1]];
+  // The cities where Grab runs in Cambodia (grab.com/kh/locations). A city outside this list fails the service-area check.
+  const CITIES = [N('Phnom Penh'), N('Siem Reap'), N('Sihanoukville'), N('Battambang'), N('Kampot'), N('Bavet'), N('Kampong Cham'), N('Kampong Chhnang'),
+    N('Kampong Speu'), N('Kampong Thom'), N('Kandal'), N('Koh Kong'), N('Kratie'), N('Mondul Kiri'), N('Poipet'), N('Preah Vihear'), N('Pursat'),
+    N('Ratanak Kiri'), N('Serei Saophoan'), N('Stung Treng'), N('Takeo')];
+  const OTHER_CITY = 'other';
+  const cityName = c => (!c ? '' : c === OTHER_CITY ? T('Another city') : T(c));
   const PARK = [[N('Easy and free'), 0], [N('Limited'), 2], [N('Very hard or none'), 3]];
   const END = [[N('Before 6 pm'), 0], [N('6 to 9 pm'), 1], [N('After 9 pm'), 2]];
   const VIS = [[N('Booth on the main walking path'), 2], [N('Stage slot or mention'), 1], [N('Grab logo on posters and tickets'), 1], [N('Grab pickup point at the venue'), 1]];
@@ -977,9 +983,9 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
   // (old and new values), so Grab staff check only those. Each field: its key, its label and how to show a value.
   const yesNo = v => (v ? T('Yes') : T('No'));
   const CHANGES = [
-    ['name', N('Event name'), v => v], ['event_type', N('Event type'), v => (TYPES[v] ? T(TYPES[v]) : '')], ['event_date', N('Event date'), v => (v ? fdate(v) : '')],
+    ['name', N('Event name'), v => v], ['event_type', N('Event type'), v => (TYPES[v] ? T(TYPES[v]) : '')], ['event_date', N('Event date'), v => (v ? fdate(v) : '')], ['end_date', N('End date'), v => (v ? fdate(v) : '')], ['city', N('City'), cityName],
     ['ends', N('Event ends'), v => optLabel(END, v)], ['venue', N('Venue'), v => v], ['people', N('People expected'), v => fmt(v)],
-    ['in_area', N("Inside Grab's area?"), yesNo], ['rival_sponsor', N('Does another ride app sponsor this event?'), yesNo],
+    ['rival_sponsor', N('Does another ride app sponsor this event?'), yesNo],
     ['audience', N('Who attends'), v => optLabel(AUD, v)], ['under25', N('Attendees under 25'), v => optLabel(YNG, v)], ['parking', N('Parking'), v => optLabel(PARK, v)],
     ['visibility', N('Brand visibility'), v => (v || []).map(i => (VIS[i] ? T(VIS[i][0]) : '')).filter(Boolean).join(', ')],
     ['ask_rides', N('Ride discounts for your guests'), yesNo], ['ask_app', N('Promotion of your event in the Grab app'), yesNo], ['booth_fee', N('Booth fee for Grab to pay ($)'), v => money(v)],
@@ -1062,7 +1068,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
   function renderForm(id) {
     const ex = id ? S.reqs.find(r => r.id === id) : null;
     if (id && (!ex || !['submitted', 'info'].includes(ex.status))) { toast(T('This request can no longer be edited.'), true); location.hash = ''; return; }
-    const d = ex || { name: '', event_type: 0, event_date: inDays(42), venue: '', in_area: true, rival_sponsor: false, people: 1000, audience: 5, under25: 4, parking: 2, ends: 1, proof: 4, visibility: [0], ask_rides: true, booth_fee: 0, ask_app: false, proof_link: '', notes: '' };
+    const d = ex || { name: '', event_type: 0, event_date: inDays(42), end_date: '', city: '', venue: '', in_area: true, rival_sponsor: false, people: 1000, audience: 5, under25: 4, parking: 2, ends: 1, proof: 4, visibility: [0], ask_rides: true, booth_fee: 0, ask_app: false, proof_link: '', notes: '' };
     const parsedBrand = parseBrandNote(d.brand_note, d.visibility);
     const sub = ex && ex.status === 'info' && ex.decision_note ? T('Grab asked: {q}', { q: esc(ex.decision_note) }) : T('Takes about five minutes.');
     // One form section per scored question: its title and an optional free-text box. Organizers never see the points.
@@ -1078,16 +1084,19 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         <div class="f"><label for="r-type">${T('Event type')}</label><select id="r-type">${TYPES.map((t, i) => opt(i, T(t), d.event_type)).join('')}</select></div>
         <div class="f"><label for="r-date">${T('Event date')}</label><input id="r-date" type="date" value="${esc(d.event_date)}"></div>
       </div>
-      <div class="f"><label for="r-venue">${T('Venue')}</label><input id="r-venue" maxlength="160" placeholder="${esc(T('For example, Riverside Park stage, Phnom Penh'))}" value="${esc(d.venue)}"></div>
+      <div class="two">
+        <div class="f"><label for="r-end">${T('End date (optional)')}</label><input id="r-end" type="date" value="${esc(d.end_date || '')}"><span class="hint">${T('Only if the event runs for more than one day.')}</span></div>
+        <div class="f"><label for="r-city">${T('City')}</label><select id="r-city"><option value="">${T('Choose a city')}</option>${CITIES.map(c => opt(c, T(c), d.city)).join('')}${opt(OTHER_CITY, T('Another city'), d.city)}</select></div>
+      </div>
+      <div class="f"><label for="r-venue">${T('Venue')}</label><input id="r-venue" maxlength="160" placeholder="${esc(T('For example, Riverside Park stage'))}" value="${esc(d.venue)}"></div>
       <div class="two">
         <div class="f"><label for="r-people">${T('People expected')}</label><input id="r-people" type="number" min="1" step="50" inputmode="numeric" value="${esc(d.people)}"></div>
-        <div class="f"><label for="r-area">${T("Inside Grab's area?")}</label><select id="r-area">${opt(1, T('Yes'), d.in_area ? 1 : 0)}${opt(0, T('No'), d.in_area ? 1 : 0)}</select></div>
+        <div class="f"><label for="r-rival">${T('Does another ride app sponsor this event?')}</label><select id="r-rival">${opt(0, T('No'), d.rival_sponsor ? 1 : 0)}${opt(1, T('Yes'), d.rival_sponsor ? 1 : 0)}</select></div>
       </div>
-      <div class="f"><label for="r-rival">${T('Does another ride app sponsor this event?')}</label><select id="r-rival">${opt(0, T('No'), d.rival_sponsor ? 1 : 0)}${opt(1, T('Yes'), d.rival_sponsor ? 1 : 0)}</select></div>
     </div>
     <div class="formsec">${secHead(0)}
       <div class="f"><label for="r-aud">${T('Who attends')}</label><select id="r-aud">${AUD.map(o => opt(o[1], T(o[0]), d.audience)).join('')}</select></div>
-      <div class="f"><label for="r-u25">${T('Attendees under 25')}</label><select id="r-u25">${YNG.map(o => opt(o[1], T(o[0]), d.under25)).join('')}</select></div>
+      <div class="f"><label for="r-u25">${T('How many of your guests are under 25 years old?')}</label><span class="hint above">${T('Your best guess, from past events or ticket sales. People under 25 use Grab the most.')}</span><select id="r-u25">${YNG.map(o => opt(o[1], T(o[0]), d.under25)).join('')}</select></div>
       ${noteBox(0, T('More about your audience (optional)'), T('For example, a university club with 3,000 members.'))}
     </div>
     <div class="formsec">${secHead(1)}
@@ -1154,8 +1163,8 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       const vt = readVis();
       const v = {
         created_at: ex ? ex.created_at : null,
-        name: val('r-name').trim(), event_type: +val('r-type'), event_date: val('r-date'), venue: val('r-venue').trim(),
-        people: Math.max(0, Math.round(+val('r-people') || 0)), in_area: val('r-area') === '1', rival_sponsor: val('r-rival') === '1',
+        name: val('r-name').trim(), event_type: +val('r-type'), event_date: val('r-date'), end_date: val('r-end') || null, city: val('r-city'), venue: val('r-venue').trim(),
+        people: Math.max(0, Math.round(+val('r-people') || 0)), in_area: val('r-city') ? val('r-city') !== OTHER_CITY : !!(ex && ex.in_area), rival_sponsor: val('r-rival') === '1',
         audience: +val('r-aud'), under25: +val('r-u25'), parking: +val('r-park'), ends: +val('r-ends'), proof: ex ? num(ex.proof) : 0,
         proof_link: ex ? ex.proof_link || '' : '', visibility: vt.vis,
         ask_rides: $('#r-rides').checked, ask_app: $('#r-app').checked, booth_fee: Math.max(0, Math.round(+val('r-booth') || 0)),
@@ -1272,6 +1281,9 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       const btn = $('button[type=submit]', f), err = $('#err'), v = read();
       const bad = v.name.length < 2 ? ['r-name', T('Add the event name.')]
         : !v.event_date ? ['r-date', T('Add the event date.')]
+        : v.end_date && v.end_date < v.event_date ? ['r-end', T('The end date must be on or after the event date.')]
+        // A request sent before the city question keeps its old answer until the organizer picks a city.
+        : !v.city && !(ex && !ex.city) ? ['r-city', T('Choose the city.')]
         : v.venue.length < 2 ? ['r-venue', T('Add the venue.')]
         : v.people < 1 ? ['r-people', T('Add how many people you expect.')]
         : null;
@@ -1453,7 +1465,8 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
     const pick = optLabel;
     const o = S.orgs.find(x => x.id === r.organizer_id) || (S.me && S.me.id === r.organizer_id ? S.me : {});
     const facts = [
-      [T('Event type'), TYPES[r.event_type] ? T(TYPES[r.event_type]) : ''], [T('Date'), fdate(r.event_date)], [T('Event ends'), pick(END, r.ends)],
+      [T('Event type'), TYPES[r.event_type] ? T(TYPES[r.event_type]) : ''], [T('Date'), fdate(r.event_date) + (r.end_date && r.end_date !== r.event_date ? ' ' + T('to') + ' ' + fdate(r.end_date) : '')], [T('Event ends'), pick(END, r.ends)],
+      [T('City'), cityName(r.city)],
       [T('Venue'), r.venue || T('Venue not given')], [T('People expected'), fmt(r.people)], [T('Who attends'), pick(AUD, r.audience)],
       [T('Attendees under 25'), pick(YNG, r.under25)], [T('Parking'), pick(PARK, r.parking)],
       r.est_reach != null || r.est_rides != null ? [T("Organizer's estimate"), T('{a} people see Grab, {b} Grab rides', { a: r.est_reach != null ? fmt(r.est_reach) : '?', b: r.est_rides != null ? fmt(r.est_rides) : '?' }), true] : null,

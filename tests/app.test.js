@@ -187,7 +187,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('the organizer has one chat with Grab, open at once', d.querySelectorAll('.tg-item').length === 1 && txt(d, '.tg-item .tg-name') === 'Grab' && txt(d, 'main h2') === 'Messages' && !!d.querySelector('[data-thread="' + river.id + '"]'), d.querySelectorAll('.tg-item').length);
   await go(w, '#new');
   check('new request form opens', !!d.getElementById('fReq') && txt(d, '#live h2') === 'Instant check', txt(d, '#live h2'));
-  setv(d, 'r-name', 'Test Film Night'); setv(d, 'r-venue', 'Cinema hall, Phnom Penh'); setv(d, 'r-people', '2000'); setv(d, 'r-booth', '200');
+  setv(d, 'r-name', 'Test Film Night'); setv(d, 'r-venue', 'Cinema hall'); setv(d, 'r-city', 'Phnom Penh'); setv(d, 'r-people', '2000'); setv(d, 'r-booth', '200');
   const heads = [...d.querySelectorAll('#fReq .formsec h2')].map(x => x.textContent);
   check('form has the questions, with brand visibility and measurable value under What Grab gets, and no points', heads.slice(1, 5).join(' | ') === 'Audience fit | Likely mobility demand | What Grab gets | What you ask from Grab' && [...d.querySelectorAll('#fReq h3.sub')].map(h => h.textContent).join() === 'Brand visibility,Measurable value' && !d.getElementById('r-proof') && !d.getElementById('r-plink') && !!d.getElementById('r-reach') && !!d.getElementById('r-erides') && !/points|\+\d/.test(d.getElementById('fReq').textContent), heads.join(' | '));
   setv(d, 'r-n3', 'A Grab photo booth at the entrance.');
@@ -212,6 +212,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('the ticket shows the day it was sent', /^Sent \d{1,2} [A-Z][a-z]{2}/.test(txt(d, '.card.req .tl li')), txt(d, '.card.req .tl li'));
   const mine = db.requests.find(r => r.name === 'Test Film Night');
   check('stored with booth fee, owner and the estimates', mine && mine.est_reach === 2500 && mine.est_rides === 300 && mine.booth_fee === 200 && mine.organizer_id === river.id && mine.status === 'submitted');
+  check('the city is stored, and a Grab city counts as inside the service area', mine.city === 'Phnom Penh' && mine.in_area === true && mine.end_date == null, mine.city + ' ' + mine.in_area);
   check('PDF is uploaded into the organizer folder', mine && mine.doc_name === 'film-night-plan.pdf' && mine.doc_path.startsWith(mine.organizer_id + '/') && (db.files || {})[mine.doc_path] === 'film-night-plan.pdf', mine && mine.doc_path);
   check('brand photos are uploaded into the organizer folder', mine && mine.brand_images.length === 2 && mine.brand_images.every(p => p.startsWith(mine.organizer_id + '/')) && /\.jpg$/.test(mine.brand_images[0]) && /\.png$/.test(mine.brand_images[1]) && (db.files || {})[mine.brand_images[0]] === 'booth.jpg', mine && JSON.stringify(mine.brand_images));
   check('the organizer sees the photos on the request', d.querySelectorAll('.card.req .shots .shot').length === 2);
