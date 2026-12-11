@@ -973,8 +973,9 @@
   }
   // The items the organizer ticks one by one, from the terms drawn just before (termsHtml fills TERMS_LISTS).
   function agreeItems(r) {
-    const L = TERMS_LISTS[r.id] || { gets: [], gives: [], terms: [] };
+    const L = TERMS_LISTS[r.id] || { shared: [], gets: [], gives: [], terms: [] };
     return [].concat(
+      (L.shared || []).map(x => ({ group: 'shared', text: x })),
       L.gives.map(x => ({ group: 'gives', text: x })),
       L.gets.map(x => ({ group: 'gets', text: x })),
       L.terms.map(x => ({ group: 'terms', text: x })));
@@ -993,7 +994,7 @@
     if (agreedOf(r)) return agreeProofHtml(r);
     if (S.role !== 'organizer') return '<p class="meta agree-wait">' + T('Waiting for the organizer to confirm the agreement.') + '</p>';
     const items = agreeItems(r), id = esc(r.id);
-    const HEAD = { gives: T('Grab gives'), gets: T('Grab gets'), terms: T('Terms and conditions') };
+    const HEAD = { shared: T('Shared goals and expected outcomes'), gives: T('Grab gives'), gets: T('Grab gets'), terms: T('Terms and conditions') };
     let group = '';
     const rows = items.map((x, i) => {
       const h = x.group !== group ? '<p class="agree-h">' + HEAD[x.group] + '</p>' : '';
@@ -2155,7 +2156,8 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
     const gets = chosen ? chosen.benefits.slice() : prop ? packs.map(p => p.name + ': ' + p.benefits.join('; ')) : pk.std.map((x, i) => ({ label: x.label || T(VIS[i][0]), cols: x.cols })).concat(pk.custom).filter(x => x.label && x.cols.some(Boolean))
       .map(x => x.label + (named ? ' (' + pk.tiers.filter((t, i) => x.cols[i]).map(t => t.name || T('Package tier')).join(', ') + ')' : ''));
     if (pk.note) gets.push(pk.note);
-    TERMS_LISTS[r.id] = { gets: gets.slice(), gives: gives.slice(), terms: TERMS.filter((t, i) => i !== 2 || gets.length).map(t => T(t)) };
+    const shared = prop && Array.isArray(r.proposal.shared) ? r.proposal.shared.filter(Boolean) : [];
+    TERMS_LISTS[r.id] = { shared: shared.slice(), gets: gets.slice(), gives: gives.slice(), terms: TERMS.filter((t, i) => i !== 2 || gets.length).map(t => T(t)) };
     const list = a => '<ul>' + a.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>';
     const fact = (k, v, wide) => '<div' + (wide ? ' class="wide"' : '') + '><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>';
     // Everything the organizer told Grab in the request, so both sides agree on the same facts.
@@ -2174,7 +2176,7 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
       '<div class="pass-top"><div class="pass-ev"><span class="pass-k">' + T('Grab support') + '</span><b>' + esc(r.name) + '</b>' + (org ? '<span>' + esc(org) + '</span>' : '') + '</div>' +
       '<div class="pass-amt"><span>' + T('up to') + '</span><b class="num">' + money(amount) + '</b></div></div>' +
       '<div class="pass-body"><dl class="pass-facts">' + facts.map(x => fact(x[0], x[1], x[2])).join('') + '</dl>' +
-      '<div class="pass-x">' + (gets.length ? '<div><h5>' + T('Grab gets') + '</h5>' + list(gets) + '</div>' : '') + (gives.length ? '<div><h5>' + T('Grab gives') + '</h5>' + list(gives) + '</div>' : '') + '</div></div></div>' +
+      '<div class="pass-x">' + (shared.length ? '<div><h5>' + T('Shared goals and expected outcomes') + '</h5>' + list(shared) + '</div>' : '') + (gets.length ? '<div><h5>' + T('Grab gets') + '</h5>' + list(gets) + '</div>' : '') + (gives.length ? '<div><h5>' + T('Grab gives') + '</h5>' + list(gives) + '</div>' : '') + '</div></div></div>' +
       '<ol class="tlist">' + TERMS.filter((t, i) => i !== 2 || gets.length).map(t => '<li>' + T(t) + '</li>').join('') + '</ol></div>';
   }
   function pdfDiffs(r, f) {
