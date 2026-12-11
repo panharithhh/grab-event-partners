@@ -183,12 +183,6 @@
   const VIS = [[N('Booth on the main walking path'), 2], [N('Stage slot or mention'), 1], [N('Grab logo on posters and tickets'), 1], [N('Grab pickup point at the venue'), 1]];
   // The label of a scored answer, from its points.
   const optLabel = (opts, v) => { const o = opts.find(x => x[1] === num(v)); return o ? T(o[0]) : ''; };
-  const VIS_EX = [
-    N('eg. Booth on main path'),
-    N('eg. Stage mention'),
-    N('eg. Logo on posters'),
-    N('eg. Grab pickup point')
-  ];
   // The four scored questions, in the same order as the weights. Each one earns 0 to 5 points.
   // The last item is the organizer's optional free-text field for that question. It does not change the score.
   const QS = [
@@ -1092,7 +1086,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     ['ask_rides', N('Ride discounts for your guests'), yesNo], ['ask_app', N('Promotion of your event in the Grab app'), yesNo], ['booth_fee', N('Booth fee for Grab to pay ($)'), v => money(v)],
     ['est_reach', N('People who will see Grab (optional)'), v => (v == null ? '' : fmt(v))], ['est_rides', N('Grab rides you expect (optional)'), v => (v == null ? '' : fmt(v))],
     ['audience_note', N('Audience fit'), v => v], ['travel_note', N('Likely mobility demand'), v => v], ['measure_note', N('Measurable value'), v => v], ['brand_note', N('Brand visibility'), v => v],
-    ['doc_name', N('Document'), v => v], ['brand_images', N('Brand photos'), v => String((v || []).length)]
+    ['doc_name', N('Document'), v => v], ['proposal', N('Packages'), v => (isProp(v) ? v.packs.map((p, i) => packName(p, i) + (p.value != null ? ' ' + usd(p.value) : '')).join(', ') : '')], ['brand_images', N('Brand photos'), v => String((v || []).length)]
   ];
   const blank = v => (v == null || v === '' || (Array.isArray(v) && !v.length) ? null : v);
   const same = (a, b) => JSON.stringify(blank(a)) === JSON.stringify(blank(b));
@@ -1137,27 +1131,270 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     return { tiers, std, custom, note: extra.join('\n') };
   }
   // The price of one tier, in dollars: what the organizer asks for that package.
-  const amtCellHtml = v => '<td class="pk-c" data-l="' + esc(T('Price ($)')) + '"><input type="number" class="pk-amt" min="0" step="10" inputmode="numeric" placeholder="0" aria-label="' + esc(T('Price ($)')) + '" value="' + esc(String(v || '').replace(/[^0-9.]/g, '')) + '"></td>';
-  const visCellHtml = (checked, tierLabel) => '<td class="pk-c" data-l="' + esc(tierLabel || T('Package tier')) + '"><input type="checkbox" class="vis-cell"' + (checked ? ' checked' : '') + ' aria-label="' + esc(T('Included')) + '"></td>';
-  const tierNameHtml = v => '<input type="text" class="pk-tier" maxlength="40" placeholder="' + esc(T('Tier name')) + '" aria-label="' + esc(T('Tier name')) + '" value="' + esc(v || '') + '">';
-  const visRowHtml = (label, ph, cols, stdIdx) => '<tr' + (stdIdx != null ? ' data-std="' + stdIdx + '"' : '') + '>' +
-    '<td data-l="' + esc(T('Benefits')) + '"><input type="text" class="pk-ben" maxlength="120" placeholder="' + esc(ph) + '" aria-label="' + esc(T('Benefits')) + '" value="' + esc(label) + '"></td>' +
-    cols.map(c => visCellHtml(c)).join('') +
-    '<td><button type="button" class="pk-del" aria-label="' + esc(T('Remove')) + '">&times;</button></td></tr>';
-  function visTableHtml(d) {
-    const p = parseBrandNote(d.brand_note, d.visibility);
-    const ths = p.tiers.map(t => '<th scope="col" class="pk-t"><div class="pk-th">' + tierNameHtml(t.name) +
-      (p.tiers.length > 1 ? '<button type="button" class="pk-del" data-del-tier aria-label="' + esc(T('Remove')) + '">&times;</button>' : '') + '</div></th>').join('');
-    const amtRow = '<tr class="pk-val-row pk-amt-row"><td class="pk-val-lbl" data-l="">' + T('Price ($)') + '</td>' + p.tiers.map(t => amtCellHtml(t.value)).join('') + '<td></td></tr>';
-    const benHead = '<tr class="pk-val-row"><td class="pk-val-lbl" data-l="">' + T('Benefits') + '</td>' +
-      p.tiers.map(() => '<td></td>').join('') + '<td></td></tr>';
-    const body = p.std.map((r, i) => visRowHtml(r.label, T(VIS_EX[i]), r.cols, i)).join('') +
-      p.custom.map(r => visRowHtml(r.label, T('eg. Social media post'), r.cols, null)).join('');
-    return '<fieldset id="r-vis">' +
-      '<div class="scroll"><table class="stack packs"><thead><tr><th scope="col">' + T('Sponsorship packages') + '</th>' + ths + '<th aria-hidden="true"></th></tr></thead>' +
-      '<tbody>' + amtRow + benHead + body + '</tbody></table></div>' +
-      '<div class="pk-acts"><button class="btn small" type="button" id="r-add-row">' + T('+ Add row') + '</button>' +
-      '<button class="btn small" type="button" id="r-add-tier">' + T('+ Add tier') + '</button></div></fieldset>';
+  /* ---------- the offer: shared benefits, packages, and the support asked for each package ---------- */
+  // Stored in requests.proposal ({ v: 2, shared, packs, support }). A request sent before it keeps its old package
+  // table in brand_note, and Grab still sees that one. Organizers ask: nothing here is approved or paid for yet.
+  const TIERS = [['exclusive', N('Exclusive')], ['diamond', N('Diamond')], ['gold', N('Gold')], ['silver', N('Silver')], ['regular', N('Regular')], ['other', N('Other')]];
+  const BENS = [
+    ['usage', N('Expected Grab usage')],
+    ['logo', N('Logo placement and branding'), N("Describe where Grab's logo will appear.")],
+    ['social', N('Social media, website or email promotion'), N('Describe the channels, content, and planned promotion.')],
+    ['stage', N('Stage mentions or speaking opportunities'), N('Describe the stage mentions or speaking opportunities included.')],
+    ['passes', N('Guest passes or hospitality for Grab representatives'), N('Describe the passes, seating, and hospitality included.')],
+    ['intro', N('Business or community introductions'), N('Describe the businesses or communities Grab could connect with.')]
+  ];
+  const SUPS = [['rides', N('Ride discounts for guests')], ['app', N('Promotion of your event in the Grab app')], ['booth', N('Booth fee paid by Grab')], ['other', N('Other in-kind support')]];
+  const IMG_MAX = 4;
+  const propId = () => Math.random().toString(36).slice(2, 10);
+  const newPack = () => ({ id: propId(), tier: '', custom: '', value: '', ben: {}, extra: [], cond: '' });
+  const newSupport = pkg => ({ id: propId(), pkg: pkg || '', types: {}, alt: '', alt_note: '' });
+  const isProp = p => !!(p && typeof p === 'object' && p.v === 2 && Array.isArray(p.packs));
+  const USD_RE = /^\d+(\.\d{1,2})?$/;
+  // The name of a package: its tier, or the custom name for Other. A package with no tier yet: Package 1, 2, ...
+  const tierName = k => { const t = TIERS.find(x => x[0] === k); return t ? T(t[1]) : ''; };
+  const packName = (p, i) => (p.tier === 'other' ? String(p.custom || '').trim() : p.tier ? tierName(p.tier) : '') || T('Package {n}', { n: i + 1 });
+  const usd = v => (v == null || v === '' ? '' : '$' + Number(v).toLocaleString('en-US', { minimumFractionDigits: Number(v) % 1 ? 2 : 0, maximumFractionDigits: 2 }));
+  // A saved offer back into the form. Hidden answers come back too, so they return if the box is ticked again.
+  function propDraftOf(saved) {
+    if (!isProp(saved)) { const p = newPack(); return { shared: [''], packs: [p], support: [newSupport(p.id)] }; }
+    const packs = saved.packs.map(p => ({ id: p.id || propId(), tier: p.tier || '', custom: p.name || '', value: p.value == null ? '' : String(p.value),
+      ben: Object.fromEntries(Object.entries(p.ben || {}).map(([k, b]) => [k, Object.assign({ on: true }, b, k === 'usage' ? { pct: b && b.pct != null ? String(b.pct) : '' } : {}, k === 'logo' ? { imgs: (b && b.imgs) || [], files: [] } : {})])),
+      extra: (p.extra || []).map(x => ({ id: propId(), name: x.name || '', text: x.text || '' })), cond: p.cond || '' }));
+    const support = (saved.support || []).map(s => ({ id: s.id || propId(), pkg: s.pkg || '', alt: s.alt === true ? 'yes' : s.alt === false ? 'no' : '', alt_note: s.alt_note || '',
+      types: Object.fromEntries(Object.entries(s.types || {}).map(([k, t]) => [k, Object.assign({ on: true }, t, { khr: t && t.khr != null ? String(t.khr) : '', usd: t && t.usd != null ? String(t.usd) : '' })])) }));
+    return { shared: (saved.shared || []).length ? saved.shared.slice() : [''], packs: packs.length ? packs : [newPack()], support };
+  }
+  // What is sent: only the boxes that are ticked, and only the answers that show. Blank is null, not 0.
+  function cleanProp(P) {
+    const ids = new Set(P.packs.map(p => p.id));
+    const txt = (s, n) => String(s || '').trim().slice(0, n);
+    const num2 = s => (String(s).trim() === '' || !USD_RE.test(String(s).trim()) ? null : Math.round(+s * 100) / 100);
+    const packs = P.packs.map(p => {
+      const ben = {};
+      BENS.forEach(([k]) => {
+        const b = p.ben[k];
+        if (!b || !b.on) return;
+        if (k === 'usage') { const s = String(b.pct ?? '').trim(); ben.usage = { pct: s === '' || isNaN(+s) ? null : Math.round(+s * 10) / 10 }; return; }
+        ben[k] = Object.assign({ text: txt(b.text, 600) }, k === 'logo' ? { imgs: (b.imgs || []).slice(0, IMG_MAX) } : {});
+      });
+      return { id: p.id, tier: p.tier || null, name: p.tier === 'other' ? txt(p.custom, 60) : null, value: num2(p.value), ben,
+        extra: p.extra.filter(x => txt(x.name, 80) || txt(x.text, 600)).map(x => ({ name: txt(x.name, 80), text: txt(x.text, 600) })), cond: txt(p.cond, 600) };
+    });
+    const support = P.support.filter(s => ids.has(s.pkg)).map(s => {
+      const types = {};
+      SUPS.forEach(([k]) => {
+        const t = s.types[k];
+        if (!t || !t.on) return;
+        if (k === 'rides') { const n = String(t.khr ?? '').trim(); types.rides = { khr: /^\d+$/.test(n) ? +n : null, text: txt(t.text, 600) }; }
+        else if (k === 'app') types.app = { text: txt(t.text, 600) };
+        else if (k === 'booth') types.booth = { usd: num2(t.usd ?? '') };
+        else types.other = { name: txt(t.name, 80), text: txt(t.text, 600), usd: num2(t.usd ?? '') };
+      });
+      return Object.assign({ id: s.id, pkg: s.pkg, types, alt: s.alt === 'yes' ? true : s.alt === 'no' ? false : null }, s.alt === 'yes' ? { alt_note: txt(s.alt_note, 600) } : {});
+    });
+    return { v: 2, shared: P.shared.map(x => txt(x, 600)).filter(Boolean), packs, support };
+  }
+  // The first thing to fix before sending, with the box it belongs to: [element id, message].
+  function propProblem(P) {
+    if (!P.shared.some(x => String(x).trim())) return ['sh-0', T('Describe at least one shared benefit.')];
+    for (let i = 0; i < P.packs.length; i++) {
+      const p = P.packs[i], id = 'pk-' + p.id;
+      if (!p.tier) return [id + '-tier', T('Choose a tier for {p}.', { p: packName(p, i) })];
+      if (p.tier === 'other' && !String(p.custom).trim()) return [id + '-custom', T('Add the custom package name.')];
+      const v = String(p.value).trim();
+      if (v === '') return [id + '-value', T('Add the requested value for {p}.', { p: packName(p, i) })];
+      if (!USD_RE.test(v)) return [id + '-value', T('Use a number of 0 or more, with up to 2 decimals. For example 500 or 499.50.')];
+      let done = 0;
+      for (const [k] of BENS) {
+        const b = p.ben[k];
+        if (!b || !b.on) continue;
+        if (k === 'usage') {
+          const s = String(b.pct ?? '').trim();
+          if (s === '') return [id + '-b-usage-pct', T('Add the percentage.')];
+          if (isNaN(+s) || +s < 0 || +s > 100) return [id + '-b-usage-pct', T('Use a percentage from 0 to 100.')];
+        } else if (!String(b.text || '').trim()) return [id + '-b-' + k + '-text', T('Describe this benefit.')];
+        done++;
+      }
+      for (const x of p.extra) {
+        const n = String(x.name).trim(), t = String(x.text).trim();
+        if (!n && !t) continue;
+        if (!n) return [id + '-x-' + x.id + '-name', T('Add the benefit name.')];
+        if (!t) return [id + '-x-' + x.id + '-text', T('Describe this benefit.')];
+        done++;
+      }
+      if (!done) return [id + '-b-usage', T('Tick at least one benefit for {p}, and fill it in.', { p: packName(p, i) })];
+    }
+    const ids = new Set(P.packs.map(p => p.id));
+    const live = P.support.filter(s => s.pkg === '' || ids.has(s.pkg));
+    if (!live.length) return ['sp-add', T('Add the support you need from Grab.')];
+    for (const s of live) {
+      const id = 'sp-' + s.id;
+      if (!s.pkg) return [id + '-pkg', T('Choose the package this support is for.')];
+      const on = SUPS.filter(([k]) => s.types[k] && s.types[k].on);
+      if (!on.length) return [id + '-t-rides', T('Tick at least one kind of support.')];
+      for (const [k] of on) {
+        const t = s.types[k];
+        if (k === 'rides' && String(t.khr ?? '').trim() !== '' && !/^\d+$/.test(String(t.khr).trim())) return [id + '-t-rides-khr', T('Use a whole number of riel, like 5000.')];
+        if (k === 'app' && !String(t.text || '').trim()) return [id + '-t-app-text', T('Describe the promotion you need.')];
+        if ((k === 'booth' || k === 'other') && String(t.usd ?? '').trim() !== '' && !USD_RE.test(String(t.usd).trim())) return [id + '-t-' + k + '-usd', T('Use a number of 0 or more, with up to 2 decimals. For example 500 or 499.50.')];
+        if (k === 'other' && !String(t.name || '').trim()) return [id + '-t-other-name', T('Add what the support is.')];
+        if (k === 'other' && !String(t.text || '').trim()) return [id + '-t-other-text', T('Describe this support.')];
+      }
+      if (!s.alt) return [id + '-alt-yes', T('Say if other support would work.')];
+      if (s.alt === 'yes' && !String(s.alt_note).trim()) return [id + '-alt-note', T('Describe what other support would work.')];
+    }
+    return null;
+  }
+  // The old columns that the score and the cost read, from the new offer. The score rules do not change.
+  function propLegacy(C) {
+    const types = C.support.map(s => s.types);
+    const vis = new Set();
+    C.packs.forEach(p => { if (p.ben.stage) vis.add(1); if (p.ben.logo) vis.add(2); });
+    return {
+      ask_rides: types.some(t => t.rides), ask_app: types.some(t => t.app),
+      // Packages are alternatives, so the booth fees are never added up: the cost estimate takes the biggest one.
+      booth_fee: Math.round(Math.max(0, ...types.map(t => (t.booth && t.booth.usd != null ? t.booth.usd : 0)))),
+      visibility: [...vis].sort()
+    };
+  }
+
+  // The form: one shared-benefit row each, one card per package, one support block per package.
+  const fe = (id, label, ctrl, opts = {}) => '<div class="f"' + (opts.wrap || '') + '><label for="' + id + '"' + (opts.req ? ' class="req"' : '') + '>' + label + '</label>' + (opts.above ? '<span class="hint above">' + opts.above + '</span>' : '') + ctrl + (opts.hint ? '<span class="hint">' + opts.hint + '</span>' : '') + '</div>';
+  const area = (id, path, value, ph, rows) => '<textarea id="' + id + '" class="short" data-p="' + path + '" maxlength="600"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + (rows ? ' rows="' + rows + '"' : '') + '>' + esc(value || '') + '</textarea>';
+  const unitIn = (id, path, value, unit, before, mode) => '<div class="unit' + (before ? '' : ' sfx') + '">' + (before ? '<span aria-hidden="true">' + unit + '</span>' : '') +
+    '<input id="' + id + '" type="text" inputmode="' + (mode || 'decimal') + '" data-p="' + path + '" value="' + esc(value == null ? '' : value) + '" autocomplete="off">' + (before ? '' : '<span aria-hidden="true">' + unit + '</span>') + '</div>';
+  function sharedHtml(P) {
+    return P.shared.map((s, i) => '<div class="rowx" data-id="sh' + i + '">' + area('sh-' + i, 'shared.' + i, s, T('Describe a shared benefit or expected outcome.')) +
+      (P.shared.length > 1 ? '<button type="button" class="btn small ghost" data-del-shared="' + i + '" aria-label="' + esc(T('Remove shared benefit {n}', { n: i + 1 })) + '">' + T('Remove') + '</button>' : '') + '</div>').join('');
+  }
+  function benefitHtml(p, k, label, prompt) {
+    const id = 'pk-' + p.id + '-b-' + k, b = p.ben[k] || {}, path = 'packs.' + p.id + '.ben.' + k;
+    let more = '';
+    if (b.on && k === 'usage') more = fe(id + '-pct', T('What percentage of attendees do you estimate will use Grab to travel to the event?'), unitIn(id + '-pct', path + '.pct', b.pct, '%', false), { req: true, hint: T('An estimate of attendee usage, not a confirmed number of incremental rides.') });
+    else if (b.on) {
+      more = fe(id + '-text', T(prompt), area(id + '-text', path + '.text', b.text), { req: true });
+      if (k === 'logo') {
+        const shots = (b.imgs || []).map((pth, j) => '<span class="shotx"><img alt="" data-img="' + esc(pth) + '"><button class="btn small" type="button" data-del-img="' + p.id + ':s:' + j + '">' + T('Remove') + '</button></span>')
+          .concat((b.files || []).map((x, j) => '<span class="shotx"><img alt="" src="' + esc(x.url) + '"><button class="btn small" type="button" data-del-img="' + p.id + ':f:' + j + '">' + T('Remove') + '</button></span>'));
+        more += fe(id + '-img', T('Upload placement images or mockups (optional)'), '<div class="shots edit"' + (shots.length ? '' : ' hidden') + '>' + shots.join('') + '</div><input id="' + id + '-img" type="file" accept="image/jpeg,image/png,image/webp" multiple data-logo-files="' + p.id + '">',
+          { hint: T('Up to 4 images, 5 MB each. They upload when you send the request.') + (b.files && b.files.length ? ' ' + T('{n} waiting to upload.', { n: b.files.length }) : '') });
+      }
+    }
+    return '<div class="ben' + (b.on ? ' on' : '') + '"><label class="ck"><input type="checkbox" id="' + id + '" data-p="' + path + '.on"' + (b.on ? ' checked' : '') + '> ' + T(label) + '</label>' + (more ? '<div class="ben-more">' + more + '</div>' : '') + '</div>';
+  }
+  function packHtml(P, p, i) {
+    const id = 'pk-' + p.id, path = 'packs.' + p.id;
+    return '<article class="pack" data-id="' + id + '">' +
+      '<div class="pack-h"><h3 data-pack-name="' + p.id + '">' + esc(packName(p, i)) + '</h3><span class="chip ok">' + T('In-kind only') + '</span>' +
+      (P.packs.length > 1 ? '<button type="button" class="btn small ghost" data-del-pack="' + p.id + '">' + T('Remove package') + '</button>' : '') + '</div>' +
+      '<div class="two">' + fe(id + '-tier', T('Package tier'), '<select id="' + id + '-tier" data-p="' + path + '.tier"><option value="">' + T('Choose a tier') + '</option>' + TIERS.map(t => opt(t[0], T(t[1]), p.tier)).join('') + '</select>', { req: true }) +
+      fe(id + '-value', T('Requested in-kind contribution value (USD)'), unitIn(id + '-value', path + '.value', p.value, '$', true), { req: true, hint: T("The value of the in-kind support you ask Grab for with this package. It is not cash.") }) + '</div>' +
+      (p.tier === 'other' ? fe(id + '-custom', T('Custom package name'), '<input id="' + id + '-custom" type="text" maxlength="60" data-p="' + path + '.custom" value="' + esc(p.custom) + '">', { req: true }) : '') +
+      '<fieldset class="f bens"><legend class="req">' + T('What benefits are included for Grab?') + '</legend>' +
+      BENS.map(b => benefitHtml(p, b[0], b[1], b[2])).join('') +
+      p.extra.map(x => '<div class="ben extra" data-id="' + id + '-x-' + x.id + '">' +
+        fe(id + '-x-' + x.id + '-name', T('Benefit name'), '<input id="' + id + '-x-' + x.id + '-name" type="text" maxlength="80" data-p="' + path + '.extra.' + x.id + '.name" value="' + esc(x.name) + '">', { req: true }) +
+        fe(id + '-x-' + x.id + '-text', T('Description'), area(id + '-x-' + x.id + '-text', path + '.extra.' + x.id + '.text', x.text), { req: true }) +
+        '<button type="button" class="btn small ghost" data-del-extra="' + p.id + ':' + x.id + '">' + T('Remove benefit') + '</button></div>').join('') +
+      '<button type="button" class="btn small" data-add-extra="' + p.id + '">' + T('+ Add another benefit') + '</button></fieldset>' +
+      fe(id + '-cond', T('Conditions or exclusivity (optional)'), area(id + '-cond', path + '.cond', p.cond, T('For example: Grab is the only ride app at the event.'))) +
+      '</article>';
+  }
+  function supportHtml(P, s) {
+    const id = 'sp-' + s.id, path = 'support.' + s.id, ix = P.packs.findIndex(p => p.id === s.pkg);
+    const taken = new Set(P.support.filter(x => x !== s && x.pkg).map(x => x.pkg));
+    const pkgSel = '<select id="' + id + '-pkg" data-p="' + path + '.pkg"><option value="">' + T('Choose a package') + '</option>' +
+      P.packs.map((p, i) => '<option value="' + esc(p.id) + '"' + (p.id === s.pkg ? ' selected' : '') + (taken.has(p.id) ? ' disabled' : '') + ' data-pack-opt="' + p.id + '">' + esc(packName(p, i)) + '</option>').join('') + '</select>';
+    const t = k => s.types[k] || {}, tp = k => path + '.types.' + k;
+    const more = k => {
+      const tid = id + '-t-' + k;
+      if (k === 'rides') return fe(tid + '-khr', T('Discount per ride (KHR, optional)'), unitIn(tid + '-khr', tp(k) + '.khr', t(k).khr, 'KHR', false, 'numeric'), { hint: T('A whole number of riel. Leave blank if you do not know yet.') }) +
+        fe(tid + '-text', T('Details (optional)'), area(tid + '-text', tp(k) + '.text', t(k).text, T('For example: for guests going to and from the venue on the event day.')));
+      if (k === 'app') return fe(tid + '-text', T('Describe the promotion you need'), area(tid + '-text', tp(k) + '.text', t(k).text), { req: true });
+      if (k === 'booth') return fe(tid + '-usd', T('Booth fee (USD, optional)'), unitIn(tid + '-usd', tp(k) + '.usd', t(k).usd, '$', true), { hint: T('Leave blank if you do not know it yet.') });
+      return fe(tid + '-name', T('What is the support?'), '<input id="' + tid + '-name" type="text" maxlength="80" data-p="' + tp(k) + '.name" value="' + esc(t(k).name || '') + '">', { req: true }) +
+        fe(tid + '-text', T('Description'), area(tid + '-text', tp(k) + '.text', t(k).text), { req: true }) +
+        fe(tid + '-usd', T('Value (USD, optional)'), unitIn(tid + '-usd', tp(k) + '.usd', t(k).usd, '$', true));
+    };
+    return '<article class="pack support" data-id="' + id + '">' +
+      '<div class="pack-h"><h3 data-support-name="' + s.id + '">' + esc(ix >= 0 ? T('Support for {p}', { p: packName(P.packs[ix], ix) }) : T('Support request')) + '</h3>' +
+      (P.support.length > 1 ? '<button type="button" class="btn small ghost" data-del-support="' + s.id + '">' + T('Remove') + '</button>' : '') + '</div>' +
+      fe(id + '-pkg', T('Which package is this support for?'), pkgSel, { req: true, hint: T('Each package can have one support request.') }) +
+      '<fieldset class="f bens"><legend class="req">' + T('What support do you need from Grab?') + '</legend>' +
+      SUPS.map(([k, label]) => '<div class="ben' + (t(k).on ? ' on' : '') + '"><label class="ck"><input type="checkbox" id="' + id + '-t-' + k + '" data-p="' + tp(k) + '.on"' + (t(k).on ? ' checked' : '') + '> ' + T(label) + '</label>' + (t(k).on ? '<div class="ben-more">' + more(k) + '</div>' : '') + '</div>').join('') + '</fieldset>' +
+      '<fieldset class="f"><legend class="req">' + T('If Grab cannot give this, would other support work?') + '</legend><div class="ckrow">' +
+      ['yes', 'no'].map(v => '<label class="ck"><input type="radio" id="' + id + '-alt-' + v + '" name="' + id + '-alt" value="' + v + '" data-p="' + path + '.alt"' + (s.alt === v ? ' checked' : '') + '> ' + (v === 'yes' ? T('Yes') : T('No')) + '</label>').join('') + '</div>' +
+      (s.alt === 'yes' ? fe(id + '-alt-note', T('What other support would work?'), area(id + '-alt-note', path + '.alt_note', s.alt_note), { req: true }) : '') + '</fieldset>' +
+      '</article>';
+  }
+  function offerHtml(P) {
+    const free = P.packs.some(p => !P.support.some(s => s.pkg === p.id)) || P.support.some(s => !s.pkg);
+    return {
+      shared: sharedHtml(P),
+      packs: P.packs.map((p, i) => packHtml(P, p, i)).join(''),
+      support: P.support.map(s => supportHtml(P, s)).join('') + (P.packs.length > P.support.length || !P.support.length ? '<button type="button" class="btn small" id="sp-add" data-add-support' + (free ? '' : ' disabled') + '>' + T('+ Add support for another package') + '</button>' : '')
+    };
+  }
+  // Puts a value from the form into the draft: "packs.<id>.ben.logo.text", "support.<id>.types.rides.khr", "shared.0".
+  function setPath(P, path, v) {
+    const seg = path.split('.');
+    let o = P;
+    for (let i = 0; i < seg.length - 1; i++) {
+      const s = seg[i];
+      o = Array.isArray(o) ? (/^\d+$/.test(s) ? o[+s] : o.find(x => x.id === s)) : (o[s] == null ? (o[s] = {}) : o[s]);
+      if (!o) return;
+    }
+    const last = seg[seg.length - 1];
+    if (Array.isArray(o)) { if (/^\d+$/.test(last)) o[+last] = v; } else o[last] = v;
+  }
+
+  // Grab's view of an offer: shared benefits, each package with its benefits and the support it asks for.
+  // Staff can pick packages to talk about. That only starts a discussion: approving stays the Approve button.
+  function benefitLines(p) {
+    const out = [];
+    BENS.forEach(([k, label]) => {
+      const b = p.ben[k];
+      if (!b) return;
+      if (k === 'usage') out.push({ label: T(label), text: b.pct != null ? T('{n}% of attendees (estimate)', { n: b.pct }) : '' });
+      else out.push({ label: T(label), text: b.text || '', imgs: k === 'logo' ? b.imgs || [] : [] });
+    });
+    (p.extra || []).forEach(x => out.push({ label: x.name, text: x.text }));
+    return out;
+  }
+  function supportLines(s) {
+    const out = [];
+    const t = s.types || {};
+    if (t.rides) out.push(T('Ride discounts for guests') + (t.rides.khr != null ? ': ' + T('{n} KHR per ride', { n: fmt(t.rides.khr) }) : '') + (t.rides.text ? '. ' + t.rides.text : ''));
+    if (t.app) out.push(T('Promotion of your event in the Grab app') + (t.app.text ? ': ' + t.app.text : ''));
+    if (t.booth) out.push(T('Booth fee paid by Grab') + ': ' + (t.booth.usd != null ? usd(t.booth.usd) : T('amount not known yet')));
+    if (t.other) out.push((t.other.name || T('Other in-kind support')) + (t.other.usd != null ? ' (' + usd(t.other.usd) + ')' : '') + (t.other.text ? ': ' + t.other.text : ''));
+    out.push(s.alt === true ? T('Other support would work: {t}', { t: s.alt_note || '' }) : s.alt === false ? T('Other support would not work.') : '');
+    return out.filter(Boolean);
+  }
+  function proposalHtml(r, staff) {
+    const P = r.proposal;
+    if (!isProp(P)) return '';
+    const picked = new Set(Array.isArray(r.discuss_packages) ? r.discuss_packages : []);
+    const li = a => '<ul class="plist">' + a.map(x => '<li>' + x + '</li>').join('') + '</ul>';
+    const packs = P.packs.map((p, i) => {
+      const s = (P.support || []).find(x => x.pkg === p.id);
+      const bens = benefitLines(p).map(b => '<b>' + esc(b.label) + '</b>' + (b.text ? ': ' + esc(b.text) : '') + (b.imgs && b.imgs.length ? shotsHtml(b.imgs) : ''));
+      return '<article class="pview">' +
+        '<div class="pack-h"><h5>' + (staff ? '<label class="ck pick-d"><input type="checkbox" name="discuss" value="' + esc(p.id) + '"' + (picked.has(p.id) ? ' checked' : '') + '> ' : '') + esc(packName(p, i)) + (staff ? '</label>' : '') + '</h5>' +
+        '<span class="chip ok">' + T('In-kind only') + '</span>' + (staff && picked.has(p.id) ? '<span class="chip warn">' + T('For discussion') + '</span>' : '') + '</div>' +
+        '<p class="meta">' + (p.value != null ? T('Requested in-kind value: {m}', { m: usd(p.value) }) : T('No value given')) + '</p>' +
+        (bens.length ? '<h6>' + T('Grab gets') + '</h6>' + li(bens) : '') +
+        (p.cond ? '<h6>' + T('Conditions or exclusivity') + '</h6><p>' + esc(p.cond) + '</p>' : '') +
+        '<h6>' + T('Support asked for this package') + '</h6>' + (s ? li(supportLines(s).map(esc)) : '<p class="meta">' + T('No support asked for this package.') + '</p>') +
+        '</article>';
+    }).join('');
+    return '<section class="offer-view">' +
+      (P.shared.length ? '<h4>' + T('Shared benefits') + '</h4>' + li(P.shared.map(esc)) : '') +
+      '<h4>' + T('Packages') + '</h4>' +
+      (staff ? '<form class="discuss" data-discuss="' + esc(r.id) + '"><p class="hint">' + T('Selecting packages starts a discussion; it does not confirm approval or funding.') + '</p>' : '') +
+      '<div class="pviews">' + packs + '</div>' +
+      (staff ? '<button class="btn small" type="submit">' + T('Select packages for discussion') + '</button></form>' : '') +
+      '</section>';
   }
 
   function renderForm(id) {
@@ -1165,6 +1402,10 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     if (id && (!ex || ex.status !== 'info')) { toast(T('This request can no longer be edited.'), true); location.hash = ''; return; }
     const d = ex || { name: '', event_type: '', event_date: '', end_date: '', city: '', venue: '', in_area: true, rival_sponsor: null, people: '', audience_groups: [], attend_source: null, attend_info: {}, main_group: null, main_share: null, intl: null, minors: null, age_groups: [], travel_modes: [], under25: null, parking: null, ends: 1, proof: 4, visibility: [0], ask_rides: true, booth_fee: 0, ask_app: false, proof_link: '', notes: '' };
     const parsedBrand = parseBrandNote(d.brand_note, d.visibility);
+    // The offer (sections 4 to 6) is kept in a draft, so a redraw or a language switch keeps what was typed.
+    const draftKey = id || 'new';
+    if (!S.offer || S.offer.key !== draftKey) S.offer = { key: draftKey, P: propDraftOf(ex && ex.proposal) };
+    const P = S.offer.P, OH = offerHtml(P);
     const sub = ex && ex.status === 'info' && ex.decision_note ? T('Grab asked: {q}', { q: esc(ex.decision_note) }) : T('Takes about five minutes.');
     // One form section per scored question: its title and an optional free-text box. Organizers never see the points.
     const secHead = i => '<h2>' + [T('Who comes to your event'), T('How guests get there')][i] + '</h2>';
@@ -1245,26 +1486,20 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       </div></div>
       ${noteBox(1, T('Anything else about how guests get there? (optional)'), T('For example: no bus stop nearby, or guests go home after midnight.'))}
     </div>
-    <div class="formsec"><h2>${T('What you give Grab')}</h2>
-      <h3 class="sub">${T('Where people will see Grab')}</h3>
-      ${visTableHtml(d)}
-      <div class="f"><label for="r-img">${T('Photos of where Grab will be seen (optional)')}</label>
-        <div class="shots edit" id="r-shots"></div>
-        <input id="r-img" type="file" accept="image/jpeg,image/png,image/webp" multiple>
-        <span class="hint">${T('Up to 4 photos, 5 MB each. For example: the booth spot, the stage, or sponsor logos at a past event.')}</span></div>
-      <h3 class="sub">${T('How many people Grab can reach')}</h3>
-      <div class="two">
-        <div class="f"><label for="r-reach">${T('How many people will see Grab? (optional)')}</label><input id="r-reach" type="number" min="0" step="50" inputmode="numeric" value="${d.est_reach == null ? '' : esc(d.est_reach)}"><span class="hint">${T('Your best guess is fine.')}</span></div>
-        <div class="f"><label for="r-erides">${T('How many Grab rides do you expect? (optional)')}</label><input id="r-erides" type="number" min="0" step="10" inputmode="numeric" value="${d.est_rides == null ? '' : esc(d.est_rides)}"><span class="hint">${T('Your best guess is fine.')}</span></div>
-      </div>
-      ${noteBox(3, T('Anything else you can give Grab? (optional)'), T('For example: a Grab photo booth, or a short survey of guests after the event.'))}
-    </div>
-    <div class="formsec"><h2>${T('What you need from Grab')}</h2>
-      <fieldset id="r-ask"><legend class="req">${T('Tick what you need')}</legend>
-        <label class="ck"><input type="checkbox" id="r-rides"${d.ask_rides ? ' checked' : ''}> ${T('Ride discounts for your guests')}</label>
-        <label class="ck"><input type="checkbox" id="r-app"${d.ask_app ? ' checked' : ''}> ${T('Promotion of your event in the Grab app')}</label>
+    <div class="formsec"><h2>${T('Shared goals and expected outcomes')}</h2>
+      <fieldset class="f" id="r-shared-f"><legend class="req">${T('How would this partnership benefit both your event and Grab?')}</legend>
+        <div id="r-shared">${OH.shared}</div>
+        <button type="button" class="btn small" data-add-shared>${T('+ Add another shared benefit')}</button>
       </fieldset>
-      <div class="f"><label for="r-booth">${T('Booth price, if Grab should pay for one ($)')}</label><input id="r-booth" type="number" min="0" step="10" value="${esc(num(d.booth_fee))}"><span class="hint">${T("Leave 0 if you don't need a booth. Grab pays the venue directly.")}</span></div>
+    </div>
+    <div class="formsec"><h2>${T('Your offer to Grab')}</h2>
+      <p class="hint above">${T('Create one or more packages describing what Grab receives in exchange for in-kind support.')}</p>
+      <div id="r-packs">${OH.packs}</div>
+      <button type="button" class="btn small" data-add-pack>${T('+ Add another package')}</button>
+    </div>
+    <div class="formsec"><h2>${T('Support requested from Grab')}</h2>
+      <p class="hint above">${T('Tell Grab what in-kind support you need for each package. Grab reviews every request, so nothing here is approved yet.')}</p>
+      <div id="r-support">${OH.support}</div>
     </div>
     <p class="err" id="err" role="alert"></p>
     <div class="row-end"><a class="btn" href="#">${T('Cancel')}</a><button class="btn main" type="submit">${ex ? T('Save and send') : T('Send request')}</button></div>
@@ -1272,28 +1507,6 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
   <aside class="live" id="live" aria-live="polite"></aside>
 </div></section></div>`;
     const val = k => $('#' + k).value;
-    const readVis = () => {
-      const amts = $$('#r-vis .pk-amt');
-      const tiers = $$('#r-vis thead .pk-tier').map((el, i) => { const a = amts[i] ? amts[i].value.trim() : ''; return { name: el.value.trim().replace(/[|():,]/g, ' ').trim(), value: a !== '' && +a >= 0 ? '$' + Math.round(+a) : '' }; });
-      const bRows = $$('#r-vis tbody tr:not(.pk-val-row)');
-      const vis = [];
-      bRows.forEach(tr => {
-        const std = tr.dataset.std;
-        if (std != null && $$('.vis-cell', tr).some(c => c.checked)) vis.push(+std);
-      });
-      const hasTable = tiers.some(t => t.name || t.value) || tiers.length > 1 || bRows.some(tr => tr.dataset.std == null || $('.pk-ben', tr).value.trim());
-      if (!hasTable) return { vis, note: '' };
-      const tierLabels = tiers.map((t, i) => t.name || ('Package ' + (i + 1)));
-      const head = 'Packages: ' + tierLabels.map((n, i) => n + (tiers[i].value ? ' (' + tiers[i].value + ')' : '')).join(' | ');
-      const lines = [head];
-      bRows.forEach(tr => {
-        const label = $('.pk-ben', tr).value.trim();
-        const picked = $$('.vis-cell', tr).map((c, i) => c.checked ? tierLabels[i] : '').filter(Boolean);
-        const prefix = tr.dataset.std == null ? '* ' : '- ';
-        if (label || picked.length) lines.push(prefix + (label || T('Benefits')) + ': ' + picked.join(', '));
-      });
-      return { vis, note: lines.join('\n') };
-    };
     // How they know the number: save only the boxes of the chosen answer.
     const nOrNull = id => (val(id) === '' ? null : Math.max(0, Math.round(+val(id) || 0)));
     const srcInfo = () => {
@@ -1317,7 +1530,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       return v.attend_source === 0 ? a.count == null || !a.date : v.attend_source === 1 ? !a.prev_name || !a.prev_date || a.prev_count == null
         : v.attend_source === 2 ? a.invited == null || a.confirmed == null : v.attend_source === 3 ? !a.why : false; };
     const read = () => {
-      const vt = readVis();
+      const C = cleanProp(P), L = propLegacy(C);
       const v = {
         created_at: ex ? ex.created_at : null,
         name: val('r-name').trim(), event_type: val('r-type') === '' ? null : +val('r-type'), event_date: val('r-date'), end_date: val('r-end') || null, city: val('r-city'), venue: val('r-venue').trim(),
@@ -1328,30 +1541,18 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         intl: val('r-intl') === '' ? null : +val('r-intl'), minors: val('r-minors') === '' ? null : +val('r-minors'), age_groups: $$('#r-ages input:checked').map(c => +c.value),
         travel_modes: $$('#r-travel input:checked').map(c => +c.value), arrival: flowOf('arrival'), departure: flowOf('departure'),
         pudo: val('r-pudo') === '' ? null : +val('r-pudo'), pudo_link: val('r-pudo') === '0' ? val('r-pudo-link').trim().slice(0, 300) : '', parking: val('r-park') === '' ? null : +val('r-park'), start_time: val('r-start') || null, end_time: val('r-endt') || null, ends: endsOf(val('r-endt'), ex), proof: ex ? num(ex.proof) : 0,
-        proof_link: ex ? ex.proof_link || '' : '', visibility: vt.vis,
-        ask_rides: $('#r-rides').checked, ask_app: $('#r-app').checked, booth_fee: Math.max(0, Math.round(+val('r-booth') || 0)),
-        est_reach: val('r-reach') === '' ? null : Math.max(0, Math.round(+val('r-reach') || 0)), est_rides: val('r-erides') === '' ? null : Math.max(0, Math.round(+val('r-erides') || 0))
+        proof_link: ex ? ex.proof_link || '' : '', visibility: L.visibility, ask_rides: L.ask_rides, ask_app: L.ask_app, booth_fee: L.booth_fee, proposal: C
       };
       QS.forEach((x, i) => {
         const el = $('#r-n' + i);
         const raw = el ? el.value.trim() : (d[x[3]] || '');
-        v[x[3]] = (i === 3 ? [vt.note, raw].filter(Boolean).join('\n') : raw).slice(0, NOTE_MAX);
+        v[x[3]] = raw.slice(0, NOTE_MAX);
       });
       v.audience = audScore(v.audience_groups);
       v.under25 = youngOf(v.age_groups);
       return v;
     };
     const f = $('#fReq');
-    const visBox = $('#r-vis');
-    const syncTierDel = () => {
-      const ths = $$('thead .pk-t', visBox);
-      ths.forEach(th => {
-        const boxEl = $('.pk-th', th);
-        let del = $('[data-del-tier]', th);
-        if (ths.length > 1 && !del) boxEl.insertAdjacentHTML('beforeend', '<button type="button" class="pk-del" data-del-tier aria-label="' + esc(T('Remove')) + '">&times;</button>');
-        else if (ths.length <= 1 && del) del.remove();
-      });
-    };
     // The largest-group list shows only the groups ticked above, plus Mixed and Not sure yet. The share shows after a group.
     // Arrival and departure: show the time boxes of the chosen answer. One time starts as the event start or end time.
     const syncFlow = k => {
@@ -1383,68 +1584,97 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     syncMain();
     $('#r-aud').addEventListener('change', syncMain);
     $('#r-main').addEventListener('change', syncMain);
-    $('#r-add-row').addEventListener('click', () => {
-      const cols = $$('thead .pk-t', visBox).map(() => false);
-      $('tbody', visBox).insertAdjacentHTML('beforeend', visRowHtml('', T('eg. Social media post'), cols, null));
-      draw();
-    });
-    $('#r-add-tier').addEventListener('click', () => {
-      const thLast = $('thead tr th:last-child', visBox);
-      thLast.insertAdjacentHTML('beforebegin', '<th scope="col" class="pk-t"><div class="pk-th">' + tierNameHtml('') + '</div></th>');
-      $$('.pk-val-row', visBox).forEach(tr => tr.lastElementChild.insertAdjacentHTML('beforebegin', tr.classList.contains('pk-amt-row') ? amtCellHtml('') : '<td></td>'));
-      $$('tbody tr:not(.pk-val-row)', visBox).forEach(tr => {
-        tr.lastElementChild.insertAdjacentHTML('beforebegin', visCellHtml(false));
-      });
-      syncTierDel();
-      draw();
-    });
 
-    visBox.addEventListener('click', ev => {
-      const delTier = ev.target.closest('[data-del-tier]');
-      if (delTier) {
-        const th = delTier.closest('th');
-        const idx = [...th.parentNode.children].indexOf(th);
-        th.remove();
-        $$('tbody tr', visBox).forEach(tr => { if (tr.children[idx]) tr.children[idx].remove(); });
-        syncTierDel();
-        draw();
-        return;
-      }
-      const delRow = ev.target.closest('.pk-del');
-      if (delRow) {
-        delRow.closest('tr').remove();
-        draw();
-      }
+    // The offer: typing goes into the draft. Ticking a box, a tier, a package or Yes or No draws the offer again.
+    const syncNames = () => P.packs.forEach((p, i) => {
+      const n = packName(p, i);
+      $$('[data-pack-name="' + p.id + '"]', f).forEach(h => { h.textContent = n; });
+      $$('[data-pack-opt="' + p.id + '"]', f).forEach(o => { o.textContent = n; });
+      P.support.filter(x => x.pkg === p.id).forEach(x => { const h = $('[data-support-name="' + x.id + '"]', f); if (h) h.textContent = T('Support for {p}', { p: n }); });
     });
-    // Brand photos: the ones already saved (keep), and new ones picked in this form (added). Each has a Remove button.
-    const keep = ex ? imgsOf(ex).slice() : [];
-    let added = [];
-    const drawShots = () => {
-      const old = keep.map((p, i) => '<span class="shotx"><img alt="" data-img="' + esc(p) + '"><button class="btn small" type="button" data-unkeep="' + i + '">' + T('Remove') + '</button></span>');
-      const fresh = added.map((x, i) => '<span class="shotx"><img alt="" src="' + x.url + '"><button class="btn small" type="button" data-unadd="' + i + '">' + T('Remove') + '</button></span>');
-      $('#r-shots').innerHTML = old.concat(fresh).join('');
-      $('#r-shots').hidden = !(keep.length + added.length);
+    const drawOffer = () => {
+      const keepId = document.activeElement && document.activeElement.id;
+      const h = offerHtml(P);
+      $('#r-shared').innerHTML = h.shared; $('#r-packs').innerHTML = h.packs; $('#r-support').innerHTML = h.support;
+      if (keepId) { const e = document.getElementById(keepId); if (e && e !== document.activeElement) e.focus(); }
     };
-    $('#r-img').addEventListener('change', ev => {
-      const files = [...(ev.target.files || [])];
-      ev.target.value = '';
-      const errEl = $('#err');
-      errEl.textContent = '';
+    const focusId = id => { const e = document.getElementById(id); if (e) e.focus(); };
+    // A short message under the box that needs fixing.
+    const clearFieldErr = e => { const w = e.closest('.f') || e.closest('fieldset'); if (w) [...w.children].filter(c => c.classList.contains('ferr')).forEach(c => c.remove()); e.removeAttribute('aria-invalid'); };
+    const fieldErr = (id, msg) => {
+      const e = document.getElementById(id);
+      if (!e) return;
+      $$('.ferr', f).forEach(x => x.remove());
+      const w = e.closest('.f') || e.closest('fieldset') || e.parentNode;
+      w.insertAdjacentHTML('beforeend', '<p class="ferr" role="alert">' + esc(msg) + '</p>');
+      e.setAttribute('aria-invalid', 'true');
+      e.focus();
+    };
+    const onOffer = ev => {
+      const e = ev.target, path = e.dataset && e.dataset.p;
+      if (!path || !e.closest('#r-shared, #r-packs, #r-support')) return;
+      if (e.type === 'radio' && !e.checked) return;
+      setPath(P, path, e.type === 'checkbox' ? e.checked : e.value);
+      clearFieldErr(e);
+      if (ev.type === 'change' && (e.type === 'checkbox' || e.type === 'radio' || e.tagName === 'SELECT')) drawOffer();
+      else if (/\.custom$/.test(path)) syncNames();
+    };
+    f.addEventListener('input', onOffer);
+    f.addEventListener('change', onOffer);
+    // Logo placement images: picked here, uploaded when the request is sent.
+    f.addEventListener('change', ev => {
+      const inp = ev.target.closest && ev.target.closest('[data-logo-files]');
+      if (!inp) return;
+      const p = P.packs.find(x => x.id === inp.dataset.logoFiles);
+      if (!p) return;
+      const b = p.ben.logo || (p.ben.logo = { on: true, text: '' });
+      b.imgs = b.imgs || []; b.files = b.files || [];
+      const files = [...(inp.files || [])];
+      try { inp.value = ''; } catch (e) { /* some browsers keep the list */ }
+      let msg = '';
       for (const file of files) {
-        if (keep.length + added.length >= 4) { errEl.textContent = T('You can add up to 4 photos.'); break; }
-        if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { errEl.textContent = T('Photos must be JPG, PNG or WebP.'); continue; }
-        if (file.size > 5 * 1024 * 1024) { errEl.textContent = T('Each photo must be 5 MB or smaller.'); continue; }
-        added.push({ file, url: URL.createObjectURL ? URL.createObjectURL(file) : '' });
+        if (b.imgs.length + b.files.length >= IMG_MAX) { msg = T('You can add up to 4 images.'); break; }
+        if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { msg = T('Images must be JPG, PNG or WebP.'); continue; }
+        if (file.size > 5 * 1024 * 1024) { msg = T('Each image must be 5 MB or smaller.'); continue; }
+        b.files.push({ file, url: URL.createObjectURL ? URL.createObjectURL(file) : '' });
       }
-      drawShots();
+      drawOffer();
+      if (msg) fieldErr(inp.id, msg);
     });
-    $('#r-shots').addEventListener('click', ev => {
-      const k = ev.target.closest('[data-unkeep]'), a = ev.target.closest('[data-unadd]');
-      if (k) keep.splice(+k.dataset.unkeep, 1);
-      if (a) { const x = added.splice(+a.dataset.unadd, 1)[0]; try { URL.revokeObjectURL(x.url); } catch (e) { /* nothing to free */ } }
-      if (k || a) drawShots();
+    const freeUrl = x => { try { URL.revokeObjectURL(x.url); } catch (e) { /* nothing to free */ } };
+    f.addEventListener('click', async ev => {
+      const b = ev.target.closest('[data-add-shared],[data-del-shared],[data-add-pack],[data-del-pack],[data-add-extra],[data-del-extra],[data-add-support],[data-del-support],[data-del-img]');
+      if (!b) return;
+      if (b.matches('[data-add-shared]')) { P.shared.push(''); drawOffer(); focusId('sh-' + (P.shared.length - 1)); }
+      else if (b.matches('[data-del-shared]')) { if (P.shared.length > 1) P.shared.splice(+b.dataset.delShared, 1); drawOffer(); focusId('sh-0'); }
+      else if (b.matches('[data-add-pack]')) { const p = newPack(); P.packs.push(p); drawOffer(); focusId('pk-' + p.id + '-tier'); }
+      else if (b.matches('[data-del-pack]')) {
+        const pid = b.dataset.delPack, i = P.packs.findIndex(p => p.id === pid);
+        if (i < 0 || P.packs.length < 2) return;
+        // Support is never moved to another package: removing a package removes its support request too.
+        if (P.support.some(x => x.pkg === pid) && !(await ask(T('Remove {p}?', { p: packName(P.packs[i], i) }), T('Its support request will be removed too. Support is never moved to another package.'), T('Remove')))) return;
+        const gone = P.packs.splice(i, 1)[0];
+        ((gone.ben.logo || {}).files || []).forEach(freeUrl);
+        P.support = P.support.filter(x => x.pkg !== pid);
+        drawOffer(); focusId('pk-' + P.packs[Math.max(0, i - 1)].id + '-tier');
+      } else if (b.matches('[data-add-extra]')) {
+        const p = P.packs.find(x => x.id === b.dataset.addExtra), x = { id: propId(), name: '', text: '' };
+        if (p) { p.extra.push(x); drawOffer(); focusId('pk-' + p.id + '-x-' + x.id + '-name'); }
+      } else if (b.matches('[data-del-extra]')) {
+        const [pid, xid] = b.dataset.delExtra.split(':'), p = P.packs.find(x => x.id === pid);
+        if (p) { p.extra = p.extra.filter(x => x.id !== xid); drawOffer(); }
+      } else if (b.matches('[data-add-support]')) {
+        const p = P.packs.find(x => !P.support.some(y => y.pkg === x.id)), sp = newSupport(p ? p.id : '');
+        P.support.push(sp); drawOffer(); focusId('sp-' + sp.id + '-pkg');
+      } else if (b.matches('[data-del-support]')) { P.support = P.support.filter(x => x.id !== b.dataset.delSupport); drawOffer(); }
+      else if (b.matches('[data-del-img]')) {
+        const [pid, kind, j] = b.dataset.delImg.split(':'), p = P.packs.find(x => x.id === pid), lg = p && p.ben.logo;
+        if (lg && kind === 's') lg.imgs.splice(+j, 1);
+        if (lg && kind === 'f') freeUrl(lg.files.splice(+j, 1)[0] || {});
+        drawOffer();
+      }
+      draw();
     });
-    drawShots();
     const draw = () => { const v = read(); $('#live').innerHTML = liveHtml(v, calc(v)); };
     f.addEventListener('input', draw);
     f.addEventListener('change', draw);
@@ -1480,16 +1710,19 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       set('r-park', s.parking);
       if (s.pudo != null) { set('r-pudo', s.pudo); syncPudo(); }
       set('r-n1', s.travel_note);
+      // The offer: what the PDF says Grab gets and needs goes into the first package and its support request.
+      const p0 = P.packs[0];
+      let s0 = P.support.find(x => x.pkg === p0.id);
+      if (!s0) { s0 = newSupport(p0.id); P.support.push(s0); }
       if (Array.isArray(s.visibility)) {
-        $$('#r-vis tbody tr[data-std]').forEach(tr => {
-          const cell = $('.vis-cell', tr);
-          if (cell) cell.checked = s.visibility.includes(+tr.dataset.std);
-        });
+        if (s.visibility.includes(2)) p0.ben.logo = Object.assign({ text: '' }, p0.ben.logo, { on: true });
+        if (s.visibility.includes(1)) p0.ben.stage = Object.assign({ text: '' }, p0.ben.stage, { on: true });
       }
-      set('r-reach', s.est_reach); set('r-erides', s.est_rides); set('r-n3', s.measure_note);
-      if (s.ask_rides != null) $('#r-rides').checked = !!s.ask_rides;
-      if (s.ask_app != null) $('#r-app').checked = !!s.ask_app;
-      set('r-booth', s.booth_fee);
+      if (s.measure_note && !P.shared.some(x => String(x).trim())) P.shared[0] = s.measure_note;
+      if (s.ask_rides) s0.types.rides = Object.assign({}, s0.types.rides, { on: true });
+      if (s.ask_app) s0.types.app = Object.assign({}, s0.types.app, { on: true });
+      if (s.booth_fee > 0) s0.types.booth = Object.assign({}, s0.types.booth, { on: true, usd: String(s.booth_fee) });
+      drawOffer();
       draw();
     };
     const scanPdf = async file => {
@@ -1553,9 +1786,14 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         : flowMissing(v.departure) ? ['r-departure', T('Choose when guests leave, and add the time.')]
         : v.pudo == null ? ['r-pudo', T('Choose the pickup and drop-off area.')]
         : srcMissing(v) ? ['r-src', T('Fill in the boxes under "How do you know how many people will come?".')]
-        : !v.ask_rides && !v.ask_app && !v.booth_fee ? ['r-ask', T('Tick what you need, or add a booth price.')]
-        : null;
-      if (bad) { err.textContent = bad[1]; const fe = $('#' + bad[0]); (fe.matches('fieldset') ? $('input', fe) : fe).focus(); return; }
+        : propProblem(P);
+      if (bad) {
+        err.textContent = bad[1];
+        const fe = $('#' + bad[0]);
+        if (fe && fe.closest('#r-shared, #r-packs, #r-support, #sp-add') || bad[0] === 'sp-add') fieldErr(bad[0], bad[1]);
+        else if (fe) (fe.matches('fieldset') ? $('input', fe) : fe).focus();
+        return;
+      }
       const file = $('#r-doc').files && $('#r-doc').files[0];
       if (file && !/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { err.textContent = T('The file must be a PDF.'); $('#r-doc').focus(); return; }
       if (file && file.size > 10 * 1024 * 1024) { err.textContent = T('The PDF must be 10 MB or smaller.'); $('#r-doc').focus(); return; }
@@ -1591,16 +1829,26 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
           if (up.error) throw up.error;
           row.attend_proof = path; row.attend_proof_name = proofFile.name.slice(0, 200);
         }
-        // New brand photos go into the same private folder.
-        const paths = keep.slice();
-        for (const x of added) {
-          const ext = x.file.type === 'image/png' ? 'png' : x.file.type === 'image/webp' ? 'webp' : 'jpg';
-          const path = S.user.id + '/' + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + paths.length) + '.' + ext;
-          const up = await sb.storage.from('docs').upload(path, x.file, { contentType: x.file.type, upsert: false });
-          if (up.error) throw up.error;
-          paths.push(path);
+        // Logo placement images go into the same private folder, package by package. One that uploaded stays uploaded.
+        const waiting = P.packs.reduce((n, p) => n + (((p.ben.logo || {}).files || []).length), 0);
+        if (waiting) busy(btn, true, T('Uploading images'));
+        for (const p of P.packs) {
+          const lg = p.ben.logo;
+          if (!lg || !lg.on || !(lg.files || []).length) continue;
+          for (const x of lg.files.slice()) {
+            const ext = x.file.type === 'image/png' ? 'png' : x.file.type === 'image/webp' ? 'webp' : 'jpg';
+            const path = S.user.id + '/' + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + lg.imgs.length) + '.' + ext;
+            const up = await sb.storage.from('docs').upload(path, x.file, { contentType: x.file.type, upsert: false });
+            if (up.error) throw up.error;
+            lg.imgs.push(path); lg.files.splice(lg.files.indexOf(x), 1); freeUrl(x);
+          }
         }
-        row.brand_images = paths;
+        if (waiting) busy(btn, true, ex ? T('Saving') : T('Sending'));
+        const C = cleanProp(P);
+        row.proposal = C;
+        Object.assign(row, propLegacy(C));
+        // The photos Grab sees on the request: the logo images of the packages. A request from before keeps its own.
+        row.brand_images = [...new Set((ex && !isProp(ex.proposal) ? imgsOf(ex) : []).concat(C.packs.flatMap(p => (p.ben.logo && p.ben.logo.imgs) || [])))];
         // Sent again after Grab asked for details: save what changed, and tell Grab in the chat (and in Telegram).
         const again = ex && ex.status === 'info';
         if (again) { row.changes = changesOf(Object.assign({}, ex, { audience_groups: audGroups(ex), age_groups: agesOf(ex) }), row); row.resent_at = new Date().toISOString(); }
@@ -1612,6 +1860,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
             sb.functions.invoke('notify', { body: { message_id: m.id } }).catch(() => {});
           } catch (e) { /* the request is saved: Grab still sees it in the queue */ }
         }
+        S.offer = null;
         await loadAll();
         toast(ex ? T('Saved. Your request is back in the queue.') : T('Sent. Your result is below.'));
         location.hash = '';
@@ -1709,7 +1958,7 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
   <div class="qbody">
     <h3>${esc(r.name)}${resent(r) ? ' <span class="chip warn">' + T('Updated') + '</span>' : ''}</h3>
     ${kvHtml(top)}
-    <details class="more"><summary>${T('More details')}</summary>${barsHtml(c)}${kvHtml(more)}${past}<h4>${T('Checks')}</h4><ul class="checks">${c.checks.map(k => '<li class="' + (k[1] ? 'ok' : 'no') + '"><b>' + (k[1] ? T('Pass') : T('Fail')) + '</b> ' + T('{a}. {b}', { a: esc(k[0]), b: esc(k[2]) }) + '</li>').join('')}</ul></details>
+    <details class="more"><summary>${T('More details')}</summary>${proposalHtml(r, true)}${barsHtml(c)}${kvHtml(more)}${past}<h4>${T('Checks')}</h4><ul class="checks">${c.checks.map(k => '<li class="' + (k[1] ? 'ok' : 'no') + '"><b>' + (k[1] ? T('Pass') : T('Fail')) + '</b> ' + T('{a}. {b}', { a: esc(k[0]), b: esc(k[2]) }) + '</li>').join('')}</ul></details>
   </div>
   <div class="qact">
     ${r.status === 'info' ? '<div class="ai ai-wait"><span class="ai-k">' + T('Waiting for the organizer') + '</span><p>' + T('Grab asked for more details. You can still approve or decline now.') + '</p></div>'
@@ -1748,6 +1997,10 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
     N('Within 7 days after the event, send your results in the Event Partner chat: guests, Grab rides and photos.')];
   // The organizer's sponsorship packages from the request: each tier with its name (as saved), price and benefits.
   function packagesOf(r) {
+    if (isProp(r.proposal)) {
+      return { pk: { tiers: [], std: [], custom: [], note: '' }, prop: true, list: r.proposal.packs.map((p, i) => ({ key: p.id, name: packName(p, i), price: p.value == null ? 0 : p.value, has: p.value != null,
+        benefits: benefitLines(p).map(b => b.label + (b.text ? ': ' + b.text : '')) })) };
+    }
     const pk = parseBrandNote(r.brand_note, r.visibility);
     const rows = pk.std.map((x, i) => ({ label: x.label || T(VIS[i][0]), cols: x.cols })).concat(pk.custom).filter(x => x.label);
     const hasTable = /^Packages:/m.test(String(r.brand_note || ''));
@@ -1762,8 +2015,8 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
     if (r.ask_app) gives.push(T('Promotion of your event in the Grab app.'));
     // What Grab gets: the rows of the organizer's package table that have a tick, with the tiers that include them.
     // When Grab picked one of the organizer's packages, Grab gets that package's benefits.
-    const { pk, list: packs } = packagesOf(r), chosen = r.grab_package ? packs.find(p => p.key === r.grab_package) : null, named = pk.tiers.some(t => t.name);
-    const gets = chosen ? chosen.benefits.slice() : pk.std.map((x, i) => ({ label: x.label || T(VIS[i][0]), cols: x.cols })).concat(pk.custom).filter(x => x.label && x.cols.some(Boolean))
+    const { pk, list: packs, prop } = packagesOf(r), chosen = r.grab_package ? packs.find(p => p.key === r.grab_package) : null, named = pk.tiers.some(t => t.name);
+    const gets = chosen ? chosen.benefits.slice() : prop ? packs.map(p => p.name + ': ' + p.benefits.join('; ')) : pk.std.map((x, i) => ({ label: x.label || T(VIS[i][0]), cols: x.cols })).concat(pk.custom).filter(x => x.label && x.cols.some(Boolean))
       .map(x => x.label + (named ? ' (' + pk.tiers.filter((t, i) => x.cols[i]).map(t => t.name || T('Package tier')).join(', ') + ')' : ''));
     if (pk.note) gets.push(pk.note);
     const list = a => '<ul>' + a.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>';
@@ -2481,6 +2734,21 @@ ${tabBar(ATABS.map(t => '<a href="#admin/' + t[0] + '" class="' + (t[0] === tab 
     if (ev.target.id !== 'actBy') return;
     S.actsBy = ev.target.value;
     route();
+  });
+
+  document.addEventListener('submit', async ev => {
+    const fm = ev.target.closest && ev.target.closest('form.discuss');
+    if (!fm) return;
+    ev.preventDefault();
+    const id = fm.dataset.discuss, picks = $$('input[name=discuss]:checked', fm).map(c => c.value), btn = $('button[type=submit]', fm);
+    busy(btn, true, T('Saving'));
+    try {
+      await q(sb.from('requests').update({ discuss_packages: picks }).eq('id', id).select().single());
+      const r = S.reqs.find(x => x.id === id);
+      if (r) r.discuss_packages = picks;
+      toast(picks.length ? T('Packages selected for discussion. Nothing is approved.') : T('No packages are selected for discussion.'));
+    } catch (e) { toast(friendly(e), true); }
+    busy(btn, false);
   });
 
   /* ---------- language switch: draw the same view again and keep what people typed ---------- */

@@ -675,3 +675,38 @@ td .rov{font-size:16px}
 .newhere{margin-top:22px;padding-top:20px;border-top:1px solid var(--line);display:grid;gap:12px}
 .newhere p{margin:0;font-size:14px;line-height:1.5;color:var(--ink2)}
 .newhere p b{color:var(--ink)}
+/* The offer: shared benefits, packages and the support asked for each package. */
+.rowx{display:flex;gap:8px;align-items:flex-start;margin-bottom:8px}
+.rowx textarea{flex:1}
+.pack{margin:0 0 16px;padding:18px;border:1px solid var(--line);border-radius:16px;background:var(--paper)}
+.pack-h{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 14px}
+.pack-h h3,.pack-h h5{margin:0;font-size:17px;flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.pack-h .btn{margin-left:auto}
+.bens .ben{margin-bottom:8px}
+.bens .ben .ck{margin-bottom:0}
+.ben-more{margin:8px 0 6px 16px;padding:12px 14px;border-left:3px solid var(--g);background:var(--g50);border-radius:0 12px 12px 0}
+.ben-more .f:last-child{margin-bottom:0}
+.ben.extra{padding:12px 14px;border:1px dashed var(--line);border-radius:12px}
+.unit{display:flex;align-items:stretch}
+.unit>span{display:flex;align-items:center;padding:0 12px;background:var(--fill);border:1px solid var(--fill);color:var(--ink2);font-weight:600}
+.unit>span:first-child{border-radius:12px 0 0 12px}
+.unit>span:last-child{border-radius:0 12px 12px 0}
+.unit input{border-radius:0!important;flex:1;min-width:0}
+.unit>span:first-child+input{border-radius:0 12px 12px 0!important}
+.unit.sfx input{border-radius:12px 0 0 12px!important}
+.ckrow{display:flex;flex-wrap:wrap;gap:0 8px}
+.ckrow .ck{flex:1 1 140px}
+.ferr{margin:6px 0 0;font-size:13px;font-weight:600;color:var(--red)}
+[aria-invalid="true"]{border-color:var(--red)!important}
+.offer-view{margin:6px 0 18px}
+.offer-view h4{margin:16px 0 8px}
+.pviews{display:grid;gap:12px}
+.pview{padding:14px 16px;border:1px solid var(--line);border-radius:14px}
+.pview h6{margin:12px 0 4px;font-size:13px;color:var(--ink2)}
+.pview p{margin:0}
+.plist{margin:0;padding-left:18px;display:grid;gap:4px;font-size:14px;line-height:1.45}
+.pick-d{min-height:0;padding:0;border:0;margin:0;font-weight:700}
+.pick-d:has(input:checked){background:none}
+.discuss .hint{margin:0 0 10px}
+.discuss>.btn{margin-top:12px}
+@media(max-width:560px){.pack{padding:14px}.ben-more{margin-left:4px}}

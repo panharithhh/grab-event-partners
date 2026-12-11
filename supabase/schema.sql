@@ -725,3 +725,8 @@ begin
 end $$;
 revoke all on function public.forget_sessions(uuid[]) from public, anon, authenticated;
 grant execute on function public.forget_sessions(uuid[]) to service_role;
+
+-- Migration requests_proposal_discuss: the offer form (shared goals, packages, support per package).
+-- proposal holds { v: 2, shared, packs, support }. discuss_packages holds the package ids Grab staff pick to discuss.
+-- guard_request sets discuss_packages to null on an organizer insert and keeps the old value on an organizer update.
+alter table public.requests add column if not exists proposal jsonb, add column if not exists discuss_packages text[];
