@@ -1,4 +1,19 @@
+# Dependencies
 node_modules/
-.DS_Store
-*.log
+
+# Environment variables & secrets
 .env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# Supabase local CLI state
+supabase/.temp/
+supabase/.branches/
+
+# OS files
+.DS_Store
+Thumbs.db

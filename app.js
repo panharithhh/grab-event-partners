@@ -72,7 +72,7 @@
   if (!IN_TG && !RIDE && !BIND && /[?&](once|join|lang)=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
   const dropBind = () => { if (/[?&]bind=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash); };
   const S = { user: null, staff: null, me: null, role: null, rules: null, reqs: [], orgs: [], msgs: [], dec: [], acts: null, actsBy: '', accounts: [], made: null,
-    chan: null, open: new Set(), loadedAt: 0, ready: false, loading: '', err: null, bot: undefined,
+    chan: null, open: new Set(), loadedAt: 0, ready: false, loading: '', err: null, bot: undefined, docScans: (() => { try { return JSON.parse(localStorage.getItem('ep-doc-scans') || '{}') || {}; } catch (e) { return {}; } })(),
     once: ONCE, join: JOIN, bindFresh: !!BIND, joinCode: '', joinName: '', onceBad: '', onceUser: null };
   // The demo accounts (the server marks them demo) sign in with email and password in any browser.
   // They stay signed in until Sign out, and they are never linked to anyone's Telegram.
@@ -1173,6 +1173,9 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
 <div class="form-page"><section class="band head"><div class="wrap head-grid"><div><h1>${ex ? T('Edit your request') : T('Ask Grab to support your event')}</h1><p class="sub">${sub}</p></div><div class="head-actions"><a class="btn" href="#">${T('Cancel')}</a></div></div></section>
 <section class="band"><div class="wrap formgrid">
   <form id="fReq" novalidate>
+    <div class="pdf-prefill">
+      <div class="f"><label for="r-doc">${T('Start from a proposal PDF (optional)')}</label><input id="r-doc" type="file" accept="application/pdf,.pdf"><div class="row-gap"><button class="btn small" id="r-scan" type="button" hidden>${T('Scan PDF to fill form')}</button><span class="hint" id="r-scan-msg"></span></div><span class="hint">${d.doc_name ? T('Attached: {f}. Choose a new file to replace it.', { f: esc(d.doc_name) }) : T('Upload your proposal PDF to auto-fill this form and attach it to your request. Up to 10 MB.')}</span></div>
+    </div>
     <div class="formsec"><h2>${T('About the event')}</h2>
       <p class="reqnote">${T('Fields with * must be filled in.')}</p>
       <div class="f"><label for="r-name" class="req">${T('Event name')}</label><input id="r-name" maxlength="140" value="${esc(d.name)}"></div>
@@ -1254,7 +1257,6 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         <div class="f"><label for="r-reach">${T('How many people will see Grab? (optional)')}</label><input id="r-reach" type="number" min="0" step="50" inputmode="numeric" value="${d.est_reach == null ? '' : esc(d.est_reach)}"><span class="hint">${T('Your best guess is fine.')}</span></div>
         <div class="f"><label for="r-erides">${T('How many Grab rides do you expect? (optional)')}</label><input id="r-erides" type="number" min="0" step="10" inputmode="numeric" value="${d.est_rides == null ? '' : esc(d.est_rides)}"><span class="hint">${T('Your best guess is fine.')}</span></div>
       </div>
-      <div class="f"><label for="r-doc">${T('Attach a PDF (optional)')}</label><input id="r-doc" type="file" accept="application/pdf,.pdf"><span class="hint">${d.doc_name ? T('Attached: {f}. Choose a new file to replace it.', { f: esc(d.doc_name) }) : T('For example, a proposal, ticket report or site map. Up to 10 MB.')}</span></div>
       ${noteBox(3, T('Anything else you can give Grab? (optional)'), T('For example: a Grab photo booth, or a short survey of guests after the event.'))}
     </div>
     <div class="formsec"><h2>${T('What you need from Grab')}</h2>
@@ -1447,6 +1449,83 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     f.addEventListener('input', draw);
     f.addEventListener('change', draw);
     draw();
+    const toBase64 = file => new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(String(r.result || '').split(',')[1] || '');
+      r.onerror = () => rej(r.error || new Error('read failed'));
+      r.readAsDataURL(file);
+    });
+    const applyScanned = s => {
+      if (!s || typeof s !== 'object') return;
+      const set = (id, val) => { if (val != null && $('#' + id)) $('#' + id).value = String(val); };
+      set('r-name', s.name); set('r-type', s.event_type); set('r-city', s.city);
+      set('r-date', s.event_date); set('r-end', s.end_date);
+      set('r-start', s.start_time); set('r-endt', s.end_time);
+      set('r-venue', s.venue); set('r-people', s.people);
+      if (s.rival_sponsor != null) $('#r-rival').value = s.rival_sponsor ? '1' : '0';
+      if (Array.isArray(s.audience_groups) && s.audience_groups.length) {
+        $$('#r-aud input').forEach(c => { c.checked = s.audience_groups.includes(+c.value); });
+        syncMain();
+      }
+      if (s.main_group != null) { set('r-main', s.main_group); syncMain(); }
+      set('r-share', s.main_share); set('r-intl', s.intl); set('r-minors', s.minors);
+      if (Array.isArray(s.age_groups) && s.age_groups.length) $$('#r-ages input').forEach(c => { c.checked = s.age_groups.includes(+c.value); });
+      set('r-n0', s.audience_note);
+      if (Array.isArray(s.travel_modes) && s.travel_modes.length) $$('#r-travel input').forEach(c => { c.checked = s.travel_modes.includes(+c.value); });
+      set('r-park', s.parking);
+      if (s.pudo != null) { set('r-pudo', s.pudo); syncPudo(); }
+      set('r-n1', s.travel_note);
+      if (Array.isArray(s.visibility)) {
+        $$('#r-vis tbody tr[data-std]').forEach(tr => {
+          const cell = $('.vis-cell', tr);
+          if (cell) cell.checked = s.visibility.includes(+tr.dataset.std);
+        });
+      }
+      set('r-reach', s.est_reach); set('r-erides', s.est_rides); set('r-n3', s.measure_note);
+      if (s.ask_rides != null) $('#r-rides').checked = !!s.ask_rides;
+      if (s.ask_app != null) $('#r-app').checked = !!s.ask_app;
+      set('r-booth', s.booth_fee);
+      draw();
+    };
+    const scanPdf = async file => {
+      const msg = $('#r-scan-msg'), scanBtn = $('#r-scan'), errEl = $('#err');
+      if (!file) return;
+      if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { errEl.textContent = T('The file must be a PDF.'); scanBtn.hidden = true; msg.textContent = ''; return; }
+      if (file.size > 10 * 1024 * 1024) { errEl.textContent = T('The PDF must be 10 MB or smaller.'); scanBtn.hidden = true; msg.textContent = ''; return; }
+      errEl.textContent = '';
+      scanBtn.hidden = false;
+      busy(scanBtn, true, T('Scanning PDF…'));
+      msg.textContent = T('Scanning PDF…');
+      try {
+        const pdfBase64 = await toBase64(file);
+        let fields = null;
+        if (/^(localhost|127\.0\.0\.1)$/i.test(location.hostname)) {
+          const r = await fetch('/api/scan-pdf', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pdfBase64, fileName: file.name }) });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok || !j.fields) throw new Error(j.error || 'scan failed');
+          fields = j.fields;
+        } else {
+          const { data, error } = await sb.functions.invoke('scan-pdf', { body: { pdfBase64, fileName: file.name } });
+          if (error || !data || !data.fields) throw error || new Error('scan failed');
+          fields = data.fields;
+        }
+        applyScanned(fields);
+        msg.textContent = T('Filled in details from {f}. Review and click Send request.', { f: file.name });
+      } catch (e) {
+        msg.textContent = T('Could not scan the PDF. You can still fill in the form and send it.');
+      } finally {
+        busy(scanBtn, false);
+      }
+    };
+    $('#r-doc').addEventListener('change', () => {
+      const file = $('#r-doc').files && $('#r-doc').files[0];
+      if (file) scanPdf(file);
+      else { $('#r-scan').hidden = true; $('#r-scan-msg').textContent = ''; }
+    });
+    $('#r-scan').addEventListener('click', () => {
+      const file = $('#r-doc').files && $('#r-doc').files[0];
+      if (file) scanPdf(file);
+    });
     f.addEventListener('submit', async ev => {
       ev.preventDefault();
       const btn = $('button[type=submit]', f), err = $('#err'), v = read();
@@ -1701,16 +1780,81 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
       '<div class="pass-x">' + (gets.length ? '<div><h5>' + T('Grab gets') + '</h5>' + list(gets) + '</div>' : '') + (gives.length ? '<div><h5>' + T('Grab gives') + '</h5>' + list(gives) + '</div>' : '') + '</div></div></div>' +
       '<ol class="tlist">' + TERMS.filter((t, i) => i !== 2 || gets.length).map(t => '<li>' + T(t) + '</li>').join('') + '</ol></div>';
   }
+  function pdfDiffs(r, f) {
+    if (!f || typeof f !== 'object') return [];
+    const out = [];
+    if (f.people != null && r.people && Math.abs(f.people - r.people) > Math.max(50, r.people * 0.25)) {
+      out.push(T('PDF says {n} people (form says {f})', { n: fmt(f.people), f: fmt(r.people) }));
+    }
+    if (f.event_date && r.event_date && f.event_date !== r.event_date) {
+      out.push(T('PDF date is {d} (form says {f})', { d: fdate(f.event_date), f: fdate(r.event_date) }));
+    }
+    if (f.city && r.city && f.city !== r.city) {
+      out.push(T('PDF city is {c} (form says {f})', { c: T(f.city), f: T(r.city) }));
+    }
+    if (f.booth_fee > 0 && num(r.booth_fee) === 0) {
+      out.push(T('PDF mentions {m} fee (form says $0)', { m: money(f.booth_fee) }));
+    }
+    if (f.rival_sponsor === true && !r.rival_sponsor) {
+      out.push(T('PDF mentions a rival ride app sponsor'));
+    }
+    return out;
+  }
+  async function scanStaffDoc(docPath) {
+    if (!docPath || S.docScans[docPath]) return;
+    S.docScans[docPath] = { loading: true };
+    try {
+      const { data, error } = await sb.storage.from('docs').createSignedUrl(docPath, 600);
+      if (error || !data || !data.signedUrl) throw error || new Error('no url');
+      const blob = await fetch(data.signedUrl).then(r => r.blob());
+      const b64 = await new Promise((res, rej) => {
+        const rd = new FileReader();
+        rd.onload = () => res(String(rd.result || '').split(',')[1] || '');
+        rd.onerror = () => rej(rd.error || new Error('read failed'));
+        rd.readAsDataURL(blob);
+      });
+      // On a laptop the dev server reads the PDF (POST /api/scan-pdf). On the live site the scan-pdf function does,
+      // so the Gemini key stays on the server.
+      let fields = null;
+      if (/^(localhost|127\.0\.0\.1)$/i.test(location.hostname)) {
+        const r = await fetch('/api/scan-pdf', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pdfBase64: b64, fileName: docPath }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.fields) throw new Error(j.error || 'scan failed');
+        fields = j.fields;
+      } else {
+        const { data: d2, error: e2 } = await sb.functions.invoke('scan-pdf', { body: { pdfBase64: b64, fileName: docPath } });
+        if (e2 || !d2 || !d2.fields) throw e2 || new Error('scan failed');
+        fields = d2.fields;
+      }
+      S.docScans[docPath] = { fields };
+      try { localStorage.setItem('ep-doc-scans', JSON.stringify(S.docScans)); } catch (e) { /* storage full */ }
+      redraw();
+    } catch (e) {
+      S.docScans[docPath] = { failed: true };
+    }
+  }
   function aiPick(x) {
-    const s = x.c.score, left = money(x.sugg), month = esc(monthName(x.month || monthOf(x.q.event_date)));
+    const r = x.q, s = x.c.score, left = money(x.sugg), month = esc(monthName(x.month || monthOf(r.event_date)));
+    const scan = r.doc_path ? S.docScans[r.doc_path] : null;
+    if (r.doc_path && !scan) scanStaffDoc(r.doc_path);
+    const diffs = scan && scan.fields ? pdfDiffs(r, scan.fields) : [];
+    if (diffs.length) {
+      const joined = diffs.join('; ');
+      return {
+        act: 'info',
+        ask: T('Thank you for your request. Some details in your PDF do not match the form: {d}. Please check and send your request again.', { d: joined }),
+        text: T('PDF mismatch: {d}.', { d: joined })
+      };
+    }
+    const pdfNote = scan && scan.fields ? ' ' + T('PDF matches the form.') : '';
     const ask = x.st === 'part' ? T('Thank you for your request. Grab can support up to {m} for events in {month}. Please lower your ask to {m} and send your request again.', { m: left, month })
       : x.st === 'wait' ? T('Thank you for your request. The budget for events in {month} is used up. Please make your ask smaller, then send your request again.', { month })
       : T('Thank you for your request. Please tell us how people will see Grab at your event, and add photos or links from your past events. Then send your request again.');
-    if (x.st === 'wait') return s < 70 ? { act: 'decline', ask, text: T('Score {s}. No budget is left for {month}, and the plan is not strong enough to wait.', { s, month }) }
-      : { act: 'info', ask, text: T('Good event, score {s}, but no budget is left for {month}.', { s, month }) };
-    if (x.st === 'part') return { act: 'info', ask, text: T('Good event, score {s}, but it asks for {c} and only {m} is left for {month}.', { s, c: money(x.c.cost), m: left, month }) };
-    if (s >= 75) return { act: 'approve', ask, text: T('Score {s}, within budget, {n} people expected.', { s, n: fmt(x.q.people) }) };
-    return { act: 'info', ask, text: T('Score {s}, close to the review line of {l}. Ask for more proof that many people will see Grab.', { s, l: num(S.rules.review_line) }) };
+    if (x.st === 'wait') return s < 70 ? { act: 'decline', ask, text: T('Score {s}. No budget is left for {month}, and the plan is not strong enough to wait.', { s, month }) + pdfNote }
+      : { act: 'info', ask, text: T('Good event, score {s}, but no budget is left for {month}.', { s, month }) + pdfNote };
+    if (x.st === 'part') return { act: 'info', ask, text: T('Good event, score {s}, but it asks for {c} and only {m} is left for {month}.', { s, c: money(x.c.cost), m: left, month }) + pdfNote };
+    if (s >= 75) return { act: 'approve', ask, text: T('Score {s}, within budget, {n} people expected.', { s, n: fmt(x.q.people) }) + pdfNote };
+    return { act: 'info', ask, text: T('Score {s}, close to the review line of {l}. Ask for more proof that many people will see Grab.', { s, l: num(S.rules.review_line) }) + pdfNote };
   }
   // The decision pop-up for the button staff clicked: only the boxes that decision needs.
   function openDecide(x, act) {

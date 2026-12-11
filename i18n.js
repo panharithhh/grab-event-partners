@@ -321,9 +321,7 @@ window.EP_KM = {
   "Why this decision": "មូលហេតុនៃការសម្រេច",
   "Open PDF": "បើក PDF",
   "Attached: {f}": "បានភ្ជាប់៖ {f}",
-  "Attach a PDF (optional)": "ភ្ជាប់ឯកសារ PDF (មិនចាំបាច់)",
   "Attached: {f}. Choose a new file to replace it.": "បានភ្ជាប់៖ {f}។ ជ្រើសរើសឯកសារថ្មីដើម្បីជំនួស។",
-  "For example, a proposal, ticket report or site map. Up to 10 MB.": "ឧទាហរណ៍៖ សំណើ របាយការណ៍សំបុត្រ ឬប្លង់ទីតាំង។ មិនលើស 10 MB។",
   "The file must be a PDF.": "ឯកសារត្រូវតែជា PDF។",
   "The PDF must be 10 MB or smaller.": "PDF ត្រូវមានទំហំមិនលើស 10 MB។",
   "Document": "ឯកសារ",
@@ -746,7 +744,21 @@ window.EP_KM = {
   "Telegram is unlinked.": "Telegram ត្រូវបានផ្តាច់ហើយ។",
   "New organizer?": "អ្នករៀបចំថ្មី?",
   "Sign up through the Event Partner Telegram bot. It sends you a link that opens the sign-up form.": "សូមចុះឈ្មោះតាមរយៈបូត Telegram របស់ Event Partner។ បូតនឹងផ្ញើតំណដែលបើកទម្រង់ចុះឈ្មោះមកអ្នក។",
-  "Sign up in Telegram": "ចុះឈ្មោះក្នុង Telegram"
+  "Sign up in Telegram": "ចុះឈ្មោះក្នុង Telegram",
+  "Scan PDF to fill form": "ស្កេន PDF ដើម្បីបំពេញទម្រង់",
+  "Scanning PDF…": "កំពុងស្កេន PDF…",
+  "Filled in details from {f}. Review and click Send request.": "បានបំពេញព័ត៌មានពី {f}។ សូមពិនិត្យ រួចចុចផ្ញើសំណើ។",
+  "Could not scan the PDF. You can still fill in the form and send it.": "មិនអាចស្កេន PDF បានទេ។ អ្នកនៅតែអាចបំពេញទម្រង់ដោយផ្ទាល់ រួចផ្ញើបាន។",
+  "PDF says {n} people (form says {f})": "PDF សរសេរថា {n} នាក់ (ទម្រង់សរសេរថា {f})",
+  "PDF date is {d} (form says {f})": "កាលបរិច្ឆេទក្នុង PDF គឺ {d} (ទម្រង់គឺ {f})",
+  "PDF city is {c} (form says {f})": "ទីក្រុងក្នុង PDF គឺ {c} (ទម្រង់គឺ {f})",
+  "PDF mentions {m} fee (form says $0)": "PDF មានថ្លៃ {m} (ទម្រង់សរសេរថា $0)",
+  "PDF mentions a rival ride app sponsor": "PDF មានអ្នកឧបត្ថម្ភជាកម្មវិធីជិះគូប្រជែង",
+  "Thank you for your request. Some details in your PDF do not match the form: {d}. Please check and send your request again.": "សូមអរគុណសម្រាប់សំណើរបស់អ្នក។ ព័ត៌មានខ្លះក្នុង PDF មិនត្រូវគ្នានឹងទម្រង់ទេ៖ {d}។ សូមពិនិត្យ រួចផ្ញើសំណើម្តងទៀត។",
+  "PDF mismatch: {d}.": "PDF មិនត្រូវគ្នា៖ {d}។",
+  "PDF matches the form.": "PDF ត្រូវគ្នានឹងទម្រង់។",
+  "Start from a proposal PDF (optional)": "ចាប់ផ្តើមពីឯកសារសំណើ PDF (មិនចាំបាច់)",
+  "Upload your proposal PDF to auto-fill this form and attach it to your request. Up to 10 MB.": "ផ្ទុកឡើង PDF សំណើរបស់អ្នក ដើម្បីបំពេញទម្រង់នេះដោយស្វ័យប្រវត្តិ និងភ្ជាប់វាជាមួយសំណើរបស់អ្នក។ ទំហំមិនលើស 10 MB។"
 };
 
 /* Day and month names for dates, Sunday first and January first. */
