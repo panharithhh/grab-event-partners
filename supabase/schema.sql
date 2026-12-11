@@ -56,7 +56,7 @@ create table public.requests (
   people integer not null check (people between 1 and 1000000),
   audience smallint not null check (audience between 0 and 5),
   under25 smallint not null check (under25 in (1, 2, 4, 5)),
-  parking smallint not null check (parking between 0 and 3),  -- 0 big on-site, 1 sufficient, 2 not sure yet, 3 limited
+  parking smallint not null check (parking between 0 and 3),  -- 0 sufficient, 1 not sure yet, 2 limited, 3 no on-site
   ends smallint not null check (ends between 0 and 2),
   proof smallint not null check (proof in (0, 1, 2, 3, 4, 5)), -- 2: a walk-in event with no registration
   visibility smallint[] not null default '{}' check (visibility <@ array[0,1,2,3]::smallint[]),
@@ -706,3 +706,11 @@ alter table public.requests add column if not exists attend_proof_name text chec
 -- Start and end time of the event. The app sets ends (the late-night points) from end_time.
 alter table public.requests add column if not exists start_time time;
 alter table public.requests add column if not exists end_time time;
+-- When most guests arrive and leave ({mode, at | from, to | times}, FLOW in app.js), and the pickup and drop-off
+-- area (PUDO), with an optional map link and venue plan in the organizer's private docs folder. Not scored.
+alter table public.requests add column if not exists arrival jsonb not null default '{}'::jsonb check (jsonb_typeof(arrival) = 'object' and pg_column_size(arrival) <= 1000);
+alter table public.requests add column if not exists departure jsonb not null default '{}'::jsonb check (jsonb_typeof(departure) = 'object' and pg_column_size(departure) <= 1000);
+alter table public.requests add column if not exists pudo smallint check (pudo between 0 and 3);
+alter table public.requests add column if not exists pudo_link text not null default '' check (char_length(pudo_link) <= 300);
+alter table public.requests add column if not exists pudo_plan text check (pudo_plan is null or char_length(pudo_plan) <= 300);
+alter table public.requests add column if not exists pudo_plan_name text check (pudo_plan_name is null or char_length(pudo_plan_name) <= 200);

@@ -662,3 +662,7 @@ td .rov{font-size:16px}
 /* Required fields: a star after the label. */
 .req::after{content:" *";color:var(--red)}
 .reqnote{margin:0 0 14px;font-size:13px;color:var(--ink2)}
+.flow .fl{margin-top:12px}
+.times{display:grid;gap:8px;margin-bottom:10px}
+.trow{display:flex;gap:8px;align-items:center}
+.trow input{flex:1;min-height:48px;padding:11px 14px;border:1px solid var(--fill);border-radius:12px;background:var(--fill);font-size:16px}

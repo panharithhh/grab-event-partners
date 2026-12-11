@@ -143,7 +143,20 @@
   const OLD_AUD = { 5: 1, 4: 0, 3: 6, 2: 7, 1: 4, 0: 6 };
   // Age ranges and ways to travel: tick boxes that tell Grab more. They do not change the score.
   const AGES = [[N('15 to 24')], [N('25 to 34')], [N('35 to 44')], [N('45 to 54')], [N('55 and over')]];
-  const TRAVEL = [[N('Ride apps, tuk-tuk or taxi')], [N('Their own car or motorbike')], [N('Walk or bus')], [N('Event shuttle')]];
+  const TRAVEL = [[N('Own car or motorbike')], [N('Grab ride-hailing')], [N('Organizer-provided vehicles or shuttles')], [N('Fully sponsored Grab rides: the organizer or Grab pays, guests ride free')]];
+  // When most guests arrive and leave: at one time, over a window, at several set times, or not sure yet.
+  const FLOW = [[N('Around the same time'), 0], [N('Gradually throughout the event'), 1], [N('At several set times'), 2], [N('Not sure yet'), 3]];
+  const PUDO = [[N('Confirmed'), 0], [N('Possible, but needs coordination'), 1], [N('None identified'), 2], [N('Not sure yet'), 3]];
+  const hm = t => (t ? String(t).slice(0, 5) : '');
+  const timeRow = t => '<div class="trow"><input type="time" aria-label="' + esc(T('Time')) + '" value="' + esc(hm(t)) + '"><button type="button" class="pk-del" data-deltime aria-label="' + esc(T('Remove')) + '">&times;</button></div>';
+  function flowText(x) {
+    if (!x || typeof x !== 'object' || x.mode == null) return '';
+    const m = +x.mode, l = T(FLOW[m] ? FLOW[m][0] : '');
+    if (m === 0) return l + (x.at ? ': ' + hm(x.at) : '');
+    if (m === 1) return l + (x.from ? ': ' + hm(x.from) + ' ' + T('to') + ' ' + hm(x.to) : '');
+    if (m === 2) return l + ((x.times || []).length ? ': ' + x.times.map(hm).join(', ') : '');
+    return l;
+  }
   const listText = L => g => (Array.isArray(g) ? g : []).map(Number).filter(i => L[i]).map(i => T(L[i][0])).join(', ');
   const ageText = listText(AGES), travelText = listText(TRAVEL);
   const audGroups = r => (Array.isArray(r.audience_groups) && r.audience_groups.length ? r.audience_groups.map(Number) : r.audience == null ? [] : [OLD_AUD[num(r.audience)]]).filter(i => AUDG[i]);
@@ -159,8 +172,8 @@
     N('Ratanak Kiri'), N('Serei Saophoan'), N('Stung Treng'), N('Takeo')];
   const OTHER_CITY = 'other';
   const cityName = c => (!c ? '' : c === OTHER_CITY ? T('Another city') : T(c));
-  // The number is the parking points: harder parking means more guests take a ride. Big parking on site is 0.
-  const PARK = [[N('Sufficient parking expected'), 1], [N('Limited parking'), 3], [N('Big on-site parking'), 0], [N('Not sure yet'), 2]];
+  // The number is the parking points: harder parking means more guests take a ride.
+  const PARK = [[N('Sufficient parking expected'), 0], [N('Limited parking'), 2], [N('No on-site parking'), 3], [N('Not sure yet'), 1]];
   // When the event ends sets the late-night points: before 6 pm, 6 to 9 pm, after 9 pm or after midnight.
   const endsOf = (t, ex) => { if (!t) return ex ? num(ex.ends) : 0; const [h, m] = t.split(':').map(Number); return h < 6 ? 2 : h < 18 ? 0 : (h < 21 || (h === 21 && !m)) ? 1 : 2; };
   const END = [[N('Before 6 pm'), 0], [N('6 to 9 pm'), 1], [N('After 9 pm'), 2]];
@@ -1037,7 +1050,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     ['name', N('Event name'), v => v], ['event_type', N('Event type'), v => (TYPES[v] ? T(TYPES[v]) : '')], ['event_date', N('Event date'), v => (v ? fdate(v) : '')], ['end_date', N('End date'), v => (v ? fdate(v) : '')], ['city', N('City'), cityName],
     ['start_time', N('Start time'), v => (v ? String(v).slice(0, 5) : '')], ['end_time', N('End time'), v => (v ? String(v).slice(0, 5) : '')], ['venue', N('Venue'), v => v], ['people', N('People expected'), v => fmt(v)],
     ['rival_sponsor', N('Does another ride app sponsor this event?'), yesNo],
-    ['audience_groups', N('Who attends'), audText], ['attend_source', N('How they know the number'), v => optLabel(SRC, v)], ['main_group', N('Largest group'), mainText], ['main_share', N('Share of the largest group'), v => optLabel(SHARE, v)], ['intl', N('Expats or international visitors'), v => optLabel(INTL, v)], ['minors', N('Guests under 18'), v => optLabel(MINORS, v)], ['age_groups', N('Ages'), ageText], ['travel_modes', N('How guests get there'), travelText], ['parking', N('Parking'), v => optLabel(PARK, v)],
+    ['audience_groups', N('Who attends'), audText], ['arrival', N('Arrival'), flowText], ['departure', N('Departure'), flowText], ['pudo', N('Pickup and drop-off area'), v => optLabel(PUDO, v)], ['attend_source', N('How they know the number'), v => optLabel(SRC, v)], ['main_group', N('Largest group'), mainText], ['main_share', N('Share of the largest group'), v => optLabel(SHARE, v)], ['intl', N('Expats or international visitors'), v => optLabel(INTL, v)], ['minors', N('Guests under 18'), v => optLabel(MINORS, v)], ['age_groups', N('Ages'), ageText], ['travel_modes', N('How guests get there'), travelText], ['parking', N('Parking'), v => optLabel(PARK, v)],
     ['visibility', N('Brand visibility'), v => (v || []).map(i => (VIS[i] ? T(VIS[i][0]) : '')).filter(Boolean).join(', ')],
     ['ask_rides', N('Ride discounts for your guests'), yesNo], ['ask_app', N('Promotion of your event in the Grab app'), yesNo], ['booth_fee', N('Booth fee for Grab to pay ($)'), v => money(v)],
     ['est_reach', N('People who will see Grab (optional)'), v => (v == null ? '' : fmt(v))], ['est_rides', N('Grab rides you expect (optional)'), v => (v == null ? '' : fmt(v))],
@@ -1173,10 +1186,23 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       ${noteBox(0, T('Anything else about your guests? (optional)'), T('For example: a university club with 3,000 members.'))}
     </div>
     <div class="formsec">${secHead(1)}
-      <fieldset class="f" id="r-travel"><legend>${T('How do your guests travel there? (optional)')}</legend><span class="hint above">${T('Tick all that apply.')}</span><div class="ckgrid">${TRAVEL.map((o, i) => box('travel', i, o, d.travel_modes)).join('')}</div></fieldset>
-      <div class="two">
-        <div class="f"><label for="r-park" class="req">${T('What is parking availability like?')}</label><select id="r-park">${opt('', T('Choose'), d.parking == null ? '' : d.parking)}${PARK.map(o => opt(o[1], T(o[0]), d.parking == null ? '' : d.parking)).join('')}</select></div>
+      <fieldset class="f" id="r-travel"><legend class="req">${T('How do you expect guests to travel?')}</legend><span class="hint above">${T('Tick all that apply.')}</span><div class="ckgrid">${TRAVEL.map((o, i) => box('travel', i, o, d.travel_modes)).join('')}</div></fieldset>
+      <div class="f"><label for="r-park" class="req">${T('What is parking availability like?')}</label><select id="r-park">${opt('', T('Choose'), d.parking == null ? '' : d.parking)}${PARK.map(o => opt(o[1], T(o[0]), d.parking == null ? '' : d.parking)).join('')}</select></div>
+      <div class="f flow" data-flow="arrival"><label for="r-arrival" class="req">${T('When do you expect most guests to arrive?')}</label><select id="r-arrival">${opt('', T('Choose'), (d.arrival || {}).mode ?? '')}${FLOW.map(o => opt(o[1], T(o[0]), (d.arrival || {}).mode ?? '')).join('')}</select>
+        <div class="fl" data-m="0" hidden><div class="f"><label for="r-arrival-at" class="req">${T('Arrival time')}</label><input id="r-arrival-at" type="time" value="${esc(hm((d.arrival || {}).at))}"><span class="hint">${T('Starts as the event start time. You can change it.')}</span></div></div>
+        <div class="fl" data-m="1" hidden><div class="two"><div class="f"><label for="r-arrival-from" class="req">${T('From')}</label><input id="r-arrival-from" type="time" value="${esc(hm((d.arrival || {}).from))}"></div><div class="f"><label for="r-arrival-to" class="req">${T('To')}</label><input id="r-arrival-to" type="time" value="${esc(hm((d.arrival || {}).to))}"></div></div></div>
+        <div class="fl" data-m="2" hidden><div class="times" id="r-arrival-times">${((d.arrival || {}).times || ['']).map(timeRow).join('')}</div><button type="button" class="btn small" data-addtime="r-arrival-times">${T('Add another time')}</button></div>
       </div>
+      <div class="f flow" data-flow="departure"><label for="r-departure" class="req">${T('When do you expect most guests to leave?')}</label><select id="r-departure">${opt('', T('Choose'), (d.departure || {}).mode ?? '')}${FLOW.map(o => opt(o[1], T(o[0]), (d.departure || {}).mode ?? '')).join('')}</select>
+        <div class="fl" data-m="0" hidden><div class="f"><label for="r-departure-at" class="req">${T('Departure time')}</label><input id="r-departure-at" type="time" value="${esc(hm((d.departure || {}).at))}"><span class="hint">${T('Starts as the event end time. You can change it.')}</span></div></div>
+        <div class="fl" data-m="1" hidden><div class="two"><div class="f"><label for="r-departure-from" class="req">${T('From')}</label><input id="r-departure-from" type="time" value="${esc(hm((d.departure || {}).from))}"></div><div class="f"><label for="r-departure-to" class="req">${T('To')}</label><input id="r-departure-to" type="time" value="${esc(hm((d.departure || {}).to))}"></div></div></div>
+        <div class="fl" data-m="2" hidden><div class="times" id="r-departure-times">${((d.departure || {}).times || ['']).map(timeRow).join('')}</div><button type="button" class="btn small" data-addtime="r-departure-times">${T('Add another time')}</button></div>
+      </div>
+      <div class="f"><label for="r-pudo" class="req">${T('Is there a good pickup and drop-off area?')}</label><span class="hint above">${T('A place where cars can stop safely to let guests in and out.')}</span><select id="r-pudo">${opt('', T('Choose'), d.pudo ?? '')}${PUDO.map(o => opt(o[1], T(o[0]), d.pudo ?? '')).join('')}</select></div>
+      <div class="srcbox" id="r-pudo-more" hidden><div class="two">
+        <div class="f"><label for="r-pudo-link">${T('Map pin link (optional)')}</label><input id="r-pudo-link" type="url" maxlength="300" placeholder="${esc(T('Paste a Google Maps link'))}" value="${esc(d.pudo_link || '')}"></div>
+        <div class="f"><label for="r-pudo-plan">${T('Venue plan (optional)')}</label><input id="r-pudo-plan" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"><span class="hint">${d.pudo_plan_name ? T('Attached: {f}. Choose a file to replace it.', { f: esc(d.pudo_plan_name) }) : T('A photo or PDF, 10 MB or smaller.')}</span></div>
+      </div></div>
       ${noteBox(1, T('Anything else about how guests get there? (optional)'), T('For example: no bus stop nearby, or guests go home after midnight.'))}
     </div>
     <div class="formsec"><h2>${T('What you give Grab')}</h2>
@@ -1239,6 +1265,15 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       if (s === '3') return { why: val('r-s-why').trim().slice(0, 500) };
       return {};
     };
+    const flowOf = k => {
+      const m = val('r-' + k);
+      if (m === '') return {};
+      if (m === '0') return { mode: 0, at: val('r-' + k + '-at') || null };
+      if (m === '1') return { mode: 1, from: val('r-' + k + '-from') || null, to: val('r-' + k + '-to') || null };
+      if (m === '2') return { mode: 2, times: $$('#r-' + k + '-times input').map(i => i.value).filter(Boolean).slice(0, 8) };
+      return { mode: 3 };
+    };
+    const flowMissing = x => x.mode == null || (x.mode === 0 && !x.at) || (x.mode === 1 && (!x.from || !x.to)) || (x.mode === 2 && !x.times.length);
     const srcMissing = v => { const a = v.attend_info || {};
       return v.attend_source === 0 ? a.count == null || !a.date : v.attend_source === 1 ? !a.prev_name || !a.prev_date || a.prev_count == null
         : v.attend_source === 2 ? a.invited == null || a.confirmed == null : v.attend_source === 3 ? !a.why : false; };
@@ -1252,7 +1287,8 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         main_group: val('r-main') === '' ? null : +val('r-main'),
         main_share: val('r-main') === '' || +val('r-main') >= MAIN_MIXED || val('r-share') === '' ? null : +val('r-share'),
         intl: val('r-intl') === '' ? null : +val('r-intl'), minors: val('r-minors') === '' ? null : +val('r-minors'), age_groups: $$('#r-ages input:checked').map(c => +c.value),
-        travel_modes: $$('#r-travel input:checked').map(c => +c.value), parking: val('r-park') === '' ? null : +val('r-park'), start_time: val('r-start') || null, end_time: val('r-endt') || null, ends: endsOf(val('r-endt'), ex), proof: ex ? num(ex.proof) : 0,
+        travel_modes: $$('#r-travel input:checked').map(c => +c.value), arrival: flowOf('arrival'), departure: flowOf('departure'),
+        pudo: val('r-pudo') === '' ? null : +val('r-pudo'), pudo_link: val('r-pudo') === '0' ? val('r-pudo-link').trim().slice(0, 300) : '', parking: val('r-park') === '' ? null : +val('r-park'), start_time: val('r-start') || null, end_time: val('r-endt') || null, ends: endsOf(val('r-endt'), ex), proof: ex ? num(ex.proof) : 0,
         proof_link: ex ? ex.proof_link || '' : '', visibility: vt.vis,
         ask_rides: $('#r-rides').checked, ask_app: $('#r-app').checked, booth_fee: Math.max(0, Math.round(+val('r-booth') || 0)),
         est_reach: val('r-reach') === '' ? null : Math.max(0, Math.round(+val('r-reach') || 0)), est_rides: val('r-erides') === '' ? null : Math.max(0, Math.round(+val('r-erides') || 0))
@@ -1278,6 +1314,23 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       });
     };
     // The largest-group list shows only the groups ticked above, plus Mixed and Not sure yet. The share shows after a group.
+    // Arrival and departure: show the time boxes of the chosen answer. One time starts as the event start or end time.
+    const syncFlow = k => {
+      const m = val('r-' + k), box = $('[data-flow="' + k + '"]', f);
+      $$('.fl', box).forEach(b => { b.hidden = b.dataset.m !== m; });
+      const at = $('#r-' + k + '-at');
+      if (m === '0' && !at.value) at.value = val(k === 'arrival' ? 'r-start' : 'r-endt');
+    };
+    ['arrival', 'departure'].forEach(k => { syncFlow(k); $('#r-' + k).addEventListener('change', () => syncFlow(k)); });
+    f.addEventListener('click', ev => {
+      const add = ev.target.closest('[data-addtime]');
+      if (add) { const list = $('#' + add.dataset.addtime); if ($$('.trow', list).length < 8) list.insertAdjacentHTML('beforeend', timeRow('')); return; }
+      const del = ev.target.closest('[data-deltime]');
+      if (del) { const list = del.closest('.times'); if ($$('.trow', list).length > 1) del.closest('.trow').remove(); else $('input', del.closest('.trow')).value = ''; }
+    });
+    const syncPudo = () => { $('#r-pudo-more').hidden = val('r-pudo') !== '0'; };
+    syncPudo();
+    $('#r-pudo').addEventListener('change', syncPudo);
     const syncSrc = () => $$('.srcbox', f).forEach(b => { b.hidden = b.dataset.src !== val('r-src'); });
     syncSrc();
     $('#r-src').addEventListener('change', syncSrc);
@@ -1371,7 +1424,11 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         : v.people < 1 ? ['r-people', T('Add how many people you expect.')]
         : !v.audience_groups.length ? ['r-aud', T('Tick at least one group of guests.')]
         : !v.age_groups.length ? ['r-ages', T('Tick at least one age range.')]
+        : !v.travel_modes.length ? ['r-travel', T('Tick how guests will travel.')]
         : v.parking == null ? ['r-park', T('Choose the parking.')]
+        : flowMissing(v.arrival) ? ['r-arrival', T('Choose when guests arrive, and add the time.')]
+        : flowMissing(v.departure) ? ['r-departure', T('Choose when guests leave, and add the time.')]
+        : v.pudo == null ? ['r-pudo', T('Choose the pickup and drop-off area.')]
         : srcMissing(v) ? ['r-src', T('Fill in the boxes under "How do you know how many people will come?".')]
         : !v.ask_rides && !v.ask_app && !v.booth_fee ? ['r-ask', T('Tick what you need, or add a booth price.')]
         : null;
@@ -1379,6 +1436,8 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       const file = $('#r-doc').files && $('#r-doc').files[0];
       if (file && !/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { err.textContent = T('The file must be a PDF.'); $('#r-doc').focus(); return; }
       if (file && file.size > 10 * 1024 * 1024) { err.textContent = T('The PDF must be 10 MB or smaller.'); $('#r-doc').focus(); return; }
+      const planFile = v.pudo === 0 && $('#r-pudo-plan').files && $('#r-pudo-plan').files[0];
+      if (planFile && (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(planFile.type) || planFile.size > 10 * 1024 * 1024)) { err.textContent = T('The venue plan must be a photo or PDF, 10 MB or smaller.'); $('#r-pudo-plan').focus(); return; }
       const proofFile = v.attend_source === 0 && $('#r-s-proof').files && $('#r-s-proof').files[0];
       if (proofFile && (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(proofFile.type) || proofFile.size > 10 * 1024 * 1024)) { err.textContent = T('The screenshot must be a photo or PDF, 10 MB or smaller.'); $('#r-s-proof').focus(); return; }
       err.textContent = '';
@@ -1392,6 +1451,14 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
           const up = await sb.storage.from('docs').upload(path, file, { contentType: 'application/pdf', upsert: false });
           if (up.error) throw up.error;
           row.doc_path = path; row.doc_name = file.name.slice(0, 200);
+        }
+        // The venue plan goes into the same private folder.
+        if (planFile) {
+          const ext = planFile.type === 'application/pdf' ? 'pdf' : planFile.type.split('/')[1].replace('jpeg', 'jpg');
+          const path = S.user.id + '/' + (crypto.randomUUID ? crypto.randomUUID() : Date.now()) + '.' + ext;
+          const up = await sb.storage.from('docs').upload(path, planFile, { contentType: planFile.type, upsert: false });
+          if (up.error) throw up.error;
+          row.pudo_plan = path; row.pudo_plan_name = planFile.name.slice(0, 200);
         }
         // The ticket-sales screenshot goes into the same private folder.
         if (proofFile) {
@@ -1497,7 +1564,11 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
       resent(r) ? [T('What changed'), changeLines(r).length ? '<ul class="chg">' + changeLines(r).map(l => '<li>' + esc(l) + '</li>').join('') + '</ul>' : T('Nothing changed. The organizer sent it again as it was.')] : null,
       r.doc_path ? [T('Document'), docBtn(r)] : null,
       r.attend_source != null && SRC[r.attend_source] ? [T('How they know the number'), esc(T(SRC[r.attend_source][0])) + '<br>' + esc(attendText(r)) + (r.attend_source === 0 && r.attend_proof ? ' <button class="btn small" type="button" data-doc="' + esc(r.attend_proof) + '">' + T('Open screenshot') + '</button>' : '')] : null,
-      imgsOf(r).length ? [T('Brand photos'), shotsHtml(imgsOf(r))] : null
+      imgsOf(r).length ? [T('Brand photos'), shotsHtml(imgsOf(r))] : null,
+      (r.travel_modes || []).length ? [T('How guests travel'), esc(travelText(r.travel_modes))] : null,
+      flowText(r.arrival) ? [T('Arrival'), esc(flowText(r.arrival))] : null,
+      flowText(r.departure) ? [T('Departure'), esc(flowText(r.departure))] : null,
+      r.pudo != null && PUDO[r.pudo] ? [T('Pickup and drop-off area'), esc(T(PUDO[r.pudo][0])) + (r.pudo_link && /^https:\/\//.test(r.pudo_link) ? ' <a class="btn small" target="_blank" rel="noopener" href="' + esc(r.pudo_link) + '">' + T('Open map') + '</a>' : '') + (r.pudo_plan ? ' <button class="btn small" type="button" data-doc="' + esc(r.pudo_plan) + '">' + T('Open venue plan') + '</button>' : '')] : null
     ];
     const more = [
       [T('Venue'), esc(r.venue || T('Venue not given'))],

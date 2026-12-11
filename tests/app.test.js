@@ -191,7 +191,15 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('the organizer has one chat with Grab, open at once', d.querySelectorAll('.tg-item').length === 1 && txt(d, '.tg-item .tg-name') === 'Grab' && txt(d, 'main h2') === 'Messages' && !!d.querySelector('[data-thread="' + river.id + '"]'), d.querySelectorAll('.tg-item').length);
   await go(w, '#new');
   check('new request form opens', !!d.getElementById('fReq') && txt(d, '#live h2') === 'Instant check', txt(d, '#live h2'));
-  setv(d, 'r-name', 'Test Film Night'); setv(d, 'r-start', '18:00'); setv(d, 'r-park', '3'); setv(d, 'r-endt', '22:30'); setv(d, 'r-venue', 'Cinema hall'); setv(d, 'r-city', 'Phnom Penh'); setv(d, 'r-people', '2000'); setv(d, 'r-booth', '200');
+  setv(d, 'r-name', 'Test Film Night'); setv(d, 'r-start', '18:00'); setv(d, 'r-park', '3');
+  d.querySelector('#r-travel input[value="1"]').checked = true;
+  setv(d, 'r-arrival', '0'); d.getElementById('r-arrival').dispatchEvent(new w.Event('change', { bubbles: true }));
+  check('arrival time starts as the event start time', d.getElementById('r-arrival-at').value === '18:00', d.getElementById('r-arrival-at').value);
+  setv(d, 'r-departure', '2'); d.getElementById('r-departure').dispatchEvent(new w.Event('change', { bubbles: true }));
+  d.querySelector('#r-departure-times input').value = '21:00'; d.querySelector('[data-addtime="r-departure-times"]').click();
+  check('add another time adds a time box', d.querySelectorAll('#r-departure-times input').length === 2);
+  d.querySelectorAll('#r-departure-times input')[1].value = '22:30';
+  setv(d, 'r-pudo', '1'); setv(d, 'r-endt', '22:30'); setv(d, 'r-venue', 'Cinema hall'); setv(d, 'r-city', 'Phnom Penh'); setv(d, 'r-people', '2000'); setv(d, 'r-booth', '200');
   const heads = [...d.querySelectorAll('#fReq .formsec h2')].map(x => x.textContent);
   check('form has the questions, with brand visibility and measurable value under What Grab gets, and no points', heads.slice(1, 5).join(' | ') === 'Who comes to your event | How guests get there | What you give Grab | What you need from Grab' && [...d.querySelectorAll('#fReq h3.sub')].map(h => h.textContent).join() === 'Where people will see Grab,How many people Grab can reach' && !d.getElementById('r-proof') && !d.getElementById('r-plink') && !!d.getElementById('r-reach') && !!d.getElementById('r-erides') && !/points|\+\d/.test(d.getElementById('fReq').textContent), heads.join(' | '));
   setv(d, 'r-n3', 'A Grab photo booth at the entrance.');
@@ -216,6 +224,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('the ticket shows the day it was sent', /^Sent \d{1,2} [A-Z][a-z]{2}/.test(txt(d, '.card.req .tl li')), txt(d, '.card.req .tl li'));
   const mine = db.requests.find(r => r.name === 'Test Film Night');
   check('stored with booth fee, owner and the estimates', mine && mine.est_reach === 2500 && mine.est_rides === 300 && mine.booth_fee === 200 && mine.organizer_id === river.id && mine.status === 'submitted');
+  check('travel, arrival, departure and pickup area are stored', mine.travel_modes.join() === '1' && mine.arrival.mode === 0 && mine.arrival.at === '18:00' && mine.departure.times.join() === '21:00,22:30' && mine.pudo === 1, JSON.stringify([mine.arrival, mine.departure, mine.pudo]));
   check('start and end time are stored, and a 22:30 end counts as late', mine.start_time === '18:00' && mine.end_time === '22:30' && mine.ends === 2, mine.start_time + ' ' + mine.end_time + ' ' + mine.ends);
   check('the city is stored, and a Grab city counts as inside the service area', mine.city === 'Phnom Penh' && mine.in_area === true && mine.end_date == null, mine.city + ' ' + mine.in_area);
   check('PDF is uploaded into the organizer folder', mine && mine.doc_name === 'film-night-plan.pdf' && mine.doc_path.startsWith(mine.organizer_id + '/') && (db.files || {})[mine.doc_path] === 'film-night-plan.pdf', mine && mine.doc_path);
@@ -309,7 +318,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('Approve shows the amount, the terms and the default message', !!dec.querySelector('.dterms .pass') && df.elements.amount.value === '1025' && df.elements.note.value === 'Approved: up to $1,025 in support. Grab looks forward to your event.' && txt(dec, '[data-go]') === 'Approve' && txt(dec, '#decT') === 'Approve Riverside Concert Night', df.elements.note.value);
   check('the amount box says what was asked and what is left for the event\'s month', txt(dec, '[data-for=approve] .hint') === 'Asks for $1,350. $1,025 is left for events in ' + m2 + '.', txt(dec, '[data-for=approve] .hint'));
   const passFacts = [...dec.querySelectorAll('.pass-facts div')].map(x => txt(x, 'dt') + '=' + txt(x, 'dd'));
-  check('the terms pass shows the event, the organizer and the amount', txt(dec, '.pass-ev b') === 'Riverside Concert Night' && txt(dec, '.pass-ev span:last-child') === 'Riverside Live' && txt(dec, '.pass-amt b') === '$1,025' && passFacts.includes('Venue=Riverside Park stage') && passFacts.includes('Event type=Concert or festival') && passFacts.includes('Parking=Limited parking') && passFacts.some(x => x.startsWith('Contact=Contact Riverside Live')) && passFacts.includes('Likely mobility demand=The last bus leaves before the show ends.'), passFacts.join(' | '));
+  check('the terms pass shows the event, the organizer and the amount', txt(dec, '.pass-ev b') === 'Riverside Concert Night' && txt(dec, '.pass-ev span:last-child') === 'Riverside Live' && txt(dec, '.pass-amt b') === '$1,025' && passFacts.includes('Venue=Riverside Park stage') && passFacts.includes('Event type=Concert or festival') && passFacts.includes('Parking=No on-site parking') && passFacts.some(x => x.startsWith('Contact=Contact Riverside Live')) && passFacts.includes('Likely mobility demand=The last bus leaves before the show ends.'), passFacts.join(' | '));
   const passCols = [...dec.querySelectorAll('.pass-x h5')].map(h => h.textContent);
   check('the pass lists what Grab gives and what Grab gets', passCols.join() === 'Grab gets,Grab gives' && txt(dec, '.pass-x div:last-child li').startsWith('Ride discounts: up to $1.50 off each ride') && [...dec.querySelectorAll('.pass-x div:first-child li')].length >= 1, passCols.join());
   check('the terms are a numbered list', [...dec.querySelectorAll('.tlist li')].map(l => l.textContent).join(' | ').startsWith('Grab gives this support in kind, not as cash. | Use the support only for this event.') && dec.querySelectorAll('.tlist li').length === 5);
@@ -459,11 +468,11 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('the organizer answers the question in the chat', db.messages.some(m => m.request_id === speech.id && m.body === 'The hall holds 1,500 people.' && !m.from_staff && !m.kind), JSON.stringify(db.messages.filter(m => m.request_id === speech.id).map(m => m.body)));
   // The organizer edits the request and sends it again: Grab gets a line in the chat and sees what changed.
   await go(w, '#edit/' + speech.id); await sleep(60);
-  setv(d, 'r-venue', 'Main hall'); setv(d, 'r-people', '1500'); setv(d, 'r-start', '09:00'); setv(d, 'r-endt', '17:00');
+  setv(d, 'r-venue', 'Main hall'); setv(d, 'r-people', '1500'); setv(d, 'r-start', '09:00'); setv(d, 'r-endt', '17:00'); d.querySelector('#r-travel input[value="0"]').checked = true; setv(d, 'r-arrival', '3'); setv(d, 'r-departure', '3'); setv(d, 'r-pudo', '3');
   submit(w, d.getElementById('fReq')); await sleep(250);
   const sp2 = db.requests.find(r => r.id === speech.id);
   const chg = (sp2.changes || []).map(c => c.join('=')).join(' | ');
-  check('sending again saves what changed', sp2.status === 'submitted' && !!sp2.resent_at && chg.includes('venue=') && chg.includes('=Main hall') && chg.includes('people=') && chg.includes('=1500') && sp2.changes.length === 4, chg);
+  check('sending again saves what changed', sp2.status === 'submitted' && !!sp2.resent_at && chg.includes('venue=') && chg.includes('=Main hall') && chg.includes('people=') && chg.includes('=1500') && sp2.changes.length === 8, chg);
   const resentMsg = db.messages.find(m => m.request_id === speech.id && m.body === 'I updated the request and sent it again.');
   check('sending again tells Grab in the chat and in Telegram', !!resentMsg && !resentMsg.from_staff && (db.notified || []).includes(resentMsg.id), JSON.stringify(db.messages.filter(m => m.request_id === speech.id).map(m => m.body)));
   check('no script errors in the question chat', errors.length === 0, errors.join(' || '));
