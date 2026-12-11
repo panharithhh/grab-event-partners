@@ -273,10 +273,10 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   // Benefits: ticking one shows its boxes, unticking hides them.
   check('benefit boxes stay hidden until ticked', !d.getElementById(p1 + '-b-usage-pct') && !d.getElementById(p1 + '-b-logo-text'));
   tick(p1 + '-b-usage');
-  check('Expected Grab usage asks for a percentage with a % sign and no number in it', !!d.getElementById(p1 + '-b-usage-pct') && d.getElementById(p1 + '-b-usage-pct').value === '' && d.getElementById(p1 + '-b-usage-pct').nextElementSibling.textContent === '%' && d.getElementById('fReq').textContent.includes('An estimate of attendee usage, not a confirmed number of incremental rides.'));
+  check('Expected Grab usage asks for a percentage with a % sign and no number in it', !!d.getElementById(p1 + '-b-usage-pct') && d.getElementById(p1 + '-b-usage-pct').value === '' && d.getElementById(p1 + '-b-usage-pct').nextElementSibling.textContent === '%' && d.getElementById('fReq').textContent.includes('An estimate of attendee usage, not a confirmed number for Grab usage.'));
   check('a ticked benefit needs its details', (await tryOffer()) === 'Add the percentage.');
   setv(d, p1 + '-b-usage-pct', '150');
-  check('the percentage is 0 to 100', (await tryOffer()) === 'Use a percentage from 0 to 100.');
+  check('the percentage stops at 100', d.getElementById(p1 + '-b-usage-pct').value === '100', d.getElementById(p1 + '-b-usage-pct').value);
   setv(d, p1 + '-b-usage-pct', '30');
   tick(p1 + '-b-social');
   setv(d, p1 + '-b-social-text', 'Three posts on our page.');

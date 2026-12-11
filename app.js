@@ -204,7 +204,8 @@
     const r = on.getBoundingClientRect(), n = nav.getBoundingClientRect();
     nav.scrollLeft += (r.left - n.left) - (n.width - r.width) / 2;
   }
-  const tabBar = links => '<div class="tabs"><div class="wrap"><nav aria-label="' + esc(T('Sections')) + '">' + links + '</nav><button class="btn small ghost" id="refresh" type="button" aria-label="' + esc(T('Refresh')) + '">' + REFRESH_ICON + '<span class="lbl">' + T('Refresh') + '</span></button></div></div>';
+  // plain: no Refresh button, for pages with a form that a redraw would clear.
+  const tabBar = (links, plain) => '<div class="tabs"><div class="wrap"><nav aria-label="' + esc(T('Sections')) + '">' + links + '</nav>' + (plain ? '' : '<button class="btn small ghost" id="refresh" type="button" aria-label="' + esc(T('Refresh')) + '">' + REFRESH_ICON + '<span class="lbl">' + T('Refresh') + '</span></button>') + '</div></div>';
   const OTABS = [['requests', '#', N('Your requests')], ['messages', '#messages', N('Messages')], ['past', '#past', N('Past events')]];
   const TABS = ['queue', 'messages', 'all', 'organizers', 'budget', 'rules', 'history'];
   const TAB_LABEL = { queue: N('Needs a decision'), messages: N('Messages'), all: N('All requests'), organizers: N('Organizers'), budget: N('Budget'), rules: N('Scoring rules'), history: N('History') };
@@ -1412,6 +1413,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     const noteBox = (i, label, ph) => '<div class="f"><label for="r-n' + i + '">' + label + '</label><textarea id="r-n' + i + '" class="short" maxlength="' + NOTE_MAX + '" placeholder="' + esc(ph) + '">' + esc(i === 3 ? parsedBrand.note : (d[QS[i][3]] || '')) + '</textarea></div>';
     app.innerHTML = `
 <div class="form-page"><section class="band head"><div class="wrap head-grid"><div><h1>${ex ? T('Edit your request') : T('Ask Grab to support your event')}</h1><p class="sub">${sub}</p></div><div class="head-actions"><a class="btn" href="#">${T('Cancel')}</a></div></div></section>
+${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), true)}
 <section class="band"><div class="wrap formgrid">
   <form id="fReq" novalidate>
     <div class="pdf-prefill">
@@ -1619,6 +1621,8 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       if (ev.type === 'change' && (e.type === 'checkbox' || e.type === 'radio' || e.tagName === 'SELECT')) drawOffer();
       else if (/\.custom$/.test(path)) syncNames();
     };
+    // Expected Grab usage is a share of guests, so it stops at 100.
+    f.addEventListener('input', ev => { const e = ev.target; if (e.id && /-b-usage-pct$/.test(e.id) && +e.value > 100) e.value = '100'; });
     f.addEventListener('input', onOffer);
     f.addEventListener('change', onOffer);
     // Logo placement images: picked here, uploaded when the request is sent.
