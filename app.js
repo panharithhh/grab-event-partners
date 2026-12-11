@@ -876,7 +876,7 @@
       <li><span>${T('<b>Share your QR code</b> so your guests ride with a discount.')}</span></li>
     </ol>
   </div>
-  ${dead ? `<div class="card auth"><div class="join dead">${badHtml()}<a class="btn main big" id="newLink" href="${esc(S.bot ? botUrl() : '#')}" rel="noopener">${T('Get a new link in Telegram')}</a><p class="small">${T('The new link opens your account. Each link works once, for 15 minutes.')}</p></div></div>` : (canUp ? `<div class="card auth"><div class="join">${bindWaiting() ? '<p class="bindnote">' + T('Sign in or create an account. It will be connected to your Telegram.') + '</p>' : ''}
+  ${dead ? `<div class="card auth"><div class="join dead">${badHtml()}<a class="btn main big" id="newLink" href="${esc(S.bot ? botUrl() : '#')}" rel="noopener">${T('Get a new link in Telegram')}</a><p class="small">${T('The new link opens your account. Each link works once, for 15 minutes.')}</p></div></div>` : (canUp ? `<div class="card auth"><div class="join">
     ${badHtml()}
     <div class="authtabs" role="tablist"><button type="button" role="tab" data-authtab="up" aria-selected="${tab === 'up'}">${T('Sign up')}</button><button type="button" role="tab" data-authtab="in" aria-selected="${tab === 'in'}">${T('Log in')}</button></div>
     <div class="authpane" data-pane="up"${tab === 'up' ? '' : ' hidden'}>

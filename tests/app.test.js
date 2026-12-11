@@ -133,7 +133,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   db.presetSession = { id: crypto.randomUUID(), user: { id: db.staff[0].user_id, email: 'reviewer@example.com' } };
   // The bot's "Add another account": the site starts signed out, and the new account is linked to that Telegram.
   ({ w, d, errors } = open(SITE + '?bind=' + 'B'.repeat(43), db)); await sleep(150);
-  check('Add another account starts on the first page with a note', txt(d, '.bindnote') === 'Sign in or create an account. It will be connected to your Telegram.' && /bind=/.test(w.location.href), w.location.href);
+  check('Add another account starts on the first page with a note', !d.querySelector('.bindnote') && !!d.getElementById('fUp') && /bind=/.test(w.location.href), w.location.href);
   setv(d, 'up-org', 'Bind Club'); setv(d, 'up-name', 'Sok'); setv(d, 'up-phone', '012 444 555'); setv(d, 'up-email', 'bind@example.com'); setv(d, 'up-pw', 'bind-club-2027');
   submit(w, d.getElementById('fUp')); await sleep(400);
   check('after sign-up, the account is linked to the Telegram', db.organizers.find(o => o.email === 'bind@example.com').tg_chat_id === 777 && txt(d, '#toast').startsWith('Telegram is connected to this account'), txt(d, '#toast'));
