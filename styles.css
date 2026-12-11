@@ -674,9 +674,9 @@ td .rov{font-size:16px}
 /* The organizer's packages in the Approve pop-up: Grab picks one. */
 .pkpick{display:grid;gap:8px;margin:0;padding:0;border:0}
 .pkpick legend{margin-bottom:8px;font-size:14px;font-weight:600}
-.pk-opt{align-items:flex-start}
-.pk-opt>span{display:grid;gap:2px}
-.pk-opt small{font-size:13px;color:var(--ink2)}
+.pk-opt{align-items:flex-start;height:auto;margin-bottom:0}
+.pk-opt>span{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+.pk-opt small{font-size:13px;line-height:1.4;color:var(--ink2);overflow-wrap:anywhere}
 /* Required fields: a star after the label. */
 .req::after{content:" *";color:var(--red)}
 .reqnote{margin:0 0 14px;font-size:13px;color:var(--ink2)}
