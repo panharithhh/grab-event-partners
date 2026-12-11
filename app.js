@@ -1411,11 +1411,21 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
       .map(x => x.label + (named ? ' (' + pk.tiers.filter((t, i) => x.cols[i]).map((t, i) => t.name || T('Package tier')).join(', ') + ')' : ''));
     if (pk.note) gets.push(pk.note);
     const list = a => '<ul>' + a.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>';
-    const fact = (k, v) => '<div><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>';
+    const fact = (k, v, wide) => '<div' + (wide ? ' class="wide"' : '') + '><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>';
+    // Everything the organizer told Grab in the request, so both sides agree on the same facts.
+    const pick = (opts, v) => { const o = opts.find(x => x[1] === num(v)); return o ? T(o[0]) : ''; };
+    const o = S.orgs.find(x => x.id === r.organizer_id) || (S.me && S.me.id === r.organizer_id ? S.me : {});
+    const facts = [
+      [T('Event type'), TYPES[r.event_type] ? T(TYPES[r.event_type]) : ''], [T('Date'), fdate(r.event_date)], [T('Event ends'), pick(END, r.ends)],
+      [T('Venue'), r.venue || T('Venue not given')], [T('People expected'), fmt(r.people)], [T('Who attends'), pick(AUD, r.audience)],
+      [T('Attendees under 25'), pick(YNG, r.under25)], [T('Parking'), pick(PARK, r.parking)],
+      r.est_reach != null || r.est_rides != null ? [T("Organizer's estimate"), T('{a} people see Grab, {b} Grab rides', { a: r.est_reach != null ? fmt(r.est_reach) : '?', b: r.est_rides != null ? fmt(r.est_rides) : '?' }), true] : null,
+      [T('Contact'), [o.contact_name, o.phone, o.email].filter(Boolean).join(', '), true]
+    ].concat(QS.slice(0, 3).filter(x => r[x[3]]).map(x => [T(x[0]), r[x[3]], true])).filter(x => x && x[1]);
     return '<div class="deal"><div class="pass">' +
       '<div class="pass-top"><div class="pass-ev"><span class="pass-k">' + T('Grab support') + '</span><b>' + esc(r.name) + '</b>' + (org ? '<span>' + esc(org) + '</span>' : '') + '</div>' +
       '<div class="pass-amt"><span>' + T('up to') + '</span><b class="num">' + money(amount) + '</b></div></div>' +
-      '<div class="pass-body"><dl class="pass-facts">' + fact(T('Date'), fdate(r.event_date)) + fact(T('Venue'), r.venue || T('Venue not given')) + fact(T('People expected'), fmt(r.people)) + '</dl>' +
+      '<div class="pass-body"><dl class="pass-facts">' + facts.map(x => fact(x[0], x[1], x[2])).join('') + '</dl>' +
       '<div class="pass-x">' + (gives.length ? '<div><h5>' + T('Grab gives') + '</h5>' + list(gives) + '</div>' : '') + (gets.length ? '<div><h5>' + T('Grab gets') + '</h5>' + list(gets) + '</div>' : '') + '</div></div></div>' +
       '<ol class="tlist">' + TERMS.filter((t, i) => i !== 2 || gets.length).map(t => '<li>' + T(t) + '</li>').join('') + '</ol></div>';
   }
