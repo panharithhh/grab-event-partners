@@ -1351,7 +1351,10 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
   function renderStaff(tab, chatId) {
     const up = S.reqs.filter(r => daysTo(r.event_date) >= 0);
     const rk = ranked(up);
-    const need = rk.pass.filter(x => ['fund', 'part', 'wait'].includes(x.st));
+    // Grab asked for details: the request waits for the organizer, not for Grab, so it is listed apart and not counted.
+    // It comes back to the top when the organizer sends it again.
+    const open = rk.pass.filter(x => ['fund', 'part', 'wait'].includes(x.st));
+    const need = open.filter(x => x.q.status !== 'info'), asked = open.filter(x => x.q.status === 'info');
     const spent = rk.committed, over = spent > rk.budget, used = rk.budget > 0 ? Math.min(100, spent / rk.budget * 100) : 100;
     const count = { queue: need.length, messages: unreadChats() };
     app.innerHTML = `
@@ -1366,7 +1369,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
 ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' : '') + '"' + (t === tab ? ' aria-current="page"' : '') + '>' + T(TAB_LABEL[t]) + (count[t] ? ' <span class="count">' + count[t] + '</span>' : '') + '</a>').join(''))}
 <section class="band"><div class="wrap" id="tab"></div></section>`;
     const el = $('#tab');
-    if (tab === 'queue') tabQueue(el, rk, need);
+    if (tab === 'queue') tabQueue(el, rk, need, asked);
     else if (tab === 'messages') { tabMessages(el, chatId); updateChatBadge(); chatReady(); }
     else if (tab === 'all') tabAll(el, rk);
     else if (tab === 'organizers') tabOrgs(el);
@@ -1432,12 +1435,13 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
   function tabMessages(el, chatId) {
     el.innerHTML = '<h2 class="sr">' + T('Messages') + '</h2>' + tgBanner() + chatsHtml(chatId, T('No chats yet.'));
   }
-  function tabQueue(el, rk, need) {
+  function tabQueue(el, rk, need, asked) {
     const recent = rk.rows.filter(x => x.q.status === 'approved' || x.q.status === 'declined').sort((a, b) => String(b.q.reviewed_at || '').localeCompare(String(a.q.reviewed_at || '')));
     const H = { e: T('Event'), o: T('Organizer'), d: T('Date'), k: T('Decision'), a: T('Amount') };
     el.innerHTML = `
 <div class="sec-head"><h2 class="sr">${T('Needs a decision')}</h2><p class="meta">${T('Passed every check and scored {l} or more. Requests sent again come first, then the highest score.', { l: num(S.rules.review_line) })}</p></div>
 ${need.length ? '<div class="cards">' + need.slice().sort((a, b) => resent(b.q) - resent(a.q)).map(qCard).join('') + '</div>' : '<div class="empty">' + T('Nothing needs a decision right now. New requests that pass the rules will appear here.') + '</div>'}
+${asked.length ? '<div class="sec-head mt"><h2>' + T('Waiting for the organizer') + '</h2><p class="meta">' + T('Grab asked for details. These come back to the top when the organizer sends them again.') + '</p></div><div class="cards">' + asked.map(qCard).join('') + '</div>' : ''}
 ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><table class="stack"><thead><tr><th>' + H.e + '</th><th>' + H.o + '</th><th>' + H.d + '</th><th>' + H.k + '</th><th class="n">' + H.a + '</th></tr></thead><tbody>' +
   recent.map(x => '<tr><td data-l="' + esc(H.e) + '"><b>' + esc(x.q.name) + '</b></td><td data-l="' + esc(H.o) + '">' + esc(orgOf(x.q.organizer_id).org_name || '') + '</td><td data-l="' + esc(H.d) + '">' + esc(fdate(x.q.event_date)) + '</td><td data-l="' + esc(H.k) + '"><span class="chip ' + (x.q.status === 'approved' ? 'ok">' + T('Approved') : 'bad">' + T('Declined')) + '</span></td><td class="n" data-l="' + esc(H.a) + '">' + (x.q.status === 'approved' ? money(x.q.approved_amount) : '') + '</td></tr>').join('') +
   '</tbody></table></div>' : ''}`;
@@ -1989,16 +1993,18 @@ ${tabBar(ATABS.map(t => '<a href="#admin/' + t[0] + '" class="' + (t[0] === tab 
   const shotUrls = new Map();
   let shotTimer = 0;
   function fillShots() {
-    $$('img[data-img]:not([src])').forEach(async img => {
+    $$('img[data-img]:not([src]):not([data-wait])').forEach(async img => {
       const p = img.dataset.img, hit = shotUrls.get(p);
-      if (hit && hit.until > Date.now()) { img.src = hit.url; return; }
-      img.setAttribute('src', '');
+      // A photo that cannot load is hidden. (An empty src would also fire an error, so the image waits without one.)
       img.onerror = () => { const box = img.closest('.shot, .shotx'); if (box) box.classList.add('gone'); };
+      if (hit && hit.until > Date.now()) { img.src = hit.url; return; }
+      img.dataset.wait = '1';
       try {
         const { data, error } = await sb.storage.from('docs').createSignedUrl(p, 600);
         if (error || !data) throw error;
         shotUrls.set(p, { url: data.signedUrl, until: Date.now() + 540000 });
         img.src = data.signedUrl;
+        delete img.dataset.wait;
       } catch (e) { img.closest('.shot, .shotx') && img.closest('.shot, .shotx').classList.add('gone'); }
     });
   }

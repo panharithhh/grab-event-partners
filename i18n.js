@@ -629,7 +629,8 @@ window.EP_KM = {
   "End date": "ថ្ងៃបញ្ចប់",
   "to": "ដល់",
   "Get a new link in Telegram": "យកតំណថ្មីក្នុង Telegram",
-  "The new link opens your account. Each link works once, for 15 minutes.": "តំណថ្មីនឹងបើកគណនីរបស់អ្នក។ តំណនីមួយៗប្រើបានតែម្តង ក្នុងរយៈពេល 15 នាទី។"
+  "The new link opens your account. Each link works once, for 15 minutes.": "តំណថ្មីនឹងបើកគណនីរបស់អ្នក។ តំណនីមួយៗប្រើបានតែម្តង ក្នុងរយៈពេល 15 នាទី។",
+  "Grab asked for details. These come back to the top when the organizer sends them again.": "Grab បានសុំព័ត៌មានបន្ថែម។ សំណើទាំងនេះនឹងត្រឡប់មកខាងលើវិញ នៅពេលអ្នករៀបចំផ្ញើវាម្តងទៀត។"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

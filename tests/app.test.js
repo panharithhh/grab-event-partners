@@ -266,6 +266,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('budget bar shows the share spent', d.querySelector('.top .seg2').style.width === '48.75%', d.querySelector('.top .seg2').style.width);
   const q1 = [...d.querySelectorAll('.qcard')];
   check('queue has 2 cards, concert first', q1.length === 2 && q1[0].querySelector('h3').textContent === 'Riverside Concert Night', q1.map(x => x.querySelector('h3').textContent).join(', '));
+  check('a request Grab asked about waits in its own section, not counted', [...d.querySelectorAll('.sec-head h2')].some(h => h.textContent === 'Waiting for the organizer') && q1[1].closest('.cards').previousElementSibling.textContent.startsWith('Waiting for the organizer'));
   const factRows = [...q1[0].querySelectorAll('.kv tr')].map(tr => tr.querySelector('th').textContent + ' = ' + tr.querySelector('td').textContent.replace(/\s+/g, ' ').trim());
   const topRows = [...q1[0].querySelectorAll('.qbody > .kv tr')].map(tr => tr.querySelector('th').textContent);
   check('review card shows only key facts first', topRows.join(',') === 'Organizer,Date,Cost estimate,Suggested,Document' && q1[0].querySelectorAll('.bars4 .br').length === 4 && factRows.includes('Cost estimate = $1,350 in rides = $1,350'), topRows.join(','));
