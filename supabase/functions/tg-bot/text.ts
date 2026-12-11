@@ -40,9 +40,8 @@ export const TEXT = {
 
 // Shown in an empty chat with the bot, before Start, and in the bot's profile.
 export const DESCRIPTION = "Event Partner: event organizers ask Grab Cambodia to support their events, and Grab staff review them. " +
-  "Tap Start, then choose organizer or Grab staff.\n\n" +
-  "A student prototype for the Dichi Academy Techpreneur challenge. Not an official Grab service.";
-export const SHORT_DESCRIPTION = "Ask Grab to support your event. A student prototype.";
+  "Tap Start, then choose organizer or Grab staff.";
+export const SHORT_DESCRIPTION = "Ask Grab to support your event.";
 export const COMMANDS = [
   { command: "start", description: "Start" },
   { command: "link", description: "A new button that opens Event Partner, signed in" },
