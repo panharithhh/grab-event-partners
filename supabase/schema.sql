@@ -685,7 +685,10 @@ alter table public.requests add column if not exists grab_package text;
 -- Organizers edit or withdraw only while Grab asks for more details (status 'info'). Migration: organizer_edit_only_on_info.
 -- Guest groups the organizer ticked (positions in AUDG in app.js). audience keeps the score of the best group.
 alter table public.requests add column if not exists audience_groups smallint[] not null default '{}'
-  check (cardinality(audience_groups) <= 4 and audience_groups <@ array[0,1,2,3]::smallint[]);
+  check (cardinality(audience_groups) <= 8 and audience_groups <@ array[0,1,2,3,4,5,6,7]::smallint[]);
+-- Optional audience details (INTL, MINORS in app.js). Null means not answered. Not scored.
+alter table public.requests add column if not exists intl smallint check (intl between 0 and 4);
+alter table public.requests add column if not exists minors smallint check (minors between 0 and 2);
 -- Age ranges (AGES) and ways guests travel (TRAVEL), ticked by the organizer. Not scored.
 alter table public.requests add column if not exists age_groups smallint[] not null default '{}'
   check (cardinality(age_groups) <= 5 and age_groups <@ array[0,1,2,3,4]::smallint[]);

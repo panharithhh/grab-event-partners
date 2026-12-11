@@ -627,9 +627,6 @@ window.EP_KM = {
   "None of these. I set the amount.": "មិនយកកញ្ចប់ទាំងនេះទេ។ ខ្ញុំកំណត់ចំនួនទឹកប្រាក់ដោយខ្លួនឯង។",
   "University students": "និស្សិតសាកលវិទ្យាល័យ",
   "High school students": "សិស្សវិទ្យាល័យ",
-  "General public": "សាធារណជនទូទៅ",
-  "Tourists": "ភ្ញៀវទេសចរ",
-  "Who comes to your event? Tick all that apply.": "តើនរណាខ្លះមកព្រឹត្តិការណ៍របស់អ្នក? សូមធីកគ្រប់ក្រុមដែលពាក់ព័ន្ធ។",
   "Tick at least one group of guests.": "សូមធីកក្រុមភ្ញៀវយ៉ាងហោចណាស់មួយ។",
   "15 to 24": "15 ដល់ 24 ឆ្នាំ",
   "25 to 34": "25 ដល់ 34 ឆ្នាំ",
@@ -644,7 +641,24 @@ window.EP_KM = {
   "How old are your guests? Tick all that apply.": "តើភ្ញៀវរបស់អ្នកមានអាយុប៉ុន្មាន? សូមធីកគ្រប់ចន្លោះដែលពាក់ព័ន្ធ។",
   "How do your guests travel there? Tick all that apply.": "តើភ្ញៀវរបស់អ្នកធ្វើដំណើរទៅទីនោះដោយរបៀបណា? សូមធីកគ្រប់ជម្រើសដែលពាក់ព័ន្ធ។",
   "Mostly students, and most guests are 15 to 24": "ភាគច្រើនជាសិស្សនិស្សិត ហើយភ្ញៀវភាគច្រើនមានអាយុ 15 ដល់ 24 ឆ្នាំ",
-  "Tick at least one age range.": "សូមធីកចន្លោះអាយុយ៉ាងហោចណាស់មួយ។"
+  "Tick at least one age range.": "សូមធីកចន្លោះអាយុយ៉ាងហោចណាស់មួយ។",
+  "Working professionals": "អ្នកធ្វើការ",
+  "Business owners / entrepreneurs": "ម្ចាស់អាជីវកម្ម / សហគ្រិន",
+  "Families": "គ្រួសារ",
+  "Community / interest groups": "សហគមន៍ / ក្រុមចំណាប់អារម្មណ៍",
+  "General public / mixed audience": "សាធារណជនទូទៅ / ភ្ញៀវចម្រុះ",
+  "Expats": "ជនបរទេសរស់នៅកម្ពុជា",
+  "International visitors": "ភ្ញៀវអន្តរជាតិ",
+  "Both": "ទាំងពីរ",
+  "Neither": "គ្មានទាំងពីរ",
+  "Not sure": "មិនប្រាកដ",
+  "Expats or international visitors": "ជនបរទេស ឬភ្ញៀវអន្តរជាតិ",
+  "Guests under 18": "ភ្ញៀវអាយុក្រោម 18 ឆ្នាំ",
+  "Who is your event mainly for?": "តើព្រឹត្តិការណ៍របស់អ្នកសម្រាប់នរណាជាចម្បង?",
+  "Tick all that apply. For a broad audience, choose \"General public / mixed audience\".": "សូមធីកគ្រប់ក្រុមដែលពាក់ព័ន្ធ។ សម្រាប់ភ្ញៀវទូទៅ សូមជ្រើស \"សាធារណជនទូទៅ / ភ្ញៀវចម្រុះ\"។",
+  "Will your audience include expats or international visitors? (optional)": "តើមានជនបរទេស ឬភ្ញៀវអន្តរជាតិចូលរួមដែរឬទេ? (មិនចាំបាច់)",
+  "Choose": "ជ្រើសរើស",
+  "Will guests under 18 be there? (optional)": "តើមានភ្ញៀវអាយុក្រោម 18 ឆ្នាំដែរឬទេ? (មិនចាំបាច់)"
 };
 
 /* Day and month names for dates, Sunday first and January first. */
