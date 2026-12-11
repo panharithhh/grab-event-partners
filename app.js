@@ -1463,7 +1463,6 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         <div class="f"><label for="r-intl">${T('Will your audience include expats or international visitors? (optional)')}</label><select id="r-intl">${opt('', T('Choose'), d.intl == null ? '' : d.intl)}${INTL.map(o => opt(o[1], T(o[0]), d.intl == null ? '' : d.intl)).join('')}</select></div>
         <div class="f"><label for="r-minors">${T('Will guests under 18 be there? (optional)')}</label><select id="r-minors">${opt('', T('Choose'), d.minors == null ? '' : d.minors)}${MINORS.map(o => opt(o[1], T(o[0]), d.minors == null ? '' : d.minors)).join('')}</select></div>
       </div>
-      <fieldset class="f" id="r-ages"><legend class="req">${T('How old are your guests? Tick all that apply.')}</legend><div class="ckgrid">${AGES.map((o, i) => box('age', i, o, agesOf(d))).join('')}</div></fieldset>
       ${noteBox(0, T('Anything else about your guests? (optional)'), T('For example: a university club with 3,000 members.'))}
     </div>
     <div class="formsec">${secHead(1)}
@@ -1538,7 +1537,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         audience_groups: $$('#r-aud input:checked').map(c => +c.value), attend_source: val('r-src') === '' ? null : +val('r-src'), attend_info: srcInfo(),
         main_group: val('r-main') === '' ? null : +val('r-main'),
         main_share: val('r-main') === '' || +val('r-main') >= MAIN_MIXED || val('r-share') === '' ? null : +val('r-share'),
-        intl: val('r-intl') === '' ? null : +val('r-intl'), minors: val('r-minors') === '' ? null : +val('r-minors'), age_groups: $$('#r-ages input:checked').map(c => +c.value),
+        intl: val('r-intl') === '' ? null : +val('r-intl'), minors: val('r-minors') === '' ? null : +val('r-minors'), age_groups: ex ? agesOf(ex) : [],
         travel_modes: $$('#r-travel input:checked').map(c => +c.value), arrival: flowOf('arrival'), departure: flowOf('departure'),
         pudo: val('r-pudo') === '' ? null : +val('r-pudo'), pudo_link: val('r-pudo') === '0' ? val('r-pudo-link').trim().slice(0, 300) : '', parking: val('r-park') === '' ? null : +val('r-park'), start_time: val('r-start') || null, end_time: val('r-endt') || null, ends: endsOf(val('r-endt'), ex), proof: ex ? num(ex.proof) : 0,
         proof_link: ex ? ex.proof_link || '' : '', visibility: L.visibility, ask_rides: L.ask_rides, ask_app: L.ask_app, booth_fee: L.booth_fee, proposal: C
@@ -1549,7 +1548,8 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         v[x[3]] = raw.slice(0, NOTE_MAX);
       });
       v.audience = audScore(v.audience_groups);
-      v.under25 = youngOf(v.age_groups);
+      // The age question is gone: a new request gets the middle score, and an old one keeps its own.
+      v.under25 = ex && ex.under25 != null ? num(ex.under25) : youngOf(v.age_groups);
       return v;
     };
     const f = $('#fReq');
@@ -1680,7 +1680,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     f.addEventListener('change', draw);
     draw();
     // An empty select, date or time shows its hint in grey, like a placeholder.
-    const grey = () => $$('select, input[type=date], input[type=time]', f).forEach(e => e.classList.toggle('empty', e.value === ''));
+    const grey = () => $$('select, input[type=date], input[type=time]', f).forEach(e => e.classList.toggle('unset', e.value === ''));
     f.addEventListener('input', grey);
     f.addEventListener('change', grey);
     grey();
@@ -1704,7 +1704,6 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       }
       if (s.main_group != null) { set('r-main', s.main_group); syncMain(); }
       set('r-share', s.main_share); set('r-intl', s.intl); set('r-minors', s.minors);
-      if (Array.isArray(s.age_groups) && s.age_groups.length) $$('#r-ages input').forEach(c => { c.checked = s.age_groups.includes(+c.value); });
       set('r-n0', s.audience_note);
       if (Array.isArray(s.travel_modes) && s.travel_modes.length) $$('#r-travel input').forEach(c => { c.checked = s.travel_modes.includes(+c.value); });
       set('r-park', s.parking);
@@ -1779,7 +1778,6 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         : v.people < 1 ? ['r-people', T('Add how many people you expect.')]
         : val('r-rival') === '' ? ['r-rival', T('Say if another ride app sponsors it.')]
         : !v.audience_groups.length ? ['r-aud', T('Tick at least one group of guests.')]
-        : !v.age_groups.length ? ['r-ages', T('Tick at least one age range.')]
         : !v.travel_modes.length ? ['r-travel', T('Tick how guests will travel.')]
         : v.parking == null ? ['r-park', T('Choose the parking.')]
         : flowMissing(v.arrival) ? ['r-arrival', T('Choose when guests arrive, and add the time.')]

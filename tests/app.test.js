@@ -219,13 +219,13 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('the organizer has one chat with Grab, open at once', d.querySelectorAll('.tg-item').length === 1 && txt(d, '.tg-item .tg-name') === 'Grab' && txt(d, 'main h2') === 'Messages' && !!d.querySelector('[data-thread="' + river.id + '"]'), d.querySelectorAll('.tg-item').length);
   await go(w, '#new');
   check('new request form opens', !!d.getElementById('fReq') && txt(d, '#live h2') === 'Instant check', txt(d, '#live h2'));
-  check('a new request starts empty, with grey hints', d.getElementById('r-type').value === '' && d.getElementById('r-date').value === '' && d.getElementById('r-people').value === '' && !d.querySelector('#r-aud input:checked') && !d.querySelector('#r-ages input:checked') && d.getElementById('r-type').classList.contains('empty') && d.getElementById('r-date').classList.contains('empty'), [d.getElementById('r-type').value, d.getElementById('r-date').value, d.getElementById('r-people').value, d.querySelectorAll('#r-aud input:checked').length, d.querySelectorAll('#r-ages input:checked').length, d.getElementById('r-type').className].join('/'));
+  check('a new request starts empty, with grey hints', d.getElementById('r-type').value === '' && d.getElementById('r-date').value === '' && d.getElementById('r-people').value === '' && !d.querySelector('#r-aud input:checked') && d.getElementById('r-type').classList.contains('unset') && d.getElementById('r-date').classList.contains('unset'), [d.getElementById('r-type').value, d.getElementById('r-date').value, d.getElementById('r-people').value, d.querySelectorAll('#r-aud input:checked').length, d.querySelectorAll('#r-ages input:checked').length, d.getElementById('r-type').className].join('/'));
   submit(w, d.getElementById('fReq')); await sleep(60);
   setv(d, 'r-name', 'Test Film Night'); submit(w, d.getElementById('fReq')); await sleep(60);
   check('the event type is required', txt(d, '#err') === 'Choose the event type.' || txt(d, '.ferr') === 'Choose the event type.', txt(d, '#err'));
   setv(d, 'r-rival', '0');
   setv(d, 'r-type', '0'); setv(d, 'r-date', new Date(Date.now() + 42 * 864e5).toISOString().slice(0, 10));
-  d.querySelector('#r-aud input[value="1"]').checked = true; d.querySelector('#r-ages input[value="0"]').checked = true;
+  d.querySelector('#r-aud input[value="1"]').checked = true;
   setv(d, 'r-name', 'Test Film Night'); setv(d, 'r-start', '18:00'); setv(d, 'r-park', '3');
   d.querySelector('#r-travel input[value="1"]').checked = true;
   setv(d, 'r-arrival', '0'); d.getElementById('r-arrival').dispatchEvent(new w.Event('change', { bubbles: true }));
