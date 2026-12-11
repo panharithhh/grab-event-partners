@@ -212,21 +212,24 @@ async function handleScanPdf(req, res) {
     return;
   }
   const pdfBase64 = typeof body.pdfBase64 === 'string' ? body.pdfBase64.replace(/\s+/g, '') : '';
-  if (!pdfBase64) {
+  const reqData = body.requestData && typeof body.requestData === 'object' ? body.requestData : null;
+  if (!pdfBase64 && !reqData) {
     res.writeHead(400, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'Missing pdfBase64.' }));
+    res.end(JSON.stringify({ error: 'Missing pdfBase64 or requestData.' }));
     return;
   }
-  const bytes = Buffer.from(pdfBase64, 'base64');
-  if (!bytes.length || bytes.length > 10 * 1024 * 1024) {
-    res.writeHead(bytes.length > 10 * 1024 * 1024 ? 413 : 400, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'The PDF must be 10 MB or smaller.' }));
-    return;
-  }
-  if (bytes.subarray(0, 5).toString('ascii') !== '%PDF-') {
-    res.writeHead(400, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'The file must be a valid PDF.' }));
-    return;
+  if (pdfBase64) {
+    const bytes = Buffer.from(pdfBase64, 'base64');
+    if (!bytes.length || bytes.length > 10 * 1024 * 1024) {
+      res.writeHead(bytes.length > 10 * 1024 * 1024 ? 413 : 400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'The PDF must be 10 MB or smaller.' }));
+      return;
+    }
+    if (bytes.subarray(0, 5).toString('ascii') !== '%PDF-') {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'The file must be a valid PDF.' }));
+      return;
+    }
   }
 
   const RUBRIC_VERSION = '2026-04-v1';
@@ -269,69 +272,78 @@ async function handleScanPdf(req, res) {
     try { return { json: JSON.parse(cl), usage: d?.usageMetadata || null }; } catch { return null; }
   };
 
-  // Stage 1: PDF extraction
-  const stage1 = await runGemini([{ inlineData: { mimeType: 'application/pdf', data: pdfBase64 } }, { text: PROMPT }]);
-  const gRes = stage1.res;
-  const usedModel = stage1.model;
-  if (!gRes || !gRes.ok) {
-    const detail = gRes ? await gRes.text().catch(() => '') : '';
-    console.error('Gemini error:', gRes && gRes.status, detail.slice(0, 300));
-    res.writeHead(502, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: `Gemini API error (${gRes ? gRes.status : 'unknown'}).` }));
-    return;
+  // Stage 1: PDF extraction (when a PDF is provided)
+  let fields = null;
+  let usedModel = MODEL;
+  let usage1 = null;
+  if (pdfBase64) {
+    const stage1 = await runGemini([{ inlineData: { mimeType: 'application/pdf', data: pdfBase64 } }, { text: PROMPT }]);
+    const gRes = stage1.res;
+    usedModel = stage1.model;
+    if (!gRes || !gRes.ok) {
+      const detail = gRes ? await gRes.text().catch(() => '') : '';
+      console.error('Gemini error:', gRes && gRes.status, detail.slice(0, 300));
+      res.writeHead(502, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: `Gemini API error (${gRes ? gRes.status : 'unknown'}).` }));
+      return;
+    }
+    const parsed1 = await parseGeminiJson(gRes);
+    if (!parsed1) {
+      res.writeHead(422, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Could not parse JSON from Gemini.' }));
+      return;
+    }
+    fields = sanitize(parsed1.json);
+    usage1 = parsed1.usage;
   }
-  const parsed1 = await parseGeminiJson(gRes);
-  if (!parsed1) {
-    res.writeHead(422, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'Could not parse JSON from Gemini.' }));
-    return;
-  }
-  const fields = sanitize(parsed1.json);
 
   // Stages 2 & 3: Assessment & Verification when staff requestData is provided
-  const reqData = body.requestData && typeof body.requestData === 'object' ? body.requestData : null;
   if (!reqData) {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ fields, status: 'done', rubric_version: RUBRIC_VERSION, model: usedModel, usage: parsed1.usage }));
+    res.end(JSON.stringify({ fields, status: 'done', rubric_version: RUBRIC_VERSION, model: usedModel, usage: usage1 }));
     return;
   }
 
   let assessment = null;
   try {
     const assessPrompt = `You are Grab Cambodia's sponsorship reviewer (${RUBRIC_VERSION}).
-Compare the PDF extracted fields against the organizer's submitted request and score summary.
+Analyze the organizer's request text, sponsorship offer, scoring criteria, and (if present) PDF extracted fields.
+${reqData.status === 'info' ? 'This request is currently in WAITING FOR THE ORGANIZER (Grab previously asked for details: ' + JSON.stringify(reqData.decision_note || '') + '). Summarize what is still pending and whether Grab can approve, keep waiting, or decline.' : ''}
 PDF fields: ${JSON.stringify(fields)}
 Submitted request & rubric evaluation: ${JSON.stringify(reqData)}
 Return ONLY valid JSON:
 {
   "verified": boolean,
-  "mismatches": array of short strings describing any mismatch between PDF and form (empty array if none),
-  "evidence": array of up to 4 short factual evidence bullets from the PDF/form,
+  "mismatches": array of short strings describing any mismatch between PDF and form (empty array if none or no PDF),
+  "evidence": array of up to 4 short factual evidence bullets from the PDF/written text/scoring criteria,
   "risk_flags": array of short risk strings or empty array,
   "summary": string
 }`;
     const s2 = await runGemini([{ text: assessPrompt }]);
+    usedModel = s2.model;
     const p2 = await parseGeminiJson(s2.res);
     if (p2?.json && typeof p2.json === 'object') assessment = p2.json;
   } catch (e) { console.error('stage 2 assess error', e); }
   if (!assessment) {
     const mm = [];
-    if (fields.people != null && typeof reqData.people === 'number' && Math.abs(fields.people - reqData.people) > Math.max(50, reqData.people * 0.25)) {
-      mm.push(`PDF says ${fields.people} people (form says ${reqData.people})`);
+    if (fields) {
+      if (fields.people != null && typeof reqData.people === 'number' && Math.abs(fields.people - reqData.people) > Math.max(50, reqData.people * 0.25)) {
+        mm.push(`PDF says ${fields.people} people (form says ${reqData.people})`);
+      }
+      if (fields.event_date && reqData.event_date && fields.event_date !== reqData.event_date) {
+        mm.push(`PDF date is ${fields.event_date} (form says ${reqData.event_date})`);
+      }
+      if (fields.city && reqData.city && fields.city !== reqData.city) {
+        mm.push(`PDF city is ${fields.city} (form says ${reqData.city})`);
+      }
+      if (fields.rival_sponsor === true && !reqData.rival_sponsor) mm.push('PDF mentions a rival ride app sponsor');
     }
-    if (fields.event_date && reqData.event_date && fields.event_date !== reqData.event_date) {
-      mm.push(`PDF date is ${fields.event_date} (form says ${reqData.event_date})`);
-    }
-    if (fields.city && reqData.city && fields.city !== reqData.city) {
-      mm.push(`PDF city is ${fields.city} (form says ${reqData.city})`);
-    }
-    if (fields.rival_sponsor === true && !reqData.rival_sponsor) mm.push('PDF mentions a rival ride app sponsor');
     assessment = {
       verified: mm.length === 0,
       mismatches: mm,
-      evidence: fields.venue ? [`Venue in PDF: ${fields.venue}`] : [],
-      risk_flags: fields.rival_sponsor ? ['rival_sponsor'] : [],
-      summary: mm.length ? mm.join('; ') : 'PDF details match the submitted form.',
+      evidence: fields?.venue ? [`Venue in PDF: ${fields.venue}`] : [],
+      risk_flags: fields?.rival_sponsor ? ['rival_sponsor'] : [],
+      summary: mm.length ? mm.join('; ') : (fields ? 'PDF details match the submitted form.' : 'Assessed from submitted form text and scoring rubric.'),
     };
   }
 
@@ -367,10 +379,10 @@ Return ONLY valid JSON:
   }
   verification.rubric_version = RUBRIC_VERSION;
   verification.status = 'done';
-  verification.stages = ['extract', 'assess', 'verify'];
+  verification.stages = pdfBase64 ? ['extract', 'assess', 'verify'] : ['assess', 'verify'];
 
   res.writeHead(200, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify({ fields, assessment, verification, rubric_version: RUBRIC_VERSION, status: 'done', model: usedModel, usage: parsed1.usage }));
+  res.end(JSON.stringify({ fields, assessment, verification, rubric_version: RUBRIC_VERSION, status: 'done', model: usedModel, usage: usage1 }));
 }
 
 const server = http.createServer(async (req, res) => {

@@ -2062,7 +2062,7 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
     <details class="more"><summary>${T('More details')}</summary>${proposalHtml(r, true)}${barsHtml(c)}${kvHtml(more)}${past}<h4>${T('Checks')}</h4><ul class="checks">${c.checks.map(k => '<li class="' + (k[1] ? 'ok' : 'no') + '"><b>' + (k[1] ? T('Pass') : T('Fail')) + '</b> ' + T('{a}. {b}', { a: esc(k[0]), b: esc(k[2]) }) + '</li>').join('')}</ul></details>
   </div>
   <div class="qact">
-    ${r.status === 'info' ? '<div class="ai ai-wait"><span class="ai-k">' + T('Waiting for the organizer') + '</span><p>' + T('Grab asked for more details. You can still approve or decline now.') + '</p></div>'
+    ${r.status === 'info' ? '<div class="ai ai-wait"><span class="ai-k">' + T('Waiting for the organizer') + (p.rubric_version ? ' · ' + esc(T('Rubric {v}', { v: p.rubric_version })) : '') + '</span><p>' + (p.rubric_version && p.text ? esc(p.text) : T('Grab asked for more details. You can still approve or decline now.')) + '</p>' + (p.evidence && p.evidence.length ? '<p class="meta">' + esc(T('Evidence: {e}', { e: p.evidence.join('; ') })) + '</p>' : '') + '</div>'
       : '<div class="ai ai-' + (p.act || 'wait') + '"><span class="ai-k">' + (p.pending ? T('Verification pending') : p.unavailable ? T('Verification unavailable') : T('AI suggestion')) + (p.rubric_version ? ' · ' + esc(T('Rubric {v}', { v: p.rubric_version })) : '') + '</span><p>' + esc(p.text) + '</p>' + (p.evidence && p.evidence.length ? '<p class="meta">' + esc(T('Evidence: {e}', { e: p.evidence.join('; ') })) + '</p>' : '') + '</div>'}
     <div class="acts">${['approve', 'info', 'decline'].map(a => '<button type="button" class="act act-' + a + (a === p.act && r.status !== 'info' ? ' pick' : '') + '" data-decide="' + esc(r.id) + '" data-act="' + a + '"><span>' + ACT[a]() + '</span></button>').join('')}</div>
   </div>
@@ -2201,37 +2201,45 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
   }
   async function scanStaffDoc(r, c, sugg, left) {
     const docPath = r && r.doc_path;
-    if (!docPath || S.docScans[docPath]) return;
-    S.docScans[docPath] = { loading: true, status: 'extracting' };
+    const scanKey = docPath || (r && r.id ? 'req:' + r.id : null);
+    if (!scanKey || S.docScans[scanKey]) return;
+    S.docScans[scanKey] = { loading: true, status: docPath ? 'extracting' : 'assessing' };
     try {
-      const { data, error } = await sb.storage.from('docs').createSignedUrl(docPath, 600);
-      if (error || !data || !data.signedUrl) throw error || new Error('no url');
-      const blob = await fetch(data.signedUrl).then(res => res.blob());
-      const b64 = await new Promise((res, rej) => {
-        const rd = new FileReader();
-        rd.onload = () => res(String(rd.result || '').split(',')[1] || '');
-        rd.onerror = () => rej(rd.error || new Error('read failed'));
-        rd.readAsDataURL(blob);
-      });
+      let b64 = null;
+      if (docPath) {
+        const { data, error } = await sb.storage.from('docs').createSignedUrl(docPath, 600);
+        if (error || !data || !data.signedUrl) throw error || new Error('no url');
+        const blob = await fetch(data.signedUrl).then(res => res.blob());
+        b64 = await new Promise((res, rej) => {
+          const rd = new FileReader();
+          rd.onload = () => res(String(rd.result || '').split(',')[1] || '');
+          rd.onerror = () => rej(rd.error || new Error('read failed'));
+          rd.readAsDataURL(blob);
+        });
+      }
       const requestData = {
+        name: r.name, venue: r.venue, status: r.status, decision_note: r.decision_note || '',
+        audience_note: r.audience_note || '', travel_note: r.travel_note || '', measure_note: r.measure_note || '',
+        notes: r.notes || '', proposal: r.proposal || null,
         people: r.people, event_date: r.event_date, city: r.city, rival_sponsor: !!r.rival_sponsor,
-        score: c ? c.score : null, cost: c ? c.cost : null, budget_left: left != null ? left : null,
+        score: c ? c.score : null, criteria_scores: c ? c.s : null, cost: c ? c.cost : null, budget_left: left != null ? left : null,
         review_line: S.rules ? num(S.rules.review_line) : 60, fi: c ? c.fi : -1
       };
-      // On a laptop the dev server reads and assesses the PDF (POST /api/scan-pdf). On the live site the scan-pdf function does.
+      const reqBody = b64 ? { pdfBase64: b64, fileName: docPath, requestData } : { requestData };
+      // On a laptop the dev server runs Gemini (POST /api/scan-pdf). On the live site the scan-pdf function does.
       let resObj = null;
       if (/^(localhost|127\.0\.0\.1)$/i.test(location.hostname)) {
-        const res = await fetch('/api/scan-pdf', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pdfBase64: b64, fileName: docPath, requestData }) });
+        const res = await fetch('/api/scan-pdf', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(reqBody) });
         const j = await res.json().catch(() => ({}));
-        if (!res.ok || !j.fields) throw new Error(j.error || 'scan failed');
+        if (!res.ok || (!j.fields && !j.verification)) throw new Error(j.error || 'scan failed');
         resObj = j;
       } else {
-        const { data: d2, error: e2 } = await sb.functions.invoke('scan-pdf', { body: { pdfBase64: b64, fileName: docPath, requestData } });
-        if (e2 || !d2 || !d2.fields) throw e2 || new Error('scan failed');
+        const { data: d2, error: e2 } = await sb.functions.invoke('scan-pdf', { body: reqBody });
+        if (e2 || !d2 || (!d2.fields && !d2.verification)) throw e2 || new Error('scan failed');
         resObj = d2;
       }
-      const saved = { fields: resObj.fields, assessment: resObj.assessment || null, verification: resObj.verification || null, rubric_version: resObj.rubric_version || null, status: resObj.status || 'done' };
-      S.docScans[docPath] = saved;
+      const saved = { fields: resObj.fields || null, assessment: resObj.assessment || null, verification: resObj.verification || null, rubric_version: resObj.rubric_version || null, status: resObj.status || 'done' };
+      S.docScans[scanKey] = saved;
       try { localStorage.setItem('ep-doc-scans', JSON.stringify(S.docScans)); } catch (e) { /* storage full */ }
       if (r.id) {
         r.ai_status = saved.status;
@@ -2241,16 +2249,17 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
       }
       redraw();
     } catch (e) {
-      S.docScans[docPath] = { failed: true, status: 'error' };
-      redraw();
+      S.docScans[scanKey] = { failed: true, status: 'error' };
+      if (docPath) redraw();
     }
   }
   function aiPick(x) {
     const r = x.q, s = x.c.score, evMonth = x.month || monthOf(r.event_date), leftNum = leftFor(evMonth), left = money(x.sugg), month = esc(monthName(evMonth));
     const savedAi = r.ai_assessment && typeof r.ai_assessment === 'object' ? r.ai_assessment : null;
-    const scan = (r.doc_path ? S.docScans[r.doc_path] : null) || (savedAi ? Object.assign({}, savedAi, { rubric_version: r.rubric_version, status: r.ai_status }) : null);
-    if (r.doc_path && !scan) scanStaffDoc(r, x.c, x.sugg, leftNum);
-    const curScan = r.doc_path ? (S.docScans[r.doc_path] || scan) : scan;
+    const scanKey = r.doc_path || (r.id ? 'req:' + r.id : null);
+    const scan = (scanKey ? S.docScans[scanKey] : null) || (savedAi ? Object.assign({}, savedAi, { rubric_version: r.rubric_version, status: r.ai_status }) : null);
+    if (scanKey && !scan) scanStaffDoc(r, x.c, x.sugg, leftNum);
+    const curScan = (scanKey ? S.docScans[scanKey] : null) || scan;
     if (r.doc_path && (!curScan || curScan.loading)) {
       return {
         act: null, pending: true,

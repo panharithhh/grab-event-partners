@@ -191,19 +191,22 @@ Deno.serve(async (req: Request) => {
     return reply({ error: "Invalid JSON." }, 400);
   }
   const pdfBase64 = typeof body.pdfBase64 === "string" ? body.pdfBase64.replace(/\s+/g, "") : "";
-  if (!pdfBase64) return reply({ error: "Missing pdfBase64." }, 400);
-  if (pdfBase64.length > MAX_B64) return reply({ error: "PDF payload too large." }, 413);
-  let bytes: Uint8Array;
-  try {
-    const bin = atob(pdfBase64);
-    bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  } catch {
-    return reply({ error: "Invalid base64 PDF." }, 400);
-  }
-  if (bytes.length > 10 * 1024 * 1024) return reply({ error: "The PDF must be 10 MB or smaller." }, 413);
-  if (bytes.length < 5 || bytes[0] !== 0x25 || bytes[1] !== 0x50 || bytes[2] !== 0x44 || bytes[3] !== 0x46 || bytes[4] !== 0x2d) {
-    return reply({ error: "The file must be a valid PDF." }, 400);
+  const reqData = body.requestData && typeof body.requestData === "object" ? body.requestData as Record<string, unknown> : null;
+  if (!pdfBase64 && !reqData) return reply({ error: "Missing pdfBase64 or requestData." }, 400);
+  if (pdfBase64) {
+    if (pdfBase64.length > MAX_B64) return reply({ error: "PDF payload too large." }, 413);
+    let bytes: Uint8Array;
+    try {
+      const bin = atob(pdfBase64);
+      bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    } catch {
+      return reply({ error: "Invalid base64 PDF." }, 400);
+    }
+    if (bytes.length > 10 * 1024 * 1024) return reply({ error: "The PDF must be 10 MB or smaller." }, 413);
+    if (bytes.length < 5 || bytes[0] !== 0x25 || bytes[1] !== 0x50 || bytes[2] !== 0x44 || bytes[3] !== 0x46 || bytes[4] !== 0x2d) {
+      return reply({ error: "The file must be a valid PDF." }, 400);
+    }
   }
 
   // One retry list: the model, then a fallback. Busy answers (429, 5xx) are tried again after a short wait.
@@ -247,48 +250,57 @@ Deno.serve(async (req: Request) => {
     try { return { json: JSON.parse(cl), usage: d?.usageMetadata || null }; } catch { return null; }
   };
 
-  // Stage 1: PDF extraction
-  let stage1: { res: Response | null; model: string };
-  try {
-    stage1 = await runGemini([{ inlineData: { mimeType: "application/pdf", data: pdfBase64 } }, { text: PROMPT }]);
-  } catch (e) {
-    console.error("gemini fetch", e);
-    return reply({ error: "Could not reach Gemini." }, 502);
+  // Stage 1: PDF extraction (when a PDF is provided)
+  // deno-lint-ignore no-explicit-any
+  let fields: any = null;
+  let usedModel = MODEL;
+  // deno-lint-ignore no-explicit-any
+  let usage1: any = null;
+  if (pdfBase64) {
+    let stage1: { res: Response | null; model: string };
+    try {
+      stage1 = await runGemini([{ inlineData: { mimeType: "application/pdf", data: pdfBase64 } }, { text: PROMPT }]);
+    } catch (e) {
+      console.error("gemini fetch", e);
+      return reply({ error: "Could not reach Gemini." }, 502);
+    }
+    const gRes = stage1.res;
+    usedModel = stage1.model;
+    if (!gRes || !gRes.ok) {
+      const detail = gRes ? await gRes.text().catch(() => "") : "";
+      console.error("Gemini error:", gRes?.status, detail.slice(0, 300));
+      return reply({ error: `Gemini API error (${gRes ? gRes.status : "unknown"}).` }, 502);
+    }
+    const parsed1 = await parseGeminiJson(gRes);
+    if (!parsed1) return reply({ error: "Could not parse JSON from Gemini." }, 422);
+    fields = sanitize(parsed1.json ?? {});
+    usage1 = parsed1.usage;
   }
-  const gRes = stage1.res;
-  const usedModel = stage1.model;
-  if (!gRes || !gRes.ok) {
-    const detail = gRes ? await gRes.text().catch(() => "") : "";
-    console.error("Gemini error:", gRes?.status, detail.slice(0, 300));
-    return reply({ error: `Gemini API error (${gRes ? gRes.status : "unknown"}).` }, 502);
-  }
-  const parsed1 = await parseGeminiJson(gRes);
-  if (!parsed1) return reply({ error: "Could not parse JSON from Gemini." }, 422);
-  const fields = sanitize(parsed1.json ?? {});
 
   // Stages 2 & 3: Assessment & Verification (when staff requestData is provided)
-  const reqData = body.requestData && typeof body.requestData === "object" ? body.requestData as Record<string, unknown> : null;
   if (!reqData) {
-    return reply({ fields, status: "done", rubric_version: RUBRIC_VERSION, model: usedModel, usage: parsed1.usage });
+    return reply({ fields, status: "done", rubric_version: RUBRIC_VERSION, model: usedModel, usage: usage1 });
   }
 
-  // Stage 2: Assessment against form submission & rubric
+  // Stage 2: Assessment against form submission, written notes, waiting-for-organizer context, and rubric scoring criteria
   const assessPrompt = `You are Grab Cambodia's sponsorship reviewer (${RUBRIC_VERSION}).
-Compare the PDF extracted fields against the organizer's submitted request and score summary.
+Analyze the organizer's request text, sponsorship offer, scoring criteria, and (if present) PDF extracted fields.
+${reqData.status === "info" ? "This request is currently in WAITING FOR THE ORGANIZER (Grab previously asked for details: " + JSON.stringify(reqData.decision_note || "") + "). Summarize what is still pending and whether Grab can approve, keep waiting, or decline." : ""}
 PDF fields: ${JSON.stringify(fields)}
 Submitted request & rubric evaluation: ${JSON.stringify(reqData)}
 Return ONLY valid JSON:
 {
-  "verified": boolean (true if PDF supports the form with no major discrepancies),
-  "mismatches": array of short strings describing any concrete mismatch between PDF and form (empty array if none),
-  "evidence": array of up to 4 short factual evidence bullets from the PDF/form supporting the assessment,
-  "risk_flags": array of short risk strings (e.g. rival sponsor, low attendance, missing PUDO, over-budget) or empty array,
-  "summary": string (1-2 sentence assessment)
+  "verified": boolean (true if the request details and any PDF are consistent with no major discrepancies),
+  "mismatches": array of short strings describing any concrete mismatch between PDF and form (empty array if none or no PDF),
+  "evidence": array of up to 4 short factual evidence bullets from the PDF/written text/scoring criteria supporting the assessment,
+  "risk_flags": array of short risk strings (e.g. rival sponsor, low attendance, missing PUDO, over-budget, missing details) or empty array,
+  "summary": string (1-2 sentence plain-English assessment for Grab staff)
 }`;
   // deno-lint-ignore no-explicit-any
   let assessment: any = null;
   try {
     const s2 = await runGemini([{ text: assessPrompt }]);
+    usedModel = s2.model;
     const p2 = await parseGeminiJson(s2.res);
     if (p2?.json && typeof p2.json === "object") assessment = p2.json;
   } catch (e) {
@@ -296,24 +308,26 @@ Return ONLY valid JSON:
   }
   if (!assessment) {
     const mm: string[] = [];
-    if (fields.people != null && typeof reqData.people === "number" && Math.abs(fields.people - reqData.people) > Math.max(50, reqData.people * 0.25)) {
-      mm.push(`PDF says ${fields.people} people (form says ${reqData.people})`);
-    }
-    if (fields.event_date && reqData.event_date && fields.event_date !== reqData.event_date) {
-      mm.push(`PDF date is ${fields.event_date} (form says ${reqData.event_date})`);
-    }
-    if (fields.city && reqData.city && fields.city !== reqData.city) {
-      mm.push(`PDF city is ${fields.city} (form says ${reqData.city})`);
-    }
-    if (fields.rival_sponsor === true && !reqData.rival_sponsor) {
-      mm.push("PDF mentions a rival ride app sponsor");
+    if (fields) {
+      if (fields.people != null && typeof reqData.people === "number" && Math.abs(fields.people - reqData.people) > Math.max(50, reqData.people * 0.25)) {
+        mm.push(`PDF says ${fields.people} people (form says ${reqData.people})`);
+      }
+      if (fields.event_date && reqData.event_date && fields.event_date !== reqData.event_date) {
+        mm.push(`PDF date is ${fields.event_date} (form says ${reqData.event_date})`);
+      }
+      if (fields.city && reqData.city && fields.city !== reqData.city) {
+        mm.push(`PDF city is ${fields.city} (form says ${reqData.city})`);
+      }
+      if (fields.rival_sponsor === true && !reqData.rival_sponsor) {
+        mm.push("PDF mentions a rival ride app sponsor");
+      }
     }
     assessment = {
       verified: mm.length === 0,
       mismatches: mm,
-      evidence: fields.venue ? [`Venue in PDF: ${fields.venue}`] : [],
-      risk_flags: fields.rival_sponsor ? ["rival_sponsor"] : [],
-      summary: mm.length ? mm.join("; ") : "PDF details match the submitted form.",
+      evidence: fields?.venue ? [`Venue in PDF: ${fields.venue}`] : [],
+      risk_flags: fields?.rival_sponsor ? ["rival_sponsor"] : [],
+      summary: mm.length ? mm.join("; ") : (fields ? "PDF details match the submitted form." : "Assessed from submitted form text and scoring rubric."),
     };
   }
 
@@ -360,7 +374,7 @@ Return ONLY valid JSON:
   }
   verification.rubric_version = RUBRIC_VERSION;
   verification.status = "done";
-  verification.stages = ["extract", "assess", "verify"];
+  verification.stages = pdfBase64 ? ["extract", "assess", "verify"] : ["assess", "verify"];
 
   return reply({
     fields,
@@ -369,6 +383,6 @@ Return ONLY valid JSON:
     rubric_version: RUBRIC_VERSION,
     status: "done",
     model: usedModel,
-    usage: parsed1.usage,
+    usage: usage1,
   });
 });
