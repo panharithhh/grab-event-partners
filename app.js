@@ -1706,7 +1706,7 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
   </div>
   <div class="qact">
     ${r.status === 'info' ? '<div class="ai ai-wait"><span class="ai-k">' + T('Waiting for the organizer') + '</span><p>' + T('Grab asked for more details. You can still approve or decline now.') + '</p></div>'
-      : '<div class="ai ai-' + p.act + '"><span class="ai-k">' + T('AI suggestion') + '</span><p>' + esc(p.text) + '</p></div>'}
+      : '<div class="ai ai-' + p.act + '"><span class="ai-k">' + T('Suggestion') + '</span><p>' + esc(p.text) + '</p></div>'}
     <div class="acts">${['approve', 'info', 'decline'].map(a => '<button type="button" class="act act-' + a + (a === p.act && r.status !== 'info' ? ' pick' : '') + '" data-decide="' + esc(r.id) + '" data-act="' + a + '"><span>' + ACT[a]() + '</span></button>').join('')}</div>
   </div>
 </article>`;
@@ -1730,7 +1730,7 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
       if (x) openDecide(x, b.dataset.act);
     }));
   }
-  // The suggestion on each card. For now it is fixed text made from the score and the budget, not a model.
+  // The suggestion on each card: fixed rules on the score and the budget left, not an AI model. The label says so.
   // act: what to do. text: why. ask: the message for "ask for details or suggest".
   const ACT = { approve: () => T('Approve'), info: () => T('Ask for details'), decline: () => T('Decline') };
   // The terms that come with an approval, drawn as a pass: the amount, the event, what Grab gives and what Grab gets,

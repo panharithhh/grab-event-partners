@@ -320,7 +320,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('score bars sit under More details', !!q1[0].querySelector('.more .bars4') && !q1[0].querySelector('.qbody > .bars4'));
   // The card shows the suggestion and three buttons. Each button opens the pop-up for that decision.
   const pick = c => [...c.querySelectorAll('.act')].map(x => x.dataset.act + (x.classList.contains('pick') ? '*' : '')).join(' ');
-  check('card shows the AI suggestion and the three decisions', txt(q1[0], '.ai p').includes('only $1,025 is left') && pick(q1[0]) === 'approve info* decline' && !q1[0].querySelector('.act em'), pick(q1[0]));
+  check('card shows the suggestion and the three decisions', txt(q1[0], '.ai p').includes('only $1,025 is left') && pick(q1[0]) === 'approve info* decline' && !q1[0].querySelector('.act em'), pick(q1[0]));
   q1[0].querySelector('[data-act=info]').click(); await sleep(30);
   let dec = d.getElementById('decide'), df = dec.querySelector('form');
   check('Ask for details opens its pop-up with the suggested message', dec.open && txt(dec, '#decT') === 'Ask for details about Riverside Concert Night' && df.elements.note.value.includes('lower your ask to $1,025') && !!dec.querySelector('[data-for=info]') && !dec.querySelector('[data-for=approve]') && !df.elements.amount, txt(dec, '#decT'));

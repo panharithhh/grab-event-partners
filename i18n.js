@@ -452,7 +452,7 @@ window.EP_KM = {
   "This sign-up link no longer works. Each link works once, for 15 minutes. Send {cmd} to the bot for a new one.": "តំណចុះឈ្មោះនេះលែងប្រើបានហើយ។ តំណនីមួយៗប្រើបានតែម្តង ក្នុងរយៈពេល 15 នាទី។ សូមផ្ញើ {cmd} ទៅបូត ដើម្បីទទួលតំណថ្មី។",
   "This account signs in from Telegram. Send {cmd} to the bot for a one-time link.": "គណនីនេះចូលពី Telegram។ សូមផ្ញើ {cmd} ទៅបូត ដើម្បីទទួលតំណប្រើម្តង។",
   "Edit and send again": "កែ ហើយផ្ញើម្តងទៀត",
-  "AI suggestion": "ការណែនាំពី AI",
+  "Suggestion": "ការណែនាំ",
   "Score {s}, within budget, {n} people expected.": "ពិន្ទុ {s} នៅក្នុងថវិកា រំពឹងថាមានមនុស្ស {n} នាក់។",
   "Score {s}, close to the review line of {l}. Ask for more proof that many people will see Grab.": "ពិន្ទុ {s} ជិតដល់កម្រិតពិនិត្យ {l}។ សូមសុំភស្តុតាងបន្ថែមថា មនុស្សច្រើននឹងឃើញ Grab។",
   "Send to the organizer": "ផ្ញើទៅអ្នករៀបចំ",
