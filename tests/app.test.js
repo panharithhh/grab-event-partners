@@ -357,15 +357,11 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   const e1 = 'pk-' + pr.packs[0].id, es = 'sp-' + pr.support[0].id;
   check('edit restores the offer: names, values, benefits, images and support', d.getElementById('sh-0').value === 'More students try Grab.' && d.getElementById(e1 + '-tier').value === 'other' && d.getElementById(e1 + '-custom').value === 'Campus Partner' && d.getElementById(e1 + '-value').value === '499.5' && d.getElementById(e1 + '-b-usage-pct').value === '30' && d.querySelectorAll('#' + e1 + '-b-logo-img').length === 1 && d.querySelectorAll('#r-packs [data-id="' + e1 + '"] .shotx').length === 2 && d.getElementById(es + '-t-rides-khr').value === '5000' && d.getElementById(es + '-alt-yes').checked, d.getElementById(e1 + '-value').value);
   d.querySelector('[data-del-img="' + pr.packs[0].id + ':s:1"]').click(); await sleep(10);
-  check('evidence boxes stay hidden until a source is chosen', d.querySelectorAll('.srcbox:not([hidden])').length === 0);
-  setv(d, 'r-src', '2'); d.getElementById('r-src').dispatchEvent(new w.Event('change', { bubbles: true }));
-  check('choosing the guest list shows its two number boxes', !d.querySelector('.srcbox[data-src="2"]').hidden && d.querySelector('.srcbox[data-src="0"]').hidden);
-  setv(d, 'r-s-inv', '2000'); setv(d, 'r-s-conf', '650');
+  check('the form has one optional proof upload and no attendance question', !!d.getElementById('r-s-proof') && !d.getElementById('r-src') && txt(d, 'label[for="r-s-proof"]') === 'Proof of ticket sales or registrations (optional)');
   setv(d, es + '-t-booth-usd', '120');
   d.getElementById(es + '-alt-no').checked = true; ch(d.getElementById(es + '-alt-no'));
   submit(w, d.getElementById('fReq')); await sleep(250);
   const mine2 = db.requests.find(r => r.id === mine.id);
-  check('the guest list numbers are saved', mine2.attend_source === 2 && mine2.attend_info.invited === 2000 && mine2.attend_info.confirmed === 650, JSON.stringify(mine2.attend_info));
   check('edit saves', mine2.booth_fee === 120 && txt(d, '#toast').startsWith('Saved'), txt(d, '#toast') + ' / ' + txt(d, '#err'));
   check('No hides the other-support answer, so it is not sent', mine2.proposal.support[0].alt === false && !('alt_note' in mine2.proposal.support[0]), JSON.stringify(mine2.proposal.support[0]));
   check('a removed image is dropped on save', mine2.proposal.packs[0].ben.logo.imgs.length === 1 && mine2.brand_images.length === 1);

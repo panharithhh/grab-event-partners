@@ -1439,21 +1439,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), 
         <div class="f"><label for="r-people" class="req">${T('People expected')}</label><input id="r-people" type="number" min="1" step="50" inputmode="numeric" placeholder="1000" value="${esc(d.people)}"></div>
         <div class="f"><label for="r-rival" class="req">${T('Does another ride app sponsor this event?')}</label><select id="r-rival"><option value="">${T('Choose')}</option>${opt(0, T('No'), d.rival_sponsor == null ? '' : d.rival_sponsor ? 1 : 0)}${opt(1, T('Yes'), d.rival_sponsor == null ? '' : d.rival_sponsor ? 1 : 0)}</select></div>
       </div>
-      <div class="f"><label for="r-src">${T('How do you know how many people will come? (optional)')}</label><select id="r-src">${opt('', T('Choose'), d.attend_source == null ? '' : d.attend_source)}${SRC.map(o => opt(o[1], T(o[0]), d.attend_source == null ? '' : d.attend_source)).join('')}</select></div>
-      <div class="srcbox" data-src="0" hidden><div class="two">
-        <div class="f"><label for="r-s-count" class="req">${T('Tickets sold or people registered')}</label><input id="r-s-count" type="number" min="0" inputmode="numeric" value="${esc((d.attend_info || {}).count ?? '')}"></div>
-        <div class="f"><label for="r-s-date" class="req">${T('Counted on')}</label><input id="r-s-date" type="date" value="${esc((d.attend_info || {}).date || '')}"></div>
-      </div>
-        <div class="f"><label for="r-s-proof">${T('Screenshot of ticket sales or registrations (optional)')}</label><input id="r-s-proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"><span class="hint">${d.attend_proof_name ? T('Attached: {f}. Choose a file to replace it.', { f: esc(d.attend_proof_name) }) : T('A photo or PDF, 10 MB or smaller.')}</span></div></div>
-      <div class="srcbox" data-src="1" hidden><div class="f"><label for="r-s-pname" class="req">${T('Name of the past event')}</label><input id="r-s-pname" maxlength="160" value="${esc((d.attend_info || {}).prev_name || '')}"></div><div class="two">
-        <div class="f"><label for="r-s-pdate" class="req">${T('Date of the past event')}</label><input id="r-s-pdate" type="date" value="${esc((d.attend_info || {}).prev_date || '')}"></div>
-        <div class="f"><label for="r-s-pcount" class="req">${T('People who came')}</label><input id="r-s-pcount" type="number" min="0" inputmode="numeric" value="${esc((d.attend_info || {}).prev_count ?? '')}"></div>
-      </div></div>
-      <div class="srcbox" data-src="2" hidden><div class="two">
-        <div class="f"><label for="r-s-inv" class="req">${T('People invited')}</label><input id="r-s-inv" type="number" min="0" inputmode="numeric" value="${esc((d.attend_info || {}).invited ?? '')}"></div>
-        <div class="f"><label for="r-s-conf" class="req">${T('People who said yes so far')}</label><input id="r-s-conf" type="number" min="0" inputmode="numeric" value="${esc((d.attend_info || {}).confirmed ?? '')}"></div>
-      </div></div>
-      <div class="srcbox" data-src="3" hidden><div class="f"><label for="r-s-why" class="req">${T('Why do you expect this many people?')}</label><textarea id="r-s-why" class="short" maxlength="500" placeholder="${esc(T('For example: we posted on 3 university pages with 20,000 followers.'))}">${esc((d.attend_info || {}).why || '')}</textarea></div></div>
+      <div class="f"><label for="r-s-proof">${T('Proof of ticket sales or registrations (optional)')}</label><input id="r-s-proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"><span class="hint">${d.attend_proof_name ? T('Attached: {f}. Choose a file to replace it.', { f: esc(d.attend_proof_name) }) : T('A photo or PDF, 10 MB or smaller.')}</span></div>
     </div>
     <div class="formsec">${secHead(0)}
       <fieldset class="f" id="r-aud"><legend class="req">${T('Who is your event mainly for?')}</legend><span class="hint above">${T('Tick all that apply. For a broad audience, choose "General public / mixed audience".')}</span><div class="ckgrid">${AUDG.map((o, i) => box('aud', i, o, audGroups(d))).join('')}</div></fieldset>
@@ -1508,16 +1494,6 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), 
   <aside class="live" id="live" aria-live="polite"></aside>
 </div></section></div>`;
     const val = k => $('#' + k).value;
-    // How they know the number: save only the boxes of the chosen answer.
-    const nOrNull = id => (val(id) === '' ? null : Math.max(0, Math.round(+val(id) || 0)));
-    const srcInfo = () => {
-      const s = val('r-src');
-      if (s === '0') return { count: nOrNull('r-s-count'), date: val('r-s-date') || null };
-      if (s === '1') return { prev_name: val('r-s-pname').trim().slice(0, 160), prev_date: val('r-s-pdate') || null, prev_count: nOrNull('r-s-pcount') };
-      if (s === '2') return { invited: nOrNull('r-s-inv'), confirmed: nOrNull('r-s-conf') };
-      if (s === '3') return { why: val('r-s-why').trim().slice(0, 500) };
-      return {};
-    };
     const flowOf = k => {
       const m = val('r-' + k);
       if (m === '') return {};
@@ -1527,16 +1503,13 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), 
       return { mode: 3 };
     };
     const flowMissing = x => x.mode == null || (x.mode === 0 && !x.at) || (x.mode === 1 && (!x.from || !x.to)) || (x.mode === 2 && !x.times.length);
-    const srcMissing = v => { const a = v.attend_info || {};
-      return v.attend_source === 0 ? a.count == null || !a.date : v.attend_source === 1 ? !a.prev_name || !a.prev_date || a.prev_count == null
-        : v.attend_source === 2 ? a.invited == null || a.confirmed == null : v.attend_source === 3 ? !a.why : false; };
     const read = () => {
       const C = cleanProp(P), L = propLegacy(C);
       const v = {
         created_at: ex ? ex.created_at : null,
         name: val('r-name').trim(), event_type: val('r-type') === '' ? null : +val('r-type'), event_date: val('r-date'), end_date: val('r-end') || null, city: val('r-city'), venue: val('r-venue').trim(),
         people: Math.max(0, Math.round(+val('r-people') || 0)), in_area: val('r-city') ? val('r-city') !== OTHER_CITY : !!(ex && ex.in_area), rival_sponsor: val('r-rival') === '1',
-        audience_groups: $$('#r-aud input:checked').map(c => +c.value), attend_source: val('r-src') === '' ? null : +val('r-src'), attend_info: srcInfo(),
+        audience_groups: $$('#r-aud input:checked').map(c => +c.value), attend_source: ex && ex.attend_source != null ? ex.attend_source : null, attend_info: ex && ex.attend_info ? ex.attend_info : {},
         main_group: val('r-main') === '' ? null : +val('r-main'),
         main_share: val('r-main') === '' || +val('r-main') >= MAIN_MIXED || val('r-share') === '' ? null : +val('r-share'),
         intl: val('r-intl') === '' ? null : +val('r-intl'), minors: val('r-minors') === '' ? null : +val('r-minors'), age_groups: ex ? agesOf(ex) : [],
@@ -1573,9 +1546,6 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), 
     const syncPudo = () => { $('#r-pudo-more').hidden = val('r-pudo') !== '0'; };
     syncPudo();
     $('#r-pudo').addEventListener('change', syncPudo);
-    const syncSrc = () => $$('.srcbox', f).forEach(b => { b.hidden = b.dataset.src !== val('r-src'); });
-    syncSrc();
-    $('#r-src').addEventListener('change', syncSrc);
     const syncMain = () => {
       const sel = $('#r-main'), cur = sel.options.length ? sel.value : (d.main_group == null ? '' : String(d.main_group));
       const ticked = $$('#r-aud input:checked').map(c => +c.value);
@@ -1787,7 +1757,6 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), 
         : flowMissing(v.arrival) ? ['r-arrival', T('Choose when guests arrive, and add the time.')]
         : flowMissing(v.departure) ? ['r-departure', T('Choose when guests leave, and add the time.')]
         : v.pudo == null ? ['r-pudo', T('Choose the pickup and drop-off area.')]
-        : srcMissing(v) ? ['r-src', T('Fill in the boxes under "How do you know how many people will come?".')]
         : propProblem(P);
       if (bad) {
         err.textContent = bad[1];
@@ -1801,8 +1770,8 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), 
       if (file && file.size > 10 * 1024 * 1024) { err.textContent = T('The PDF must be 10 MB or smaller.'); $('#r-doc').focus(); return; }
       const planFile = v.pudo === 0 && $('#r-pudo-plan').files && $('#r-pudo-plan').files[0];
       if (planFile && (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(planFile.type) || planFile.size > 10 * 1024 * 1024)) { err.textContent = T('The venue plan must be a photo or PDF, 10 MB or smaller.'); $('#r-pudo-plan').focus(); return; }
-      const proofFile = v.attend_source === 0 && $('#r-s-proof').files && $('#r-s-proof').files[0];
-      if (proofFile && (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(proofFile.type) || proofFile.size > 10 * 1024 * 1024)) { err.textContent = T('The screenshot must be a photo or PDF, 10 MB or smaller.'); $('#r-s-proof').focus(); return; }
+      const proofFile = $('#r-s-proof').files && $('#r-s-proof').files[0];
+      if (proofFile && (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(proofFile.type) || proofFile.size > 10 * 1024 * 1024)) { err.textContent = T('The proof must be a photo or PDF, 10 MB or smaller.'); $('#r-s-proof').focus(); return; }
       err.textContent = '';
       const row = Object.assign({}, v);
       delete row.created_at;
@@ -1823,7 +1792,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), 
           if (up.error) throw up.error;
           row.pudo_plan = path; row.pudo_plan_name = planFile.name.slice(0, 200);
         }
-        // The ticket-sales screenshot goes into the same private folder.
+        // The proof of ticket sales goes into the same private folder.
         if (proofFile) {
           const ext = proofFile.type === 'application/pdf' ? 'pdf' : proofFile.type.split('/')[1].replace('jpeg', 'jpg');
           const path = S.user.id + '/' + (crypto.randomUUID ? crypto.randomUUID() : Date.now()) + '.' + ext;
@@ -1937,7 +1906,8 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
       resent(r) ? [T('Grab asked'), esc(r.decision_note || '')] : null,
       resent(r) ? [T('What changed'), changeLines(r).length ? '<ul class="chg">' + changeLines(r).map(l => '<li>' + esc(l) + '</li>').join('') + '</ul>' : T('Nothing changed. The organizer sent it again as it was.')] : null,
       r.doc_path ? [T('Document'), docBtn(r)] : null,
-      r.attend_source != null && SRC[r.attend_source] ? [T('How they know the number'), esc(T(SRC[r.attend_source][0])) + '<br>' + esc(attendText(r)) + (r.attend_source === 0 && r.attend_proof ? ' <button class="btn small" type="button" data-doc="' + esc(r.attend_proof) + '">' + T('Open screenshot') + '</button>' : '')] : null,
+      r.attend_source != null && SRC[r.attend_source] ? [T('How they know the number'), esc(T(SRC[r.attend_source][0])) + '<br>' + esc(attendText(r))] : null,
+      r.attend_proof ? [T('Proof of ticket sales'), '<button class="btn small" type="button" data-doc="' + esc(r.attend_proof) + '">' + T('Open proof') + '</button>'] : null,
       imgsOf(r).length ? [T('Brand photos'), shotsHtml(imgsOf(r))] : null,
       (r.travel_modes || []).length ? [T('How guests travel'), esc(travelText(r.travel_modes))] : null,
       flowText(r.arrival) ? [T('Arrival'), esc(flowText(r.arrival))] : null,
