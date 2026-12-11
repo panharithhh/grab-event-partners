@@ -36,7 +36,6 @@ window.EP_KM = {
   "Grab pickup point at the venue": "ចំណុចទទួលភ្ញៀវរបស់ Grab នៅទីតាំងកម្មវិធី",
   "Who attends": "អ្នកចូលរួមជានរណា",
   "Audience fit": "ភាពស័ក្តិសមនៃអ្នកចូលរួម",
-  "Mostly students or young adults, and 75% or more are under 25": "ភាគច្រើនជាសិស្សនិស្សិត ឬយុវជន ហើយ 75% ឬច្រើនជាងនេះ មានអាយុក្រោម 25 ឆ្នាំ",
   "Form: who attends and the age mix. Check photos from past events.": "ទម្រង់៖ អ្នកចូលរួម និងក្រុមអាយុ។ ពិនិត្យរូបថតពីព្រឹត្តិការណ៍មុនៗ។",
   "Likely mobility demand": "តម្រូវការធ្វើដំណើរដែលរំពឹងទុក",
   "Parking is very hard and it ends after 9 pm": "ចំណតពិបាកខ្លាំង ហើយបញ្ចប់ក្រោយម៉ោង 9 យប់",
@@ -170,7 +169,6 @@ window.EP_KM = {
   "Yes": "បាទ/ចាស",
   "No": "ទេ",
   "Does another ride app sponsor this event?": "តើមានកម្មវិធីជិះផ្សេងទៀតឧបត្ថម្ភព្រឹត្តិការណ៍នេះដែរឬទេ?",
-  "Attendees under 25": "អ្នកចូលរួមអាយុក្រោម 25 ឆ្នាំ",
   "Parking": "ចំណតរថយន្ត",
   "Event ends": "ម៉ោងបញ្ចប់ព្រឹត្តិការណ៍",
   "Ride discounts for your guests": "បញ្ចុះតម្លៃការជិះសម្រាប់ភ្ញៀវរបស់អ្នក",
@@ -549,10 +547,6 @@ window.EP_KM = {
   "Nothing changed. The organizer sent it again as it was.": "គ្មានអ្វីផ្លាស់ប្តូរទេ។ អ្នករៀបចំបានផ្ញើវាម្តងទៀតដូចដើម។",
   "Updated": "បានធ្វើបច្ចុប្បន្នភាព",
   "I updated the request and sent it again.": "ខ្ញុំបានកែសំណើ ហើយផ្ញើវាម្តងទៀត។",
-  "Most of them: 75% or more": "ភាគច្រើន៖ 75% ឬច្រើនជាងនេះ",
-  "More than half: 50 to 75%": "ច្រើនជាងពាក់កណ្តាល៖ 50 ដល់ 75%",
-  "Some: 25 to 50%": "មួយចំនួន៖ 25 ដល់ 50%",
-  "A few: less than 25%": "តិចតួច៖ តិចជាង 25%",
   "Phnom Penh": "ភ្នំពេញ",
   "Siem Reap": "សៀមរាប",
   "Sihanoukville": "ក្រុងព្រះសីហនុ",
@@ -579,8 +573,6 @@ window.EP_KM = {
   "Only if the event runs for more than one day.": "សម្រាប់តែព្រឹត្តិការណ៍ដែលមានរយៈពេលលើសពីមួយថ្ងៃ។",
   "City": "ទីក្រុង",
   "Choose a city": "ជ្រើសរើសទីក្រុង",
-  "How many of your guests are under 25 years old?": "ភ្ញៀវរបស់អ្នកប៉ុន្មាននាក់មានអាយុក្រោម 25 ឆ្នាំ?",
-  "Your best guess, from past events or ticket sales. People under 25 use Grab the most.": "ការប៉ាន់ស្មានល្អបំផុតរបស់អ្នក ពីព្រឹត្តិការណ៍មុនៗ ឬការលក់សំបុត្រ។ មនុស្សអាយុក្រោម 25 ឆ្នាំប្រើ Grab ច្រើនជាងគេ។",
   "The end date must be on or after the event date.": "ថ្ងៃបញ្ចប់ត្រូវតែនៅថ្ងៃ ឬក្រោយថ្ងៃព្រឹត្តិការណ៍។",
   "Choose the city.": "សូមជ្រើសរើសទីក្រុង។",
   "End date": "ថ្ងៃបញ្ចប់",
@@ -650,7 +642,9 @@ window.EP_KM = {
   "Event shuttle": "ឡានដឹកជញ្ជូនរបស់ព្រឹត្តិការណ៍",
   "Ages": "អាយុ",
   "How old are your guests? Tick all that apply.": "តើភ្ញៀវរបស់អ្នកមានអាយុប៉ុន្មាន? សូមធីកគ្រប់ចន្លោះដែលពាក់ព័ន្ធ។",
-  "How do your guests travel there? Tick all that apply.": "តើភ្ញៀវរបស់អ្នកធ្វើដំណើរទៅទីនោះដោយរបៀបណា? សូមធីកគ្រប់ជម្រើសដែលពាក់ព័ន្ធ។"
+  "How do your guests travel there? Tick all that apply.": "តើភ្ញៀវរបស់អ្នកធ្វើដំណើរទៅទីនោះដោយរបៀបណា? សូមធីកគ្រប់ជម្រើសដែលពាក់ព័ន្ធ។",
+  "Mostly students, and most guests are 15 to 24": "ភាគច្រើនជាសិស្សនិស្សិត ហើយភ្ញៀវភាគច្រើនមានអាយុ 15 ដល់ 24 ឆ្នាំ",
+  "Tick at least one age range.": "សូមធីកចន្លោះអាយុយ៉ាងហោចណាស់មួយ។"
 };
 
 /* Day and month names for dates, Sunday first and January first. */
