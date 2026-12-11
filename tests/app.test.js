@@ -431,7 +431,22 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   eThread.querySelector('textarea').value = 'The hall holds 1,500 people.';
   submit(w, eThread.querySelector('.chatf')); await sleep(150);
   check('the organizer answers the question in the chat', db.messages.some(m => m.request_id === speech.id && m.body === 'The hall holds 1,500 people.' && !m.from_staff && !m.kind), JSON.stringify(db.messages.filter(m => m.request_id === speech.id).map(m => m.body)));
+  // The organizer edits the request and sends it again: Grab gets a line in the chat and sees what changed.
+  await go(w, '#edit/' + speech.id); await sleep(60);
+  setv(d, 'r-venue', 'Main hall'); setv(d, 'r-people', '1500');
+  submit(w, d.getElementById('fReq')); await sleep(250);
+  const sp2 = db.requests.find(r => r.id === speech.id);
+  const chg = (sp2.changes || []).map(c => c.join('=')).join(' | ');
+  check('sending again saves what changed', sp2.status === 'submitted' && !!sp2.resent_at && chg.includes('venue=') && chg.includes('=Main hall') && chg.includes('people=') && chg.includes('=1500') && sp2.changes.length === 2, chg);
+  const resentMsg = db.messages.find(m => m.request_id === speech.id && m.body === 'I updated the request and sent it again.');
+  check('sending again tells Grab in the chat and in Telegram', !!resentMsg && !resentMsg.from_staff && (db.notified || []).includes(resentMsg.id), JSON.stringify(db.messages.filter(m => m.request_id === speech.id).map(m => m.body)));
   check('no script errors in the question chat', errors.length === 0, errors.join(' || '));
+  w.close();
+  ({ w, d, errors } = open(SITE + '?once=' + botLink(db, db.staff[0].user_id) + '#grab/queue', db));
+  await sleep(250);
+  const firstCard = d.querySelector('.qcard');
+  const chgRows = firstCard ? [...firstCard.querySelectorAll('.chg li')].map(l => l.textContent) : [];
+  check('a request sent again is first in the queue, marked Updated, with what changed', !!firstCard && txt(firstCard, 'h3').startsWith('English Speech Final') && txt(firstCard, 'h3 .chip') === 'Updated' && chgRows.some(l => l.includes('Main hall')) && chgRows.some(l => l.includes('1,500')), firstCard && txt(firstCard, 'h3') + ' ' + chgRows.join(' | '));
   w.close();
 
   // Someone new: the bot's first button is a sign-up link for their Telegram.

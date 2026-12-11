@@ -653,3 +653,6 @@ begin
 end $$;
 drop trigger if exists guard_rules on public.rules;
 create trigger guard_rules before update on public.rules for each row execute function public.guard_rules();
+-- Sent again after Grab asked for details: when, and the fields the organizer changed ([field, old, new] each).
+alter table public.requests add column if not exists resent_at timestamptz;
+alter table public.requests add column if not exists changes jsonb;

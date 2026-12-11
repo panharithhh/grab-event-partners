@@ -122,6 +122,8 @@
   const PARK = [[N('Easy and free'), 0], [N('Limited'), 2], [N('Very hard or none'), 3]];
   const END = [[N('Before 6 pm'), 0], [N('6 to 9 pm'), 1], [N('After 9 pm'), 2]];
   const VIS = [[N('Booth on the main walking path'), 2], [N('Stage slot or mention'), 1], [N('Grab logo on posters and tickets'), 1], [N('Grab pickup point at the venue'), 1]];
+  // The label of a scored answer, from its points.
+  const optLabel = (opts, v) => { const o = opts.find(x => x[1] === num(v)); return o ? T(o[0]) : ''; };
   const VIS_EX = [
     N('eg. Booth on main path'),
     N('eg. Stage mention'),
@@ -971,6 +973,25 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     return '<div class="card ticket mini" aria-hidden="true">' + stubHtml(v.event_date, v.event_date ? c.dt : null) + '<div class="tbody"><h3>' + name + '</h3><p class="meta">' + esc(v.venue || T('Venue')) + '</p></div></div>' +
       '<div class="live-checks"><h2>' + T('Instant check') + '</h2><ul class="checks">' + c.checks.map(k => '<li class="' + (k[1] ? 'ok' : 'no') + '"><b>' + (k[1] ? T('Pass') : T('Fail')) + '</b> ' + esc(k[0]) + '</li>').join('') + '</ul></div>';
   }
+  // When an organizer sends a request again after Grab asked for details, the fields they changed are saved with it
+  // (old and new values), so Grab staff check only those. Each field: its key, its label and how to show a value.
+  const yesNo = v => (v ? T('Yes') : T('No'));
+  const CHANGES = [
+    ['name', N('Event name'), v => v], ['event_type', N('Event type'), v => (TYPES[v] ? T(TYPES[v]) : '')], ['event_date', N('Event date'), v => (v ? fdate(v) : '')],
+    ['ends', N('Event ends'), v => optLabel(END, v)], ['venue', N('Venue'), v => v], ['people', N('People expected'), v => fmt(v)],
+    ['in_area', N("Inside Grab's area?"), yesNo], ['rival_sponsor', N('Does another ride app sponsor this event?'), yesNo],
+    ['audience', N('Who attends'), v => optLabel(AUD, v)], ['under25', N('Attendees under 25'), v => optLabel(YNG, v)], ['parking', N('Parking'), v => optLabel(PARK, v)],
+    ['visibility', N('Brand visibility'), v => (v || []).map(i => (VIS[i] ? T(VIS[i][0]) : '')).filter(Boolean).join(', ')],
+    ['ask_rides', N('Ride discounts for your guests'), yesNo], ['ask_app', N('Promotion of your event in the Grab app'), yesNo], ['booth_fee', N('Booth fee for Grab to pay ($)'), v => money(v)],
+    ['est_reach', N('People who will see Grab (optional)'), v => (v == null ? '' : fmt(v))], ['est_rides', N('Grab rides you expect (optional)'), v => (v == null ? '' : fmt(v))],
+    ['audience_note', N('Audience fit'), v => v], ['travel_note', N('Likely mobility demand'), v => v], ['measure_note', N('Measurable value'), v => v], ['brand_note', N('Brand visibility'), v => v],
+    ['doc_name', N('Document'), v => v], ['brand_images', N('Brand photos'), v => String((v || []).length)]
+  ];
+  const blank = v => (v == null || v === '' || (Array.isArray(v) && !v.length) ? null : v);
+  const same = (a, b) => JSON.stringify(blank(a)) === JSON.stringify(blank(b));
+  const changesOf = (before, after) => CHANGES.filter(c => c[0] in after && !same(before[c[0]], after[c[0]])).map(c => [c[0], before[c[0]] == null ? null : before[c[0]], after[c[0]]]);
+  const changeLines = r => (Array.isArray(r.changes) ? r.changes : []).map(x => { const c = CHANGES.find(y => y[0] === x[0]); return c ? T(c[1]) + ': ' + (c[2](x[1]) || '-') + ' → ' + (c[2](x[2]) || '-') : ''; }).filter(Boolean);
+  const resent = r => r.status === 'submitted' && !!r.resent_at;
   const TIER_OPTS = [N('In-Kind'), N('Gold'), N('Silver'), N('Regular')];
   const OTHER_VAL = '__other__';
   function parseBrandNote(raw, vis) {
@@ -1280,8 +1301,17 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
           paths.push(path);
         }
         row.brand_images = paths;
+        // Sent again after Grab asked for details: save what changed, and tell Grab in the chat (and in Telegram).
+        const again = ex && ex.status === 'info';
+        if (again) { row.changes = changesOf(ex, row); row.resent_at = new Date().toISOString(); }
         if (ex) await q(sb.from('requests').update(row).eq('id', ex.id).select().single());
         else await q(sb.from('requests').insert(row).select().single());
+        if (again) {
+          try {
+            const m = await q(sb.from('messages').insert({ request_id: ex.id, body: T('I updated the request and sent it again.'), from_staff: false }).select().single());
+            sb.functions.invoke('notify', { body: { message_id: m.id } }).catch(() => {});
+          } catch (e) { /* the request is saved: Grab still sees it in the queue */ }
+        }
         await loadAll();
         toast(ex ? T('Saved. Your request is back in the queue.') : T('Sent. Your result is below.'));
         location.hash = '';
@@ -1350,6 +1380,8 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
       [T('Cost estimate'), cost],
       [T('Suggested'), suggest],
       r.status === 'info' ? [T('Waiting for the organizer'), esc(r.decision_note)] : null,
+      resent(r) ? [T('Grab asked'), esc(r.decision_note || '')] : null,
+      resent(r) ? [T('What changed'), changeLines(r).length ? '<ul class="chg">' + changeLines(r).map(l => '<li>' + esc(l) + '</li>').join('') + '</ul>' : T('Nothing changed. The organizer sent it again as it was.')] : null,
       r.doc_path ? [T('Document'), docBtn(r)] : null,
       imgsOf(r).length ? [T('Brand photos'), shotsHtml(imgsOf(r))] : null
     ];
@@ -1367,7 +1399,7 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
     return `<article class="card qcard ticket">
   <div class="stub qscore"><b class="num">${c.score}</b><span>${T('score')}</span></div>
   <div class="qbody">
-    <h3>${esc(r.name)}</h3>
+    <h3>${esc(r.name)}${resent(r) ? ' <span class="chip warn">' + T('Updated') + '</span>' : ''}</h3>
     ${kvHtml(top)}
     <details class="more"><summary>${T('More details')}</summary>${barsHtml(c)}${kvHtml(more)}${past}<h4>${T('Checks')}</h4><ul class="checks">${c.checks.map(k => '<li class="' + (k[1] ? 'ok' : 'no') + '"><b>' + (k[1] ? T('Pass') : T('Fail')) + '</b> ' + T('{a}. {b}', { a: esc(k[0]), b: esc(k[2]) }) + '</li>').join('')}</ul></details>
   </div>
@@ -1385,8 +1417,8 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
     const recent = rk.rows.filter(x => x.q.status === 'approved' || x.q.status === 'declined').sort((a, b) => String(b.q.reviewed_at || '').localeCompare(String(a.q.reviewed_at || '')));
     const H = { e: T('Event'), o: T('Organizer'), d: T('Date'), k: T('Decision'), a: T('Amount') };
     el.innerHTML = `
-<div class="sec-head"><h2 class="sr">${T('Needs a decision')}</h2><p class="meta">${T('Passed every check and scored {l} or more. Highest score first.', { l: num(S.rules.review_line) })}</p></div>
-${need.length ? '<div class="cards">' + need.map(qCard).join('') + '</div>' : '<div class="empty">' + T('Nothing needs a decision right now. New requests that pass the rules will appear here.') + '</div>'}
+<div class="sec-head"><h2 class="sr">${T('Needs a decision')}</h2><p class="meta">${T('Passed every check and scored {l} or more. Requests sent again come first, then the highest score.', { l: num(S.rules.review_line) })}</p></div>
+${need.length ? '<div class="cards">' + need.slice().sort((a, b) => resent(b.q) - resent(a.q)).map(qCard).join('') + '</div>' : '<div class="empty">' + T('Nothing needs a decision right now. New requests that pass the rules will appear here.') + '</div>'}
 ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><table class="stack"><thead><tr><th>' + H.e + '</th><th>' + H.o + '</th><th>' + H.d + '</th><th>' + H.k + '</th><th class="n">' + H.a + '</th></tr></thead><tbody>' +
   recent.map(x => '<tr><td data-l="' + esc(H.e) + '"><b>' + esc(x.q.name) + '</b></td><td data-l="' + esc(H.o) + '">' + esc(orgOf(x.q.organizer_id).org_name || '') + '</td><td data-l="' + esc(H.d) + '">' + esc(fdate(x.q.event_date)) + '</td><td data-l="' + esc(H.k) + '"><span class="chip ' + (x.q.status === 'approved' ? 'ok">' + T('Approved') : 'bad">' + T('Declined')) + '</span></td><td class="n" data-l="' + esc(H.a) + '">' + (x.q.status === 'approved' ? money(x.q.approved_amount) : '') + '</td></tr>').join('') +
   '</tbody></table></div>' : ''}`;
@@ -1418,7 +1450,7 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
     const list = a => '<ul>' + a.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>';
     const fact = (k, v, wide) => '<div' + (wide ? ' class="wide"' : '') + '><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>';
     // Everything the organizer told Grab in the request, so both sides agree on the same facts.
-    const pick = (opts, v) => { const o = opts.find(x => x[1] === num(v)); return o ? T(o[0]) : ''; };
+    const pick = optLabel;
     const o = S.orgs.find(x => x.id === r.organizer_id) || (S.me && S.me.id === r.organizer_id ? S.me : {});
     const facts = [
       [T('Event type'), TYPES[r.event_type] ? T(TYPES[r.event_type]) : ''], [T('Date'), fdate(r.event_date)], [T('Event ends'), pick(END, r.ends)],

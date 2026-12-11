@@ -355,7 +355,6 @@ window.EP_KM = {
   "Send your event once. You get an answer right away, and the best fits go to Grab's weekly review.": "ផ្ញើព្រឹត្តិការណ៍របស់អ្នកតែម្តង។ អ្នកទទួលបានចម្លើយភ្លាមៗ ហើយព្រឹត្តិការណ៍ដែលសមស្របបំផុត នឹងចូលការពិនិត្យប្រចាំសប្តាហ៍របស់ Grab។",
   "Your event": "ព្រឹត្តិការណ៍របស់អ្នក",
   "Takes about five minutes.": "ចំណាយពេលប្រហែល 5 នាទី។",
-  "Passed every check and scored {l} or more. Highest score first.": "ជាប់លក្ខខណ្ឌទាំងអស់ និងទទួលបាន {l} ពិន្ទុឡើងទៅ។ ពិន្ទុខ្ពស់បំផុតនៅខាងលើ។",
   "budget for {month}": "ថវិកាសម្រាប់ខែ{month}",
   "spent in {month}": "បានចំណាយក្នុងខែ{month}",
   "{a} spent of {b}": "បានចំណាយ {a} ក្នុងចំណោម {b}",
@@ -592,7 +591,13 @@ window.EP_KM = {
   "Give Grab everything in the Grab gets list.": "ផ្តល់ជូន Grab នូវអ្វីៗទាំងអស់ក្នុងបញ្ជី Grab ទទួលបាន។",
   "Tell Grab before you change the date, venue or size of the event. If the event changes, Grab can stop the support.": "ប្រាប់ Grab មុនពេលអ្នកប្តូរកាលបរិច្ឆេទ ទីកន្លែង ឬទំហំព្រឹត្តិការណ៍។ ប្រសិនបើព្រឹត្តិការណ៍ផ្លាស់ប្តូរ Grab អាចបញ្ឈប់ការគាំទ្របាន។",
   "Within 7 days after the event, send your results in the Event Partner chat: guests, Grab rides and photos.": "ក្នុងរយៈពេល ៧ ថ្ងៃក្រោយព្រឹត្តិការណ៍ សូមផ្ញើលទ្ធផលរបស់អ្នកក្នុងការជជែក Event Partner៖ ចំនួនភ្ញៀវ ការជិះ Grab និងរូបថត។",
-  "Only the Event Partner team can change these rules.": "មានតែក្រុម Event Partner ទេដែលអាចប្តូរច្បាប់ទាំងនេះបាន។"
+  "Only the Event Partner team can change these rules.": "មានតែក្រុម Event Partner ទេដែលអាចប្តូរច្បាប់ទាំងនេះបាន។",
+  "Passed every check and scored {l} or more. Requests sent again come first, then the highest score.": "បានឆ្លងគ្រប់ការពិនិត្យ និងទទួលបានពិន្ទុ {l} ឬលើស។ សំណើដែលផ្ញើម្តងទៀតនៅខាងលើ បន្ទាប់មកពិន្ទុខ្ពស់បំផុត។",
+  "Grab asked": "Grab បានសួរ",
+  "What changed": "អ្វីដែលបានផ្លាស់ប្តូរ",
+  "Nothing changed. The organizer sent it again as it was.": "គ្មានអ្វីផ្លាស់ប្តូរទេ។ អ្នករៀបចំបានផ្ញើវាម្តងទៀតដូចដើម។",
+  "Updated": "បានធ្វើបច្ចុប្បន្នភាព",
+  "I updated the request and sent it again.": "ខ្ញុំបានកែសំណើ ហើយផ្ញើវាម្តងទៀត។"
 };
 
 /* Day and month names for dates, Sunday first and January first. */
