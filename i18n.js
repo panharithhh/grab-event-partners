@@ -26,7 +26,6 @@ window.EP_KM = {
   "Community market": "ផ្សារសហគមន៍",
   "Car or motor show": "ពិព័រណ៍រថយន្ត ឬម៉ូតូ",
   "Other": "ផ្សេងៗ",
-  "Young workers, 25 to 35": "បុគ្គលិកវ័យក្មេង អាយុ 25 ដល់ 35 ឆ្នាំ",
   "Easy and free": "ងាយស្រួល និងឥតគិតថ្លៃ",
   "Before 6 pm": "មុនម៉ោង 6 ល្ងាច",
   "6 to 9 pm": "ម៉ោង 6 ល្ងាច ដល់ 9 យប់",
@@ -107,7 +106,6 @@ window.EP_KM = {
   "<b>Send your event</b> in about five minutes.": "<b>ផ្ញើព្រឹត្តិការណ៍របស់អ្នក</b> ក្នុងរយៈពេលប្រហែល 5 នាទី។",
   "<b>See your result at once:</b> the free kit, ride vouchers, or Grab review.": "<b>មើលលទ្ធផលភ្លាមៗ៖</b> កញ្ចប់ឥតគិតថ្លៃ ប័ណ្ណជិះ ឬការពិនិត្យរបស់ Grab។",
   "<b>Share your QR code</b> so your guests ride with a discount.": "<b>ចែករំលែកកូដ QR របស់អ្នក</b> ដើម្បីឱ្យភ្ញៀវជិះដោយបញ្ចុះតម្លៃ។",
-  "Grab supports events in kind, never with cash. Event Partner is not an official Grab service.": "Grab គាំទ្រព្រឹត្តិការណ៍ជាសេវាកម្ម មិនមែនជាសាច់ប្រាក់ទេ។ Event Partner មិនមែនជាសេវាកម្មផ្លូវការរបស់ Grab ទេ។",
   "Enter your email and password.": "សូមបញ្ចូលអ៊ីមែល និងពាក្យសម្ងាត់របស់អ្នក។",
   "Signing in": "កំពុងចូល",
   "The email or password is not right.": "អ៊ីមែល ឬពាក្យសម្ងាត់មិនត្រឹមត្រូវទេ។",
@@ -637,14 +635,22 @@ window.EP_KM = {
   "None of these. I set the amount.": "មិនយកកញ្ចប់ទាំងនេះទេ។ ខ្ញុំកំណត់ចំនួនទឹកប្រាក់ដោយខ្លួនឯង។",
   "University students": "និស្សិតសាកលវិទ្យាល័យ",
   "High school students": "សិស្សវិទ្យាល័យ",
-  "Office workers": "បុគ្គលិកការិយាល័យ",
   "General public": "សាធារណជនទូទៅ",
   "Tourists": "ភ្ញៀវទេសចរ",
-  "Foreigners living in Cambodia": "ជនបរទេសដែលរស់នៅកម្ពុជា",
-  "Families": "គ្រួសារ",
-  "People who drive their own car or motorbike": "អ្នកដែលបើករថយន្ត ឬម៉ូតូផ្ទាល់ខ្លួន",
   "Who comes to your event? Tick all that apply.": "តើនរណាខ្លះមកព្រឹត្តិការណ៍របស់អ្នក? សូមធីកគ្រប់ក្រុមដែលពាក់ព័ន្ធ។",
-  "Tick at least one group of guests.": "សូមធីកក្រុមភ្ញៀវយ៉ាងហោចណាស់មួយ។"
+  "Tick at least one group of guests.": "សូមធីកក្រុមភ្ញៀវយ៉ាងហោចណាស់មួយ។",
+  "15 to 24": "15 ដល់ 24 ឆ្នាំ",
+  "25 to 34": "25 ដល់ 34 ឆ្នាំ",
+  "35 to 44": "35 ដល់ 44 ឆ្នាំ",
+  "45 to 54": "45 ដល់ 54 ឆ្នាំ",
+  "55 and over": "55 ឆ្នាំឡើងទៅ",
+  "Ride apps, tuk-tuk or taxi": "កម្មវិធីហៅរថយន្ត កង់បី ឬតាក់ស៊ី",
+  "Their own car or motorbike": "រថយន្ត ឬម៉ូតូផ្ទាល់ខ្លួន",
+  "Walk or bus": "ដើរ ឬជិះឡានក្រុង",
+  "Event shuttle": "ឡានដឹកជញ្ជូនរបស់ព្រឹត្តិការណ៍",
+  "Ages": "អាយុ",
+  "How old are your guests? Tick all that apply.": "តើភ្ញៀវរបស់អ្នកមានអាយុប៉ុន្មាន? សូមធីកគ្រប់ចន្លោះដែលពាក់ព័ន្ធ។",
+  "How do your guests travel there? Tick all that apply.": "តើភ្ញៀវរបស់អ្នកធ្វើដំណើរទៅទីនោះដោយរបៀបណា? សូមធីកគ្រប់ជម្រើសដែលពាក់ព័ន្ធ។"
 };
 
 /* Day and month names for dates, Sunday first and January first. */
