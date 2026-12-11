@@ -68,8 +68,8 @@ Deno.test("links open the website; in Khmer, in Khmer", () => {
 });
 
 Deno.test("someone new gets a sign-up button and the Grab staff sign-in", () => {
-  eq(k(welcomeNew(APP, "en", CODE)), [["Organizer: set up your account " + APP + "/?join=" + CODE], ["Grab staff: sign in " + APP + "/#grab"], ["ភាសាខ្មែរ lang:km:welcome"]], "English");
-  eq(k(welcomeNew(APP, "km", CODE)), [["អ្នករៀបចំ៖ បង្កើតគណនី " + APP + "/?join=" + CODE + "&lang=km"], ["បុគ្គលិក Grab៖ ចូលគណនី " + APP + "/?lang=km#grab"], ["English lang:en:welcome"]], "Khmer");
+  eq(k(welcomeNew(APP, "en", "", "", CODE)), [["Open Event Partner " + APP + "/?bind=" + CODE], ["ភាសាខ្មែរ lang:km:welcome"]], "English: one button to the website");
+  eq(k(welcomeNew(APP, "km", "", "", CODE)), [["បើក Event Partner " + APP + "/?bind=" + CODE + "&lang=km"], ["English lang:en:welcome"]], "Khmer: one button to the website");
   if (!welcomeNew(APP, "en", CODE, TEXT.en.noAccount).text.startsWith("You need an Event Partner account before you can use /link.")) throw new Error("the no-account note comes first");
   for (const l of ["en", "km"] as const) if (!TEXT[l].welcomeNew.includes("15")) throw new Error("the welcome says how long the button works in " + l);
 });
@@ -130,7 +130,7 @@ Deno.test("Add another account opens the website with a bind code", () => {
   eq(urls, ["https://ep.example/?bind=" + "B".repeat(43)], "pick: add account link");
   eq(p.text.includes("add another account"), true, "pick text says how to add");
   const w = welcomeNew("https://ep.example", "km", "J".repeat(43), "", "B".repeat(43));
-  eq(w.reply_markup.inline_keyboard.flat().some((b: any) => b.url === "https://ep.example/?bind=" + "B".repeat(43) + "&lang=km" && b.text === TEXT.km.haveAccount), true, "welcome: I already have an account");
+  eq(w.reply_markup.inline_keyboard.flat().filter((b: any) => b.url).map((b: any) => b.url).join(), "https://ep.example/?bind=" + "B".repeat(43) + "&lang=km", "welcome: only the website button");
   eq(codeIn("https://ep.example/?bind=abc", "bind"), "abc", "the language button keeps the bind code");
 });
 

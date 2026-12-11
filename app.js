@@ -67,7 +67,10 @@
   // there: Telegram adds its launch data to the address. Then a short note says what to do instead.
   const IN_TG = /tgWebAppData=/.test(location.hash);
   // The one-time code leaves the address at once, so it is not kept in the browser's history.
-  if (!IN_TG && !RIDE && /[?&](once|join|bind|lang)=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
+  // An add-account link (?bind=) stays in the address until its account is linked, so opening it again shows that
+  // it no longer works, instead of the plain sign-up page.
+  if (!IN_TG && !RIDE && !BIND && /[?&](once|join|lang)=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
+  const dropBind = () => { if (/[?&]bind=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash); };
   const S = { user: null, staff: null, me: null, role: null, rules: null, reqs: [], orgs: [], msgs: [], dec: [], acts: null, actsBy: '', accounts: [], made: null,
     chan: null, open: new Set(), loadedAt: 0, ready: false, loading: '', err: null, bot: undefined,
     once: ONCE, join: JOIN, bindFresh: !!BIND, joinCode: '', joinName: '', onceBad: '', onceUser: null };
@@ -641,6 +644,7 @@
     const code = bindWaiting();
     try { sessionStorage.removeItem(BIND_KEY); } catch (e) { /* nothing to clear */ }
     const r = await portalCall('bind', { code });
+    dropBind();
     if (r.state === 'ok') {
       if (S.staff) S.staff.tg_user_id = S.staff.tg_user_id || 1;
       if (S.me) S.me.tg_chat_id = S.me.tg_chat_id || 1;

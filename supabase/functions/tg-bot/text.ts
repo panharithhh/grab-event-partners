@@ -11,9 +11,8 @@ const html = (s: string) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;",
 
 export const TEXT = {
   en: {
-    welcomeNew: "Welcome to <b>Event Partner</b>. Event organizers ask Grab to support their events, and Grab staff review them, on the Event Partner website.\n\n" +
-      `<b>Event organizer?</b> Tap the first button to set up your account on the website. It works once, within ${LINK_MINUTES} minutes.\n\n` +
-      "<b>Grab staff?</b> Tap the second button and sign in with the email and password from the Event Partner team.",
+    welcomeNew: "Welcome to <b>Event Partner</b>. Event organizers ask Grab to support their events on the Event Partner website.\n\n" +
+      `Tap <b>Open Event Partner</b> to sign up or log in. Your account is then linked to this Telegram, and the bot tells you about new messages. The button works once, within ${LINK_MINUTES} minutes.`,
     orgButton: "Organizer: set up your account",
     staffButton: "Grab staff: sign in",
     role: { organizer: "organizer", staff: "Grab staff" },
@@ -39,9 +38,8 @@ export const TEXT = {
     connectFailed: "This link no longer works. Each link works once, for 15 minutes. Tap Connect Telegram on the website again.",
   },
   km: {
-    welcomeNew: "សូមស្វាគមន៍មកកាន់ <b>Event Partner</b>។ អ្នករៀបចំព្រឹត្តិការណ៍ស្នើសុំ Grab ឱ្យគាំទ្រព្រឹត្តិការណ៍របស់ពួកគេ ហើយបុគ្គលិក Grab ពិនិត្យសំណើទាំងនោះ នៅលើគេហទំព័រ Event Partner។\n\n" +
-      `<b>អ្នករៀបចំព្រឹត្តិការណ៍?</b> ចុចប៊ូតុងទីមួយ ដើម្បីបង្កើតគណនីរបស់អ្នកនៅលើគេហទំព័រ។ ប៊ូតុងនេះប្រើបានតែម្តង ក្នុងរយៈពេល ${LINK_MINUTES} នាទី។\n\n` +
-      "<b>បុគ្គលិក Grab?</b> ចុចប៊ូតុងទីពីរ ហើយចូលគណនីដោយអ៊ីមែល និងពាក្យសម្ងាត់ដែលក្រុម Event Partner បានផ្តល់ឱ្យ។",
+    welcomeNew: "សូមស្វាគមន៍មកកាន់ <b>Event Partner</b>។ អ្នករៀបចំព្រឹត្តិការណ៍ស្នើសុំ Grab ឱ្យគាំទ្រព្រឹត្តិការណ៍របស់ពួកគេ នៅលើគេហទំព័រ Event Partner។\n\n" +
+      `ចុច <b>បើក Event Partner</b> ដើម្បីបង្កើតគណនី ឬចូលគណនី។ គណនីរបស់អ្នកនឹងត្រូវភ្ជាប់ជាមួយ Telegram នេះ ហើយបូតនឹងប្រាប់អ្នកពេលមានសារថ្មី។ ប៊ូតុងនេះប្រើបានតែម្តង ក្នុងរយៈពេល ${LINK_MINUTES} នាទី។`,
     orgButton: "អ្នករៀបចំ៖ បង្កើតគណនី",
     staffButton: "បុគ្គលិក Grab៖ ចូលគណនី",
     role: { organizer: "អ្នករៀបចំ", staff: "បុគ្គលិក Grab" },
@@ -164,14 +162,13 @@ export function codeIn(url: string, key: "once" | "join" | "bind"): string | nul
 }
 export const onceCode = (url: string) => codeIn(url, "once");
 
-// Someone new: a button that opens the sign-up form on the website (a one-time link), and the Grab staff sign-in.
-// "I already have an account" (with a bind code): sign in on the website, and that account is linked here.
+// Someone new: one button that opens the website (Sign up | Log in). It works once (a bind code): the account the
+// person signs up for or logs in to is linked to this Telegram. Without a bind code, the old sign-up link.
 export function welcomeNew(app: string, lang: Lang, code: string, prefix = "", bind = "") {
   const t = TEXT[lang], other: Lang = lang === "en" ? "km" : "en";
   return {
     text: prefix + t.welcomeNew,
-    reply_markup: { inline_keyboard: [[{ text: t.orgButton, url: joinUrl(app, lang, code) }], [{ text: t.staffButton, url: staffSite(app, lang) }],
-      ...(bind ? [[{ text: t.haveAccount, url: bindUrl(app, lang, bind) }]] : []),
+    reply_markup: { inline_keyboard: [[{ text: t.linkButton, url: bind ? bindUrl(app, lang, bind) : joinUrl(app, lang, code) }],
       [{ text: t.other, callback_data: switchData(other, "welcome") }]] },
   };
 }

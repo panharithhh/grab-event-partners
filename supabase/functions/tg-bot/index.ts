@@ -1,7 +1,7 @@
 // The Event Partner Telegram bot. Event Partner runs on its website. The bot sends buttons that open it, signed in,
 // and Grab's messages (the notify function sends those). There is no Mini App.
 //   /start   the welcome in English. Someone we know gets a button that opens Event Partner, signed in.
-//            Someone new gets two buttons: set up an organizer account on the website, or the Grab staff sign-in.
+//            Someone new gets one button that opens the website to sign up or log in; that account is linked here.
 //   /khmer   the same in Khmer. Telegram commands can only use English letters, so this is the Khmer /start.
 //            A t.me/<bot>?start=km link also starts in Khmer.
 //   /link    a new button that opens Event Partner, signed in.
@@ -147,9 +147,9 @@ const signUpCode = (u: From) =>
 async function openFor(chat: number, from: From, lang: Lang, kind: "welcome" | "link") {
   const { list, open } = await accountsOf(chat);
   if (!list.length) {
-    const code = await signUpCode(from), bind = await bindCode(chat);
-    if (!code) return await say(chat, { text: TEXT[lang].linkFailed });
-    return await say(chat, welcomeNew(APP, lang, code, kind === "link" ? TEXT[lang].noAccount : "", bind ?? ""), true);
+    const bind = await bindCode(chat);
+    if (!bind) return await say(chat, { text: TEXT[lang].linkFailed });
+    return await say(chat, welcomeNew(APP, lang, "", kind === "link" ? TEXT[lang].noAccount : "", bind), true);
   }
   if (open === null && list.length > 1) return await say(chat, pickMessage(lang, list, APP, (await bindCode(chat)) ?? ""), true);
   const who = list.find((a) => a.kind === open) ?? list[0];
@@ -258,10 +258,10 @@ async function onButton(q: any) {
     if (!code || !who) return await answer(q, TEXT[sw.lang].oldButton);
     body = linkMessage(APP, sw.lang, who, code, sw.kind === "hello");
   } else if (sw.kind === "welcome") {
-    // The same sign-up link. A welcome from before has no link: then the note to send /link.
-    const code = codeIn(firstUrl(msg), "join");
-    if (!code) return await answer(q, TEXT[sw.lang].oldButton);
-    body = welcomeNew(APP, sw.lang, code, "", bindIn(msg));
+    // The same link. A welcome from before has no link: then the note to send /link.
+    const code = codeIn(firstUrl(msg), "join") ?? "", bind = bindIn(msg);
+    if (!code && !bind) return await answer(q, TEXT[sw.lang].oldButton);
+    body = welcomeNew(APP, sw.lang, code, "", bind);
   } else if (sw.kind === "logout") body = signedOut(APP, sw.lang, bindIn(msg));
   else body = help(APP, sw.lang);
   await edit(msg, body);
