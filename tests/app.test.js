@@ -17,7 +17,7 @@ function seed() {
   // Review line 60 keeps two requests in the queue, so the tests can use every review button.
   const db = { users: [], staff: [], organizers: [], requests: [], messages: [], decisions: [], rules: [{ id: 1, weights: [30,25,20,25], review_line: 60, budget: 2000, keep_pct: 50, take_pct: 15, rides_per_rider: 2, max_off: 1.5, min_people: 500, min_weeks: 4, updated_at: now }] };
   const add = (email, org, verified) => { const id = crypto.randomUUID(); db.users.push({ id, email, password: 'EventDemo-7419' }); if (org) db.organizers.push({ id, email, org_name: org, contact_name: 'Contact ' + org, phone: '012 555 100', telegram: '@demo', verified, created_at: now }); return id; };
-  const staffId = add('reviewer@example.com'); db.staff.push({ user_id: staffId, display_name: 'Grab partnerships reviewer' });
+  const staffId = add('reviewer@example.com'); db.staff.push({ user_id: staffId, display_name: 'Grab partnerships reviewer', tg_user_id: 555 });
   const ids = {
     tech: add('techclub@example.com', 'IT student club', true), river: add('riverside@example.com', 'Riverside Live', true),
     eng: add('english@example.com', 'Youth English Club', false), market: add('market@example.com', 'Night market group', true),
@@ -359,6 +359,10 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('the reason for asking is kept for staff', db.decisions.some(x => x.request_id === speech.id && x.action === 'info' && x.reason === 'Venue looks small for the crowd.'), JSON.stringify(db.decisions));
   check('the question goes into the chat', db.messages.some(m => m.request_id === speech.id && m.kind === 'info' && m.from_staff && m.body === 'Please confirm the venue capacity.'), JSON.stringify(db.messages.map(m => [m.kind, m.body])));
   await go(w, '#grab/messages');
+  const rev = db.staff.find(x => x.display_name === 'Grab partnerships reviewer');
+  check('a linked account sees Unlink Telegram', !!d.querySelector('#tgc [data-tgunlink]'), d.querySelector('#tgc') && d.querySelector('#tgc').textContent);
+  d.querySelector('[data-tgunlink]').click(); await sleep(200);
+  check('Unlink removes the link and signs out other devices, and keeps this one', rev.tg_user_id == null && db.signedOutOthers === 1 && txt(d, '#toast') === 'Telegram is unlinked.', txt(d, '#toast'));
   check('staff without Telegram see Connect Telegram above the chats', !!d.querySelector('#tgc [data-tgconnect]'));
   d.querySelector('[data-tgconnect]').click(); await sleep(150);
   const tgA = d.querySelector('#tgc a');

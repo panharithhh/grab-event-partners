@@ -25,12 +25,12 @@ export const TEXT = {
     help: "Event Partner runs on its website. This bot sends you buttons that open it, signed in, and Grab's messages.\n\n" +
       `<b>Event organizers</b> send /link for a button that opens Event Partner. Each button works once, within ${LINK_MINUTES} minutes.\n` +
       "<b>Grab staff</b> sign in on the website with the email and password from the Event Partner team: {site}\n\n" +
-      "To use another account, send /logout.\n\nភាសាខ្មែរ: /khmer",
+      "To sign out and unlink this Telegram, send /logout.\n\nភាសាខ្មែរ: /khmer",
     noAccount: "You need an Event Partner account before you can use /link. Set one up first.\n\n",
     linkFailed: "The link could not be made. Try again in a minute.",
     logout: "You are signed out of Event Partner. Tap the account to open, or add another account.",
     addAccount: "Add another account",
-    signedOut: "You are signed out of Event Partner. Tap Open Event Partner to sign in, sign up, or add another account.\n\nSend /link to open your account again.",
+    signedOut: "You are signed out, and this Telegram is no longer linked to Event Partner. Event Partner alerts will not come here, and the website is signed out on every device.\n\nTo use the bot again, tap Open Event Partner and sign in. That account is then linked here.",
     haveAccount: "I already have an account",
     failed: "That did not work. Try again in a minute.",
     other: "ភាសាខ្មែរ",
@@ -53,12 +53,12 @@ export const TEXT = {
     help: "Event Partner ដំណើរការនៅលើគេហទំព័ររបស់វា។ បូតនេះផ្ញើប៊ូតុងដែលបើកវា ដោយបានចូលគណនីរួច និងសាររបស់ Grab មកអ្នក។\n\n" +
       `<b>អ្នករៀបចំព្រឹត្តិការណ៍</b> ផ្ញើ /link ដើម្បីទទួលប៊ូតុងដែលបើក Event Partner។ ប៊ូតុងនីមួយៗប្រើបានតែម្តង ក្នុងរយៈពេល ${LINK_MINUTES} នាទី។\n` +
       "<b>បុគ្គលិក Grab</b> ចូលគណនីនៅលើគេហទំព័រ ដោយអ៊ីមែល និងពាក្យសម្ងាត់ដែលក្រុម Event Partner បានផ្តល់ឱ្យ៖ {site}\n\n" +
-      "ដើម្បីប្រើគណនីផ្សេង សូមផ្ញើ /jenh។\n\nEnglish: /start",
+      "ដើម្បីចាកចេញ និងផ្តាច់ Telegram នេះ សូមផ្ញើ /jenh។\n\nEnglish: /start",
     noAccount: "អ្នកត្រូវមានគណនី Event Partner មុននឹងប្រើ /link បាន។ សូមបង្កើតគណនីជាមុនសិន។\n\n",
     linkFailed: "មិនអាចបង្កើតតំណបានទេ។ សូមព្យាយាមម្តងទៀតក្នុងរយៈពេលមួយនាទី។",
     logout: "អ្នកបានចាកចេញពី Event Partner ហើយ។ ចុចលើគណនីដែលអ្នកចង់បើក ឬបន្ថែមគណនីផ្សេង។",
     addAccount: "បន្ថែមគណនីផ្សេង",
-    signedOut: "អ្នកបានចាកចេញពី Event Partner ហើយ។ ចុច បើក Event Partner ដើម្បីចូលគណនី បង្កើតគណនី ឬបន្ថែមគណនីផ្សេង។\n\nផ្ញើ /link ដើម្បីបើកគណនីរបស់អ្នកម្តងទៀត។",
+    signedOut: "អ្នកបានចាកចេញហើយ ហើយ Telegram នេះលែងភ្ជាប់ជាមួយ Event Partner ទៀតហើយ។ ការជូនដំណឹងរបស់ Event Partner នឹងមិនមកទីនេះទៀតទេ ហើយគេហទំព័របានចាកចេញនៅលើគ្រប់ឧបករណ៍។\n\nដើម្បីប្រើបូតម្តងទៀត ចុច បើក Event Partner ហើយចូលគណនី។ គណនីនោះនឹងត្រូវភ្ជាប់នៅទីនេះវិញ។",
     haveAccount: "ខ្ញុំមានគណនីរួចហើយ",
     failed: "មិនបានសម្រេចទេ។ សូមព្យាយាមម្តងទៀតក្នុងរយៈពេលមួយនាទី។",
     other: "English",
@@ -80,8 +80,8 @@ export const COMMANDS = [
   { command: "start", description: "Start in English" },
   { command: "khmer", description: "ចាប់ផ្តើមជាភាសាខ្មែរ (Start in Khmer)" },
   { command: "link", description: "A new button that opens Event Partner, signed in" },
-  { command: "logout", description: "Sign out, to switch account" },
-  { command: "jenh", description: "ចាកចេញ ដើម្បីប្តូរគណនី (Sign out in Khmer)" },
+  { command: "logout", description: "Sign out and unlink this Telegram" },
+  { command: "jenh", description: "ចាកចេញ និងផ្តាច់ Telegram នេះ (Sign out in Khmer)" },
   { command: "help", description: "Help / ជំនួយ" },
 ];
 export const COMMANDS_KM = [
@@ -89,7 +89,7 @@ export const COMMANDS_KM = [
   { command: "khmer", description: "ចាប់ផ្តើមជាភាសាខ្មែរ" },
   { command: "link", description: "ប៊ូតុងថ្មីដែលបើក Event Partner ដោយបានចូលគណនីរួច" },
   { command: "logout", description: "ចាកចេញជាភាសាអង់គ្លេស" },
-  { command: "jenh", description: "ចាកចេញ ដើម្បីប្តូរគណនី" },
+  { command: "jenh", description: "ចាកចេញ និងផ្តាច់ Telegram នេះ" },
   { command: "help", description: "ជំនួយ" },
 ];
 

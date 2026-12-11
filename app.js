@@ -439,7 +439,8 @@
   // Connect Telegram: shown above the chats until this account has a Telegram linked. The bot then sends an alert
   // for each new message.
   const tgLinked = () => S.role === 'staff' ? !!(S.staff && S.staff.tg_user_id) : !!(S.me && S.me.tg_chat_id);
-  const tgBanner = () => (S.role !== 'staff' && S.role !== 'organizer') || tgLinked() ? '' :
+  const tgBanner = () => (S.role !== 'staff' && S.role !== 'organizer') ? '' : tgLinked()
+    ? '<div class="tgconnect linked" id="tgc"><p><b>' + T('Telegram is linked.') + '</b> ' + T('You get an alert there when you have a new message.') + '</p><button class="btn small" type="button" data-tgunlink>' + T('Unlink Telegram') + '</button></div>' :
     '<div class="tgconnect" id="tgc"><p><b>' + T('Get an alert in Telegram') + '</b> ' + T('when you have a new message.') + '</p><button class="btn small main" type="button" data-tgconnect>' + T('Connect Telegram') + '</button></div>';
   // The whole chat screen. Opening a chat marks it as seen before the list and the tab count are drawn.
   function chatsHtml(openId, empty) {
@@ -584,7 +585,18 @@
     const code = S.once, join = S.join;
     S.once = null; S.join = null; S.onceBad = '';
     // Add another account: start signed out, so the person picks the account to link.
-    if (S.bindFresh) { S.bindFresh = false; if (session) { await endSession(); session = null; } }
+    if (S.bindFresh) {
+      // The add-account link opens once. A second open, or a copy, shows that the link no longer works.
+      S.bindFresh = false;
+      app.innerHTML = loadingHtml(N('Opening Event Partner.'));
+      const ob = await portalCall('openbind', { code: BIND });
+      if (ob.state === 'ok') { if (session) { await endSession(); session = null; } }
+      else {
+        try { sessionStorage.removeItem(BIND_KEY); } catch (e) { /* nothing to clear */ }
+        if (session) toast(T('The Telegram link no longer works. Tap Add another account in the bot again.'), true);
+        else S.onceBad = ob.state === 'error' ? 'error' : 'used';
+      }
+    }
     if (join) {
       // A sign-up link: the form for a new organizer shows until the account is made.
       app.innerHTML = loadingHtml(N('Opening Event Partner.'));
@@ -2239,6 +2251,21 @@ ${tabBar(ATABS.map(t => '<a href="#admin/' + t[0] + '" class="' + (t[0] === tab 
       vf.disabled = true;
       try { await q(sb.from('organizers').update({ verified: vf.dataset.to === '1' }).eq('id', vf.dataset.verify).select().single()); await loadAll(); renderStaff('organizers'); toast(vf.dataset.to === '1' ? T('Organizer verified.') : T('Verification removed.')); }
       catch (e) { vf.disabled = false; toast(friendly(e), true); }
+      return;
+    }
+    const tu = t.closest('[data-tgunlink]');
+    if (tu) {
+      // Unlink: no more alerts in Telegram, and every other sign-in of this account ends (such as one opened from the bot).
+      if (!(await ask(T('Unlink Telegram?'), T('Alerts will stop coming to Telegram, and Event Partner signs out on your other devices and in Telegram. You stay signed in here.'), T('Unlink')))) return;
+      busy(tu, true, T('Unlinking'));
+      let res = null;
+      try { res = (await sb.functions.invoke('portal', { body: { action: 'unlink' } })).data; } catch (e) { res = null; }
+      if (!res || res.state !== 'ok') { busy(tu, false); toast(T('That did not work. Try again in a minute.'), true); return; }
+      try { await sb.auth.signOut({ scope: 'others' }); } catch (e) { /* the link is already gone */ }
+      if (S.me) S.me.tg_chat_id = null;
+      if (S.staff) S.staff.tg_user_id = null;
+      route();
+      toast(T('Telegram is unlinked.'));
       return;
     }
     const tc = t.closest('[data-tgconnect]');

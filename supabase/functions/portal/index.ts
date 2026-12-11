@@ -12,6 +12,10 @@
 //              The bot then sends them an alert for each new message.
 //   bind       the bot's "Add another account" link (?bind=<code>): once the person signs in or signs up on the
 //              website, that account is linked to their Telegram, and the bot says so.
+//   openbind   the bot's add-account link (?bind=) is opened. Like a sign-up link, it opens once: a second open,
+//              or a copy of it opened somewhere else, gets { state: "invalid" }.
+//   unlink     the signed-in person unlinks their Telegram: no more alerts there, the bot forgets the chat if no
+//              other account is linked to it, and says so in Telegram. The website then ends its other sign-ins.
 // Deploy with JWT verification off: the browser is not signed in yet.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -48,6 +52,11 @@ Deno.serve(async (req: Request) => {
     if (body.action === "signup") return reply(await signup(body));
     if (body.action === "connect") return reply(await connect(req));
     if (body.action === "bind") return reply(await bind(req, String(body.code ?? "")));
+    if (body.action === "unlink") return reply(await unlink(req));
+    if (body.action === "openbind") {
+      const code = String(body.code ?? "");
+      return reply({ state: goodCode(code) && (await openOnce(await sha256(code), "bind")) ? "ok" : "invalid" });
+    }
   } catch (e) {
     console.error(e);
     return reply({ state: "error" }, 500);
@@ -74,8 +83,8 @@ async function exchange(code: string) {
   const now = new Date().toISOString();
   const { data: row } = await admin.from("login_links").select("purpose, used_at, expires_at, tg_name").eq("code_hash", hash).maybeSingle();
   if (!row || row.used_at || new Date(row.expires_at) <= new Date(now)) return { state: "invalid" };
-  // A sign-up link is used up when the account is made.
-  if (row.purpose === "join") return { state: "join", name: row.tg_name ?? "" };
+  // A sign-up link opens once: the first open marks it opened, and it is used up when the account is made.
+  if (row.purpose === "join") return (await openOnce(hash, "join")) ? { state: "join", name: row.tg_name ?? "" } : { state: "invalid" };
   // One update marks the link used, only if it is still unused and new enough. Two browsers can't both get in.
   const { data: rows, error } = await admin.from("login_links").update({ used_at: now })
     .eq("code_hash", hash).eq("purpose", "login").is("used_at", null).gt("expires_at", now)
@@ -83,6 +92,15 @@ async function exchange(code: string) {
   if (error) throw error;
   const used = rows?.[0];
   return used?.user_id ? token(used.user_id) : { state: "invalid" };
+}
+
+// Marks a sign-up or add-account link opened. Only the first open gets true: a copied or reopened link is refused.
+async function openOnce(hash: string, purpose: string) {
+  const now = new Date().toISOString();
+  const { data, error } = await admin.from("login_links").update({ opened_at: now })
+    .eq("code_hash", hash).eq("purpose", purpose).is("used_at", null).is("opened_at", null).gt("expires_at", now).select("code_hash");
+  if (error) throw error;
+  return !!data?.length;
 }
 
 const clean = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
@@ -218,4 +236,46 @@ async function bind(req: Request, code: string) {
     }
   }
   return { state: "ok", kind, name };
+}
+
+// Unlinks the signed-in account from its Telegram. Unused links of the account stop working.
+async function unlink(req: Request) {
+  const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const { data: who } = await admin.auth.getUser(jwt);
+  const id = who?.user?.id;
+  if (!id) return { state: "signin" };
+  const [{ data: o }, { data: st }] = await Promise.all([
+    admin.from("organizers").select("tg_chat_id").eq("id", id).maybeSingle(),
+    admin.from("staff").select("tg_user_id").eq("user_id", id).maybeSingle(),
+  ]);
+  const tg = Number(o?.tg_chat_id || st?.tg_user_id || 0);
+  if (o?.tg_chat_id) { const { error } = await admin.from("organizers").update({ tg_chat_id: null }).eq("id", id); if (error) throw error; }
+  if (st?.tg_user_id) { const { error } = await admin.from("staff").update({ tg_user_id: null }).eq("user_id", id); if (error) throw error; }
+  await admin.from("login_links").delete().eq("user_id", id).is("used_at", null);
+  if (!tg) return { state: "ok" };
+  // The bot forgets the chat when nothing else is linked to it.
+  const [{ count: oc }, { count: sc }] = await Promise.all([
+    admin.from("organizers").select("id", { count: "exact", head: true }).eq("tg_chat_id", tg),
+    admin.from("staff").select("user_id", { count: "exact", head: true }).eq("tg_user_id", tg),
+  ]);
+  if (!oc && !sc) {
+    await admin.from("tg_signin").delete().eq("tg_id", tg);
+    await admin.from("login_links").delete().eq("tg_id", tg).is("used_at", null);
+  }
+  const token = Deno.env.get("TELEGRAM_BOT_TOKEN");
+  if (token) {
+    try {
+      await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: tg,
+          text: "This Telegram is no longer linked to Event Partner. Alerts will not come here. Send /start to link it again.\n" +
+            "Telegram នេះលែងភ្ជាប់ជាមួយ Event Partner ទៀតហើយ។ ការជូនដំណឹងនឹងមិនមកទីនេះទៀតទេ។ ផ្ញើ /start ដើម្បីភ្ជាប់ម្តងទៀត។",
+        }),
+      });
+    } catch (e) {
+      console.error("unlink message", e);
+    }
+  }
+  return { state: "ok" };
 }

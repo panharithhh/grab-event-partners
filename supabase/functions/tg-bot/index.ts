@@ -5,8 +5,9 @@
 //   /khmer   the same in Khmer. Telegram commands can only use English letters, so this is the Khmer /start.
 //            A t.me/<bot>?start=km link also starts in Khmer.
 //   /link    a new button that opens Event Partner, signed in.
-//   /logout  signs this Telegram out, so the person can switch account. /jenh is the Khmer one. The bot then sends
-//            one button that opens the website signed out: the account the person signs in to there is linked here.
+//   /logout  signs out and unlinks this Telegram: no more alerts here, the sign-ins of its accounts end, and the bot
+//            forgets the chat. /jenh is the Khmer one. The bot then sends one button that opens the website signed
+//            out: the account the person signs in to there is linked here again.
 //   /help    what the bot does
 //   /start c_<code>  the Connect Telegram link from the website: links this Telegram to that account, so the bot
 //            sends an alert for each new message (the notify function).
@@ -197,18 +198,26 @@ async function connectChat(chat: number, lang: Lang, code: string) {
   await say(chat, { text: TEXT[lang].connected(name) });
 }
 
-// /logout: this Telegram is signed out. Its accounts stay linked, so Event Partner alerts still arrive. The button
-// opens the website signed out, to sign in to any account (it is then linked here). /link opens the account again.
-// Unused links stop working.
+// /logout: signs out and forgets. The accounts are unlinked from this Telegram (no more alerts here), every sign-in
+// of those accounts ends (also one opened from a button here), unused links stop working, and the bot forgets the
+// chat. The button opens the website signed out: the account the person signs in to there is linked here again.
 async function logOut(chat: number, from: From, lang: Lang) {
   const { list } = await accountsOf(chat);
   if (!list.length) return await openFor(chat, from, lang, "welcome");
-  const { error } = await setOpen(chat, null);
-  if (error) {
-    console.error("logout", error);
+  const ids = list.map((a) => a.id);
+  const [o, st] = await Promise.all([
+    admin.from("organizers").update({ tg_chat_id: null }).eq("tg_chat_id", chat),
+    admin.from("staff").update({ tg_user_id: null }).eq("tg_user_id", chat),
+  ]);
+  if (o.error || st.error) {
+    console.error("logout", o.error ?? st.error);
     return await say(chat, { text: TEXT[lang].failed });
   }
-  await admin.from("login_links").delete().in("user_id", list.map((a) => a.id)).is("used_at", null);
+  await admin.from("tg_signin").delete().eq("tg_id", chat);
+  await admin.from("login_links").delete().in("user_id", ids).is("used_at", null);
+  await admin.from("login_links").delete().eq("tg_id", chat).is("used_at", null);
+  const { error } = await admin.rpc("forget_sessions", { uids: ids });
+  if (error) console.error("forget", error);
   await say(chat, signedOut(APP, lang, (await bindCode(chat)) ?? ""), true);
 }
 

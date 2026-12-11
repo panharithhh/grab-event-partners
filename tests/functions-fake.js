@@ -29,7 +29,7 @@ exports.portalFake = function portalFake(db) {
   return function portal(body, uid) {
     if (body.action === 'exchange') {
       const j = (db.joinLinks || {})[body.code];
-      if (j) return j.used || j.expires < Date.now() ? { state: 'invalid' } : { state: 'join', name: j.name };
+      if (j) { if (j.used || j.opened || j.expires < Date.now()) return { state: 'invalid' }; j.opened = true; return { state: 'join', name: j.name }; }
       const l = (db.onceLinks || {})[body.code];
       if (!l || l.used || l.expires < Date.now()) return { state: 'invalid' };
       l.used = true;
@@ -56,6 +56,19 @@ exports.portalFake = function portalFake(db) {
       const st = db.staff.find(x => x.user_id === uid), o = db.organizers.find(x => x.id === uid);
       if (st) st.tg_user_id = 777; else if (o) o.tg_chat_id = 777; else return { state: 'invalid' };
       return { state: 'ok', kind: st ? 'staff' : 'organizer' };
+    }
+    if (body.action === 'openbind') {
+      db.openedBind = db.openedBind || {};
+      if (body.code !== 'B'.repeat(43) || db.openedBind[body.code]) return { state: 'invalid' };
+      db.openedBind[body.code] = true;
+      return { state: 'ok' };
+    }
+    if (body.action === 'unlink') {
+      if (!uid) return { state: 'signin' };
+      const st = db.staff.find(x => x.user_id === uid), o = db.organizers.find(x => x.id === uid);
+      if (st) st.tg_user_id = null; if (o) o.tg_chat_id = null;
+      db.unlinked = (db.unlinked || []).concat([uid]);
+      return { state: 'ok' };
     }
     if (body.action === 'connect') {
       if (!uid) return { state: 'signin' };

@@ -168,7 +168,7 @@ exports.makeFake = function makeFake(db) {
         u.password = password;
         return { data: { user: userOf(u) }, error: null };
       },
-      signOut: async () => { session = null; listeners.forEach(l => l('SIGNED_OUT', null)); return { error: null }; },
+      signOut: async (o) => { if (o && o.scope === 'others') { db.signedOutOthers = (db.signedOutOthers || 0) + 1; return { error: null }; } session = null; listeners.forEach(l => l('SIGNED_OUT', null)); return { error: null }; },
       onAuthStateChange: cb => { listeners.push(cb); return { data: { subscription: { unsubscribe() {} } } }; }
     }
   };

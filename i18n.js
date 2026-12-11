@@ -735,7 +735,16 @@ window.EP_KM = {
   "How guests travel": "របៀបដែលភ្ញៀវធ្វើដំណើរ",
   "Open map": "បើកផែនទី",
   "Open venue plan": "បើកប្លង់ទីតាំង",
-  "Paste a Google Maps link": "បិទភ្ជាប់តំណ Google Maps"
+  "Paste a Google Maps link": "បិទភ្ជាប់តំណ Google Maps",
+  "Telegram is linked.": "Telegram បានភ្ជាប់ហើយ។",
+  "You get an alert there when you have a new message.": "អ្នកនឹងទទួលការជូនដំណឹងនៅទីនោះ ពេលមានសារថ្មី។",
+  "Unlink Telegram": "ផ្តាច់ Telegram",
+  "Unlink Telegram?": "ផ្តាច់ Telegram?",
+  "Alerts will stop coming to Telegram, and Event Partner signs out on your other devices and in Telegram. You stay signed in here.": "ការជូនដំណឹងនឹងឈប់មក Telegram ហើយ Event Partner នឹងចាកចេញនៅលើឧបករណ៍ផ្សេងៗ និងក្នុង Telegram។ អ្នកនៅតែចូលគណនីនៅទីនេះ។",
+  "Unlink": "ផ្តាច់",
+  "Unlinking": "កំពុងផ្តាច់",
+  "That did not work. Try again in a minute.": "មិនបានសម្រេចទេ។ សូមព្យាយាមម្តងទៀតក្នុងរយៈពេលមួយនាទី។",
+  "Telegram is unlinked.": "Telegram ត្រូវបានផ្តាច់ហើយ។"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

@@ -714,3 +714,14 @@ alter table public.requests add column if not exists pudo smallint check (pudo b
 alter table public.requests add column if not exists pudo_link text not null default '' check (char_length(pudo_link) <= 300);
 alter table public.requests add column if not exists pudo_plan text check (pudo_plan is null or char_length(pudo_plan) <= 300);
 alter table public.requests add column if not exists pudo_plan_name text check (pudo_plan_name is null or char_length(pudo_plan_name) <= 200);
+-- Sign-up and add-account links open once (portal openOnce).
+alter table public.login_links add column if not exists opened_at timestamptz;
+-- Ends every sign-in of these accounts (the bot's /logout). Only the server functions can call it.
+create or replace function public.forget_sessions(uids uuid[])
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  delete from auth.sessions where user_id = any(uids);
+  delete from auth.refresh_tokens where user_id = any(select u::text from unnest(uids) u);
+end $$;
+revoke all on function public.forget_sessions(uuid[]) from public, anon, authenticated;
+grant execute on function public.forget_sessions(uuid[]) to service_role;
