@@ -1163,7 +1163,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
   function renderForm(id) {
     const ex = id ? S.reqs.find(r => r.id === id) : null;
     if (id && (!ex || ex.status !== 'info')) { toast(T('This request can no longer be edited.'), true); location.hash = ''; return; }
-    const d = ex || { name: '', event_type: 0, event_date: inDays(42), end_date: '', city: '', venue: '', in_area: true, rival_sponsor: false, people: 1000, audience_groups: [1], attend_source: null, attend_info: {}, main_group: null, main_share: null, intl: null, minors: null, age_groups: [0], travel_modes: [], under25: 4, parking: null, ends: 1, proof: 4, visibility: [0], ask_rides: true, booth_fee: 0, ask_app: false, proof_link: '', notes: '' };
+    const d = ex || { name: '', event_type: '', event_date: '', end_date: '', city: '', venue: '', in_area: true, rival_sponsor: null, people: '', audience_groups: [], attend_source: null, attend_info: {}, main_group: null, main_share: null, intl: null, minors: null, age_groups: [], travel_modes: [], under25: null, parking: null, ends: 1, proof: 4, visibility: [0], ask_rides: true, booth_fee: 0, ask_app: false, proof_link: '', notes: '' };
     const parsedBrand = parseBrandNote(d.brand_note, d.visibility);
     const sub = ex && ex.status === 'info' && ex.decision_note ? T('Grab asked: {q}', { q: esc(ex.decision_note) }) : T('Takes about five minutes.');
     // One form section per scored question: its title and an optional free-text box. Organizers never see the points.
@@ -1180,7 +1180,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       <p class="reqnote">${T('Fields with * must be filled in.')}</p>
       <div class="f"><label for="r-name" class="req">${T('Event name')}</label><input id="r-name" maxlength="140" value="${esc(d.name)}"></div>
       <div class="two">
-        <div class="f"><label for="r-type" class="req">${T('Event type')}</label><select id="r-type">${TYPES.map((t, i) => opt(i, T(t), d.event_type)).join('')}</select></div>
+        <div class="f"><label for="r-type" class="req">${T('Event type')}</label><select id="r-type"><option value="">${T('Choose the event type')}</option>${TYPES.map((t, i) => opt(i, T(t), d.event_type)).join('')}</select></div>
         <div class="f"><label for="r-city" class="req">${T('City')}</label><select id="r-city"><option value="">${T('Choose a city')}</option>${CITIES.map(c => opt(c, T(c), d.city)).join('')}${opt(OTHER_CITY, T('Another city'), d.city)}</select></div>
       </div>
       <div class="two">
@@ -1193,8 +1193,8 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       </div>
       <div class="f"><label for="r-venue" class="req">${T('Venue')}</label><input id="r-venue" maxlength="160" placeholder="${esc(T('For example, Riverside Park stage'))}" value="${esc(d.venue)}"></div>
       <div class="two">
-        <div class="f"><label for="r-people" class="req">${T('People expected')}</label><input id="r-people" type="number" min="1" step="50" inputmode="numeric" value="${esc(d.people)}"></div>
-        <div class="f"><label for="r-rival" class="req">${T('Does another ride app sponsor this event?')}</label><select id="r-rival">${opt(0, T('No'), d.rival_sponsor ? 1 : 0)}${opt(1, T('Yes'), d.rival_sponsor ? 1 : 0)}</select></div>
+        <div class="f"><label for="r-people" class="req">${T('People expected')}</label><input id="r-people" type="number" min="1" step="50" inputmode="numeric" placeholder="1000" value="${esc(d.people)}"></div>
+        <div class="f"><label for="r-rival" class="req">${T('Does another ride app sponsor this event?')}</label><select id="r-rival"><option value="">${T('Choose')}</option>${opt(0, T('No'), d.rival_sponsor == null ? '' : d.rival_sponsor ? 1 : 0)}${opt(1, T('Yes'), d.rival_sponsor == null ? '' : d.rival_sponsor ? 1 : 0)}</select></div>
       </div>
       <div class="f"><label for="r-src">${T('How do you know how many people will come? (optional)')}</label><select id="r-src">${opt('', T('Choose'), d.attend_source == null ? '' : d.attend_source)}${SRC.map(o => opt(o[1], T(o[0]), d.attend_source == null ? '' : d.attend_source)).join('')}</select></div>
       <div class="srcbox" data-src="0" hidden><div class="two">
@@ -1320,7 +1320,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       const vt = readVis();
       const v = {
         created_at: ex ? ex.created_at : null,
-        name: val('r-name').trim(), event_type: +val('r-type'), event_date: val('r-date'), end_date: val('r-end') || null, city: val('r-city'), venue: val('r-venue').trim(),
+        name: val('r-name').trim(), event_type: val('r-type') === '' ? null : +val('r-type'), event_date: val('r-date'), end_date: val('r-end') || null, city: val('r-city'), venue: val('r-venue').trim(),
         people: Math.max(0, Math.round(+val('r-people') || 0)), in_area: val('r-city') ? val('r-city') !== OTHER_CITY : !!(ex && ex.in_area), rival_sponsor: val('r-rival') === '1',
         audience_groups: $$('#r-aud input:checked').map(c => +c.value), attend_source: val('r-src') === '' ? null : +val('r-src'), attend_info: srcInfo(),
         main_group: val('r-main') === '' ? null : +val('r-main'),
@@ -1449,6 +1449,11 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     f.addEventListener('input', draw);
     f.addEventListener('change', draw);
     draw();
+    // An empty select, date or time shows its hint in grey, like a placeholder.
+    const grey = () => $$('select, input[type=date], input[type=time]', f).forEach(e => e.classList.toggle('empty', e.value === ''));
+    f.addEventListener('input', grey);
+    f.addEventListener('change', grey);
+    grey();
     const toBase64 = file => new Promise((res, rej) => {
       const r = new FileReader();
       r.onload = () => res(String(r.result || '').split(',')[1] || '');
@@ -1530,6 +1535,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       ev.preventDefault();
       const btn = $('button[type=submit]', f), err = $('#err'), v = read();
       const bad = v.name.length < 2 ? ['r-name', T('Add the event name.')]
+        : v.event_type == null ? ['r-type', T('Choose the event type.')]
         : !v.event_date ? ['r-date', T('Add the event date.')]
         : v.end_date && v.end_date < v.event_date ? ['r-end', T('The end date must be on or after the event date.')]
         // A request sent before the city question keeps its old answer until the organizer picks a city.
@@ -1538,6 +1544,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         : !v.end_time ? ['r-endt', T('Add the end time.')]
         : v.venue.length < 2 ? ['r-venue', T('Add the venue.')]
         : v.people < 1 ? ['r-people', T('Add how many people you expect.')]
+        : val('r-rival') === '' ? ['r-rival', T('Say if another ride app sponsors it.')]
         : !v.audience_groups.length ? ['r-aud', T('Tick at least one group of guests.')]
         : !v.age_groups.length ? ['r-ages', T('Tick at least one age range.')]
         : !v.travel_modes.length ? ['r-travel', T('Tick how guests will travel.')]
