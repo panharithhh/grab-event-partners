@@ -131,6 +131,8 @@
   const audScore = g => (g.length ? Math.max(...g.map(i => AUDG[i][1])) : 0);
   const audText = g => (g || []).map(Number).filter(i => AUDG[i]).map(i => T(AUDG[i][0])).join(', ');
   // The young-guest points (0 to 5) come from the ticked age ranges: only 15 to 24 is best, 15 to 24 with one other range is next.
+  // Requests sent before the age boxes keep their old answer: show it as the closest age ranges.
+  const agesOf = r => (Array.isArray(r.age_groups) && r.age_groups.length ? r.age_groups : ({ 5: [0], 4: [0, 1], 2: [0, 1, 2], 1: [1] })[num(r.under25)] || []);
   const youngOf = ages => { const a = (ages || []).map(Number); return !a.length ? 2 : !a.includes(0) ? 1 : a.length === 1 ? 5 : a.length === 2 ? 4 : 2; };
   // The cities where Grab runs in Cambodia (grab.com/kh/locations). A city outside this list fails the service-area check.
   const CITIES = [N('Phnom Penh'), N('Siem Reap'), N('Sihanoukville'), N('Battambang'), N('Kampot'), N('Bavet'), N('Kampong Cham'), N('Kampong Chhnang'),
@@ -1117,7 +1119,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     </div>
     <div class="formsec">${secHead(0)}
       <fieldset class="f" id="r-aud"><legend>${T('Who comes to your event? Tick all that apply.')}</legend><div class="ckgrid">${AUDG.map((o, i) => box('aud', i, o, audGroups(d))).join('')}</div></fieldset>
-      <fieldset class="f" id="r-ages"><legend>${T('How old are your guests? Tick all that apply.')}</legend><div class="ckgrid">${AGES.map((o, i) => box('age', i, o, d.age_groups)).join('')}</div></fieldset>
+      <fieldset class="f" id="r-ages"><legend>${T('How old are your guests? Tick all that apply.')}</legend><div class="ckgrid">${AGES.map((o, i) => box('age', i, o, agesOf(d))).join('')}</div></fieldset>
       ${noteBox(0, T('Anything else about your guests? (optional)'), T('For example: a university club with 3,000 members.'))}
     </div>
     <div class="formsec">${secHead(1)}
@@ -1317,7 +1319,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         row.brand_images = paths;
         // Sent again after Grab asked for details: save what changed, and tell Grab in the chat (and in Telegram).
         const again = ex && ex.status === 'info';
-        if (again) { row.changes = changesOf(Object.assign({}, ex, { audience_groups: audGroups(ex) }), row); row.resent_at = new Date().toISOString(); }
+        if (again) { row.changes = changesOf(Object.assign({}, ex, { audience_groups: audGroups(ex), age_groups: agesOf(ex) }), row); row.resent_at = new Date().toISOString(); }
         if (ex) await q(sb.from('requests').update(row).eq('id', ex.id).select().single());
         else await q(sb.from('requests').insert(row).select().single());
         if (again) {
