@@ -81,7 +81,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   await sleep(80);
   const botA = d.querySelector('.join a[href^="https://t.me/"]');
   check('the first page has the organizer sign-up form', txt(d, 'h1') === 'Ask Grab to support your event' && !!d.getElementById('fUp') && !d.querySelector('[data-pane="up"]').hidden);
-  check('the sign-up page still links to the Telegram bot', !!botA && botA.getAttribute('href') === 'https://t.me/EventPartnerBot', botA && botA.getAttribute('href'));
+  check('the sign-up form has no Telegram line', !botA);
   check('the first page has Sign up and Sign in tabs, Sign up open', [...d.querySelectorAll('.authtabs [role=tab]')].map(b => b.textContent + ':' + b.getAttribute('aria-selected')).join() === 'Sign up:true,Log in:false' && d.querySelector('[data-pane="in"]').hidden);
   d.querySelector('[data-authtab="in"]').click(); await sleep(10);
   check('the Sign in tab shows the sign-in form and hides the sign-up form', !d.querySelector('[data-pane="in"]').hidden && d.querySelector('[data-pane="up"]').hidden && !!d.getElementById('fSi') && d.querySelector('[data-authtab="in"]').getAttribute('aria-selected') === 'true');
@@ -190,7 +190,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('new request form opens', !!d.getElementById('fReq') && txt(d, '#live h2') === 'Instant check', txt(d, '#live h2'));
   setv(d, 'r-name', 'Test Film Night'); setv(d, 'r-venue', 'Cinema hall'); setv(d, 'r-city', 'Phnom Penh'); setv(d, 'r-people', '2000'); setv(d, 'r-booth', '200');
   const heads = [...d.querySelectorAll('#fReq .formsec h2')].map(x => x.textContent);
-  check('form has the questions, with brand visibility and measurable value under What Grab gets, and no points', heads.slice(1, 5).join(' | ') === 'Who comes to your event | How guests get there | What Grab gets | What you ask from Grab' && [...d.querySelectorAll('#fReq h3.sub')].map(h => h.textContent).join() === 'Brand visibility,Measurable value' && !d.getElementById('r-proof') && !d.getElementById('r-plink') && !!d.getElementById('r-reach') && !!d.getElementById('r-erides') && !/points|\+\d/.test(d.getElementById('fReq').textContent), heads.join(' | '));
+  check('form has the questions, with brand visibility and measurable value under What Grab gets, and no points', heads.slice(1, 5).join(' | ') === 'Who comes to your event | How guests get there | What you give Grab | What you need from Grab' && [...d.querySelectorAll('#fReq h3.sub')].map(h => h.textContent).join() === 'Where people will see Grab,How many people Grab can reach' && !d.getElementById('r-proof') && !d.getElementById('r-plink') && !!d.getElementById('r-reach') && !!d.getElementById('r-erides') && !/points|\+\d/.test(d.getElementById('fReq').textContent), heads.join(' | '));
   setv(d, 'r-n3', 'A Grab photo booth at the entrance.');
   check('sponsorship package table has Sponsorship packages header, Benefits row, tier dropdown, and plain benefit inputs', !d.querySelector('#r-vis legend') && d.querySelector('#r-vis thead th').textContent === 'Sponsorship packages' && d.querySelector('#r-vis .pk-val-lbl').textContent === 'Benefits' && !!d.querySelector('#r-vis .pk-tier-sel') && !d.querySelector('#r-vis .pk-ben-sel') && !!d.getElementById('r-ask') && !d.getElementById('fReq').textContent.includes('Grab supports events in kind. It does not give cash.'), d.querySelector('#r-vis thead th').textContent);
   setv(d, 'r-reach', '2500'); setv(d, 'r-erides', '300');

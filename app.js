@@ -772,7 +772,6 @@
   function renderOutside() {
     loadBot();
     const cmd = { cmd: '<code>/link</code>' };
-    const bot = S.bot ? '<a href="' + esc(botUrl()) + '" rel="noopener">' + T('Open the Telegram bot') + '</a>' : T('Open the Telegram bot');
     // A sample ticket shows what organizers get: their event, where it stands, and the steps ahead.
     const sample = '<div class="card ticket sample" data-tone="warn" aria-hidden="true">' + stubHtml(inDays(42), 42) + '<div class="tbody"><div class="req-top"><h3>' + T('Your event') + '</h3><span class="chip warn">' + T('In Grab review') + '</span></div>' +
       timeline({ step: 2 }) + '</div></div>';
@@ -806,7 +805,6 @@
       <p class="err" id="up-err" role="alert"></p>
       <button class="btn main big" type="submit">${T('Create account')}</button>
     </form>
-    <p class="small">${T('Use Telegram instead? {bot}, then tap {start}.', { bot, start: '<b>Start</b>' })}</p>
     </div>
     <div class="authpane" data-pane="in"${tab === 'in' ? '' : ' hidden'}>
     <form id="fSi" class="up" novalidate>
@@ -1113,27 +1111,27 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       </div>
       ${noteBox(1, T('Anything else about how guests get there? (optional)'), T('For example: no bus stop nearby, or guests go home after midnight.'))}
     </div>
-    <div class="formsec"><h2>${T('What Grab gets')}</h2>
-      <h3 class="sub">${T('Brand visibility')}</h3>
+    <div class="formsec"><h2>${T('What you give Grab')}</h2>
+      <h3 class="sub">${T('Where people will see Grab')}</h3>
       ${visTableHtml(d)}
-      <div class="f"><label for="r-img">${T('Photos of where Grab will show (optional)')}</label>
+      <div class="f"><label for="r-img">${T('Photos of where Grab will be seen (optional)')}</label>
         <div class="shots edit" id="r-shots"></div>
         <input id="r-img" type="file" accept="image/jpeg,image/png,image/webp" multiple>
-        <span class="hint">${T('Up to 4 photos, 5 MB each. For example, the booth spot, the stage, or sponsor logos at a past event.')}</span></div>
-      <h3 class="sub">${T('Measurable value')}</h3>
+        <span class="hint">${T('Up to 4 photos, 5 MB each. For example: the booth spot, the stage, or sponsor logos at a past event.')}</span></div>
+      <h3 class="sub">${T('How many people Grab can reach')}</h3>
       <div class="two">
-        <div class="f"><label for="r-reach">${T('People who will see Grab (optional)')}</label><input id="r-reach" type="number" min="0" step="50" inputmode="numeric" value="${d.est_reach == null ? '' : esc(d.est_reach)}"><span class="hint">${T('Your own estimate.')}</span></div>
-        <div class="f"><label for="r-erides">${T('Grab rides you expect (optional)')}</label><input id="r-erides" type="number" min="0" step="10" inputmode="numeric" value="${d.est_rides == null ? '' : esc(d.est_rides)}"><span class="hint">${T('Your own estimate.')}</span></div>
+        <div class="f"><label for="r-reach">${T('How many people will see Grab? (optional)')}</label><input id="r-reach" type="number" min="0" step="50" inputmode="numeric" value="${d.est_reach == null ? '' : esc(d.est_reach)}"><span class="hint">${T('Your best guess is fine.')}</span></div>
+        <div class="f"><label for="r-erides">${T('How many Grab rides do you expect? (optional)')}</label><input id="r-erides" type="number" min="0" step="10" inputmode="numeric" value="${d.est_rides == null ? '' : esc(d.est_rides)}"><span class="hint">${T('Your best guess is fine.')}</span></div>
       </div>
       <div class="f"><label for="r-doc">${T('Attach a PDF (optional)')}</label><input id="r-doc" type="file" accept="application/pdf,.pdf"><span class="hint">${d.doc_name ? T('Attached: {f}. Choose a new file to replace it.', { f: esc(d.doc_name) }) : T('For example, a proposal, ticket report or site map. Up to 10 MB.')}</span></div>
-      ${noteBox(3, T('Anything else Grab gets (optional)'), T('For example, a Grab photo booth, or a survey of guests after the event.'))}
+      ${noteBox(3, T('Anything else you can give Grab? (optional)'), T('For example: a Grab photo booth, or a short survey of guests after the event.'))}
     </div>
-    <div class="formsec"><h2>${T('What you ask from Grab')}</h2>
-      <fieldset id="r-ask"><legend>${T('What you need')}</legend>
+    <div class="formsec"><h2>${T('What you need from Grab')}</h2>
+      <fieldset id="r-ask"><legend>${T('Tick what you need')}</legend>
         <label class="ck"><input type="checkbox" id="r-rides"${d.ask_rides ? ' checked' : ''}> ${T('Ride discounts for your guests')}</label>
         <label class="ck"><input type="checkbox" id="r-app"${d.ask_app ? ' checked' : ''}> ${T('Promotion of your event in the Grab app')}</label>
       </fieldset>
-      <div class="f"><label for="r-booth">${T('Booth fee for Grab to pay ($)')}</label><input id="r-booth" type="number" min="0" step="10" value="${esc(num(d.booth_fee))}"><span class="hint">${T("Leave 0 if you don't need it. Grab pays for the space directly.")}</span></div>
+      <div class="f"><label for="r-booth">${T('Booth price, if Grab should pay for one ($)')}</label><input id="r-booth" type="number" min="0" step="10" value="${esc(num(d.booth_fee))}"><span class="hint">${T("Leave 0 if you don't need a booth. Grab pays the venue directly.")}</span></div>
     </div>
     <p class="err" id="err" role="alert"></p>
     <div class="row-end"><a class="btn" href="#">${T('Cancel')}</a><button class="btn main" type="submit">${ex ? T('Save and send') : T('Send request')}</button></div>
