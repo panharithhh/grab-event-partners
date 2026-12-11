@@ -567,7 +567,8 @@ window.EP_KM = {
   "The Telegram link no longer works. Tap Add another account in the bot again.": "តំណ Telegram នេះលែងប្រើបានហើយ។ សូមចុច បន្ថែមគណនីផ្សេង នៅក្នុងបូតម្តងទៀត។",
   "Sign in or create an account. It will be connected to your Telegram.": "សូមចូលគណនី ឬបង្កើតគណនី។ គណនីនោះនឹងភ្ជាប់ជាមួយ Telegram របស់អ្នក។",
   "Sign up": "ចុះឈ្មោះ",
-  "Organizers, Grab staff and the Event Partner team sign in here. Use Telegram? Send {cmd} to the bot.": "អ្នករៀបចំព្រឹត្តិការណ៍ បុគ្គលិក Grab និងក្រុម Event Partner ចូលគណនីនៅទីនេះ។ ប្រើ Telegram? ផ្ញើ {cmd} ទៅបូត។"
+  "Organizers, Grab staff and the Event Partner team sign in here. Use Telegram? Send {cmd} to the bot.": "អ្នករៀបចំព្រឹត្តិការណ៍ បុគ្គលិក Grab និងក្រុម Event Partner ចូលគណនីនៅទីនេះ។ ប្រើ Telegram? ផ្ញើ {cmd} ទៅបូត។",
+  "Log in": "ចូលគណនី"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

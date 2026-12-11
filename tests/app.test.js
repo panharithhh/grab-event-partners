@@ -82,7 +82,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   const botA = d.querySelector('.join a[href^="https://t.me/"]');
   check('the first page has the organizer sign-up form', txt(d, 'h1') === 'Ask Grab to support your event' && !!d.getElementById('fUp') && !d.querySelector('[data-pane="up"]').hidden);
   check('the sign-up page still links to the Telegram bot', !!botA && botA.getAttribute('href') === 'https://t.me/EventPartnerBot', botA && botA.getAttribute('href'));
-  check('the first page has Sign up and Sign in tabs, Sign up open', [...d.querySelectorAll('.authtabs [role=tab]')].map(b => b.textContent + ':' + b.getAttribute('aria-selected')).join() === 'Sign up:true,Sign in:false' && d.querySelector('[data-pane="in"]').hidden);
+  check('the first page has Sign up and Sign in tabs, Sign up open', [...d.querySelectorAll('.authtabs [role=tab]')].map(b => b.textContent + ':' + b.getAttribute('aria-selected')).join() === 'Sign up:true,Log in:false' && d.querySelector('[data-pane="in"]').hidden);
   d.querySelector('[data-authtab="in"]').click(); await sleep(10);
   check('the Sign in tab shows the sign-in form and hides the sign-up form', !d.querySelector('[data-pane="in"]').hidden && d.querySelector('[data-pane="up"]').hidden && !!d.getElementById('fSi') && d.querySelector('[data-authtab="in"]').getAttribute('aria-selected') === 'true');
   d.querySelector('[data-authtab="up"]').click(); await sleep(10);

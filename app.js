@@ -771,7 +771,7 @@
   </div>
   <div class="card auth"><div class="join">${bindWaiting() ? '<p class="bindnote">' + T('Sign in or create an account. It will be connected to your Telegram.') + '</p>' : ''}
     ${badHtml()}
-    <div class="authtabs" role="tablist"><button type="button" role="tab" data-authtab="up" aria-selected="${tab === 'up'}">${T('Sign up')}</button><button type="button" role="tab" data-authtab="in" aria-selected="${tab === 'in'}">${T('Sign in')}</button></div>
+    <div class="authtabs" role="tablist"><button type="button" role="tab" data-authtab="up" aria-selected="${tab === 'up'}">${T('Sign up')}</button><button type="button" role="tab" data-authtab="in" aria-selected="${tab === 'in'}">${T('Log in')}</button></div>
     <div class="authpane" data-pane="up"${tab === 'up' ? '' : ' hidden'}>
     <form id="fUp" class="up" novalidate>
       <div class="f"><label for="up-org">${T('Organization or club name')}</label><input id="up-org" autocomplete="organization" maxlength="120" required></div>
@@ -789,7 +789,7 @@
       <div class="f"><label for="si-email">${T('Email')}</label><input id="si-email" type="email" autocomplete="email" required></div>
       <div class="f"><label for="si-pw">${T('Password')}</label><input id="si-pw" type="password" autocomplete="current-password" required></div>
       <p class="err" id="si-err" role="alert"></p>
-      <button class="btn main big" type="submit">${T('Sign in')}</button>
+      <button class="btn main big" type="submit">${T('Log in')}</button>
     </form>
     <p class="small">${T('Organizers, Grab staff and the Event Partner team sign in here. Use Telegram? Send {cmd} to the bot.', cmd)}</p>
     </div>
