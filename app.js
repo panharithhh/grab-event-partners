@@ -2060,6 +2060,7 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
       r.est_reach != null || r.est_rides != null ? [T("Organizer's estimate"), T('{a} people see Grab, {b} Grab rides', { a: r.est_reach != null ? fmt(r.est_reach) : '?', b: r.est_rides != null ? fmt(r.est_rides) : '?' })] : null
     ].concat(noteRows(r), [
       r.notes ? [T('Notes'), esc(r.notes)] : null,
+      p.rubric_version || (p.evidence && p.evidence.length) ? [T('AI suggestion'), [p.rubric_version ? esc(T('Rubric {v}', { v: p.rubric_version })) : '', p.evidence && p.evidence.length ? esc(T('Evidence: {e}', { e: p.evidence.join('; ') })) : ''].filter(Boolean).join('<br>')] : null,
       [T('Contact'), [org.contact_name, org.phone || T('no phone'), org.telegram || T('no Telegram'), org.email].filter(Boolean).map(esc).join(', ')]
     ]);
     const past = prev.length ? '<h4>' + T('Past work with Grab') + '</h4>' + kvHtml(prev.map(p => [esc(p.name) + '<span class="meta"> ' + esc(fdate(p.event_date)) + '</span>', T('Approved, {m}', { m: money(p.approved_amount) }) + (p.result_rides != null ? '. ' + T('{r} rides, {u} new Grab users', { r: fmt(p.result_rides), u: fmt(p.result_new_users) }) : '') + (reasonOf(p.id) ? '<span class="meta why">' + T('Why: {w}', { w: esc(reasonOf(p.id)) }) + '</span>' : '')])) : '';
@@ -2071,8 +2072,8 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
     <details class="more"><summary>${T('More details')}</summary>${proposalHtml(r, true)}${barsHtml(c)}${kvHtml(more)}${past}<h4>${T('Checks')}</h4><ul class="checks">${c.checks.map(k => '<li class="' + (k[1] ? 'ok' : 'no') + '"><b>' + (k[1] ? T('Pass') : T('Fail')) + '</b> ' + T('{a}. {b}', { a: esc(k[0]), b: esc(k[2]) }) + '</li>').join('')}</ul></details>
   </div>
   <div class="qact">
-    ${r.status === 'info' ? '<div class="ai ai-wait"><span class="ai-k">' + T('Waiting for the organizer') + (p.rubric_version ? ' · ' + esc(T('Rubric {v}', { v: p.rubric_version })) : '') + '</span><p>' + (p.rubric_version && p.text ? esc(p.text) : T('Grab asked for more details. You can still approve or decline now.')) + '</p>' + (p.evidence && p.evidence.length ? '<p class="meta">' + esc(T('Evidence: {e}', { e: p.evidence.join('; ') })) + '</p>' : '') + '</div>'
-      : '<div class="ai ai-' + (p.act || 'wait') + '"><span class="ai-k">' + (p.pending ? T('Verification pending') : p.unavailable ? T('Verification unavailable') : T('AI suggestion')) + (p.rubric_version ? ' · ' + esc(T('Rubric {v}', { v: p.rubric_version })) : '') + '</span><p>' + esc(p.text) + '</p>' + (p.evidence && p.evidence.length ? '<p class="meta">' + esc(T('Evidence: {e}', { e: p.evidence.join('; ') })) + '</p>' : '') + '</div>'}
+    ${r.status === 'info' ? '<div class="ai ai-wait"><span class="ai-k">' + T('Waiting for the organizer') + '</span><p>' + (p.rubric_version && p.text ? esc(p.text) : T('Grab asked for more details. You can still approve or decline now.')) + '</p></div>'
+      : '<div class="ai ai-' + (p.act || 'wait') + '"><span class="ai-k">' + (p.pending ? T('Verification pending') : p.unavailable ? T('Verification unavailable') : T('AI suggestion')) + '</span><p>' + esc(p.text) + '</p></div>'}
     <div class="acts">${['approve', 'info', 'decline'].map(a => '<button type="button" class="act act-' + a + (a === p.act && (r.status !== 'info' || !!p.rubric_version) ? ' pick' : '') + '" data-decide="' + esc(r.id) + '" data-act="' + a + '"><span>' + ACT[a]() + '</span></button>').join('')}</div>
   </div>
 </article>`;
