@@ -124,6 +124,10 @@
   // Optional audience details. Not scored. Empty means not answered.
   const INTL = [[N('Expats'), 0], [N('International visitors'), 1], [N('Both'), 2], [N('Neither'), 3], [N('Not sure'), 4]];
   const MINORS = [[N('Yes'), 0], [N('No'), 1], [N('Not sure'), 2]];
+  // The largest group: one of AUDG (0 to 7), or 8 mixed, or 9 not sure yet. Then about how much of the crowd it is.
+  const MAIN_MIXED = 8, MAIN_UNSURE = 9;
+  const SHARE = [[N('Less than 25%'), 0], [N('25 to 49%'), 1], [N('50 to 74%'), 2], [N('75 to 100%'), 3], [N('Not sure yet'), 4]];
+  const mainText = v => (v == null || v === '' ? '' : num(v) === MAIN_MIXED ? T('Mixed / no main group') : num(v) === MAIN_UNSURE ? T('Not sure yet') : AUDG[num(v)] ? T(AUDG[num(v)][0]) : '');
   // Requests sent before the tick boxes have one answer only. Show it as the closest group.
   const OLD_AUD = { 5: 1, 4: 0, 3: 6, 2: 7, 1: 4, 0: 6 };
   // Age ranges and ways to travel: tick boxes that tell Grab more. They do not change the score.
@@ -1019,7 +1023,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     ['name', N('Event name'), v => v], ['event_type', N('Event type'), v => (TYPES[v] ? T(TYPES[v]) : '')], ['event_date', N('Event date'), v => (v ? fdate(v) : '')], ['end_date', N('End date'), v => (v ? fdate(v) : '')], ['city', N('City'), cityName],
     ['ends', N('Event ends'), v => optLabel(END, v)], ['venue', N('Venue'), v => v], ['people', N('People expected'), v => fmt(v)],
     ['rival_sponsor', N('Does another ride app sponsor this event?'), yesNo],
-    ['audience_groups', N('Who attends'), audText], ['intl', N('Expats or international visitors'), v => optLabel(INTL, v)], ['minors', N('Guests under 18'), v => optLabel(MINORS, v)], ['age_groups', N('Ages'), ageText], ['travel_modes', N('How guests get there'), travelText], ['parking', N('Parking'), v => optLabel(PARK, v)],
+    ['audience_groups', N('Who attends'), audText], ['main_group', N('Largest group'), mainText], ['main_share', N('Share of the largest group'), v => optLabel(SHARE, v)], ['intl', N('Expats or international visitors'), v => optLabel(INTL, v)], ['minors', N('Guests under 18'), v => optLabel(MINORS, v)], ['age_groups', N('Ages'), ageText], ['travel_modes', N('How guests get there'), travelText], ['parking', N('Parking'), v => optLabel(PARK, v)],
     ['visibility', N('Brand visibility'), v => (v || []).map(i => (VIS[i] ? T(VIS[i][0]) : '')).filter(Boolean).join(', ')],
     ['ask_rides', N('Ride discounts for your guests'), yesNo], ['ask_app', N('Promotion of your event in the Grab app'), yesNo], ['booth_fee', N('Booth fee for Grab to pay ($)'), v => money(v)],
     ['est_reach', N('People who will see Grab (optional)'), v => (v == null ? '' : fmt(v))], ['est_rides', N('Grab rides you expect (optional)'), v => (v == null ? '' : fmt(v))],
@@ -1095,7 +1099,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
   function renderForm(id) {
     const ex = id ? S.reqs.find(r => r.id === id) : null;
     if (id && (!ex || ex.status !== 'info')) { toast(T('This request can no longer be edited.'), true); location.hash = ''; return; }
-    const d = ex || { name: '', event_type: 0, event_date: inDays(42), end_date: '', city: '', venue: '', in_area: true, rival_sponsor: false, people: 1000, audience_groups: [1], intl: null, minors: null, age_groups: [0], travel_modes: [], under25: 4, parking: 2, ends: 1, proof: 4, visibility: [0], ask_rides: true, booth_fee: 0, ask_app: false, proof_link: '', notes: '' };
+    const d = ex || { name: '', event_type: 0, event_date: inDays(42), end_date: '', city: '', venue: '', in_area: true, rival_sponsor: false, people: 1000, audience_groups: [1], main_group: null, main_share: null, intl: null, minors: null, age_groups: [0], travel_modes: [], under25: 4, parking: 2, ends: 1, proof: 4, visibility: [0], ask_rides: true, booth_fee: 0, ask_app: false, proof_link: '', notes: '' };
     const parsedBrand = parseBrandNote(d.brand_note, d.visibility);
     const sub = ex && ex.status === 'info' && ex.decision_note ? T('Grab asked: {q}', { q: esc(ex.decision_note) }) : T('Takes about five minutes.');
     // One form section per scored question: its title and an optional free-text box. Organizers never see the points.
@@ -1123,6 +1127,10 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     </div>
     <div class="formsec">${secHead(0)}
       <fieldset class="f" id="r-aud"><legend>${T('Who is your event mainly for?')}</legend><span class="hint above">${T('Tick all that apply. For a broad audience, choose "General public / mixed audience".')}</span><div class="ckgrid">${AUDG.map((o, i) => box('aud', i, o, audGroups(d))).join('')}</div></fieldset>
+      <div class="two">
+        <div class="f"><label for="r-main">${T('Which group makes up the largest share of your guests?')}</label><select id="r-main"></select></div>
+        <div class="f" id="r-share-f"><label for="r-share">${T('About what share of your guests is this group?')}</label><select id="r-share">${opt('', T('Choose'), d.main_share == null ? '' : d.main_share)}${SHARE.map(o => opt(o[1], T(o[0]), d.main_share == null ? '' : d.main_share)).join('')}</select></div>
+      </div>
       <div class="two">
         <div class="f"><label for="r-intl">${T('Will your audience include expats or international visitors? (optional)')}</label><select id="r-intl">${opt('', T('Choose'), d.intl == null ? '' : d.intl)}${INTL.map(o => opt(o[1], T(o[0]), d.intl == null ? '' : d.intl)).join('')}</select></div>
         <div class="f"><label for="r-minors">${T('Will guests under 18 be there? (optional)')}</label><select id="r-minors">${opt('', T('Choose'), d.minors == null ? '' : d.minors)}${MINORS.map(o => opt(o[1], T(o[0]), d.minors == null ? '' : d.minors)).join('')}</select></div>
@@ -1194,7 +1202,9 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         created_at: ex ? ex.created_at : null,
         name: val('r-name').trim(), event_type: +val('r-type'), event_date: val('r-date'), end_date: val('r-end') || null, city: val('r-city'), venue: val('r-venue').trim(),
         people: Math.max(0, Math.round(+val('r-people') || 0)), in_area: val('r-city') ? val('r-city') !== OTHER_CITY : !!(ex && ex.in_area), rival_sponsor: val('r-rival') === '1',
-        audience_groups: $$('#r-aud input:checked').map(c => +c.value), intl: val('r-intl') === '' ? null : +val('r-intl'), minors: val('r-minors') === '' ? null : +val('r-minors'), age_groups: $$('#r-ages input:checked').map(c => +c.value),
+        audience_groups: $$('#r-aud input:checked').map(c => +c.value), main_group: val('r-main') === '' ? null : +val('r-main'),
+        main_share: val('r-main') === '' || +val('r-main') >= MAIN_MIXED || val('r-share') === '' ? null : +val('r-share'),
+        intl: val('r-intl') === '' ? null : +val('r-intl'), minors: val('r-minors') === '' ? null : +val('r-minors'), age_groups: $$('#r-ages input:checked').map(c => +c.value),
         travel_modes: $$('#r-travel input:checked').map(c => +c.value), parking: +val('r-park'), ends: +val('r-ends'), proof: ex ? num(ex.proof) : 0,
         proof_link: ex ? ex.proof_link || '' : '', visibility: vt.vis,
         ask_rides: $('#r-rides').checked, ask_app: $('#r-app').checked, booth_fee: Math.max(0, Math.round(+val('r-booth') || 0)),
@@ -1220,6 +1230,17 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         else if (ths.length <= 1 && del) del.remove();
       });
     };
+    // The largest-group list shows only the groups ticked above, plus Mixed and Not sure yet. The share shows after a group.
+    const syncMain = () => {
+      const sel = $('#r-main'), cur = sel.options.length ? sel.value : (d.main_group == null ? '' : String(d.main_group));
+      const ticked = $$('#r-aud input:checked').map(c => +c.value);
+      const keep = ticked.includes(+cur) || +cur >= MAIN_MIXED ? cur : '';
+      sel.innerHTML = opt('', T('Choose'), keep) + ticked.map(i => opt(i, T(AUDG[i][0]), keep)).join('') + opt(MAIN_MIXED, T('Mixed / no main group'), keep) + opt(MAIN_UNSURE, T('Not sure yet'), keep);
+      $('#r-share-f').hidden = sel.value === '' || +sel.value >= MAIN_MIXED;
+    };
+    syncMain();
+    $('#r-aud').addEventListener('change', syncMain);
+    $('#r-main').addEventListener('change', syncMain);
     $('#r-add-row').addEventListener('click', () => {
       const cols = $$('thead .pk-t', visBox).map(() => false);
       $('tbody', visBox).insertAdjacentHTML('beforeend', visRowHtml('', T('eg. Social media post'), cols, null));
@@ -1493,7 +1514,7 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
       [T('Event type'), TYPES[r.event_type] ? T(TYPES[r.event_type]) : ''], [T('Date'), fdate(r.event_date) + (r.end_date && r.end_date !== r.event_date ? ' ' + T('to') + ' ' + fdate(r.end_date) : '')], [T('Event ends'), pick(END, r.ends)],
       [T('City'), cityName(r.city)],
       chosen ? [T('Sponsorship package'), chosen.name + (chosen.has ? ' (' + money(chosen.price) + ')' : ''), true] : null,
-      [T('Venue'), r.venue || T('Venue not given')], [T('People expected'), fmt(r.people)], [T('Who attends'), audText(audGroups(r))], [T('Expats or international visitors'), r.intl == null ? '' : pick(INTL, r.intl)], [T('Guests under 18'), r.minors == null ? '' : pick(MINORS, r.minors)], [T('Ages'), ageText(r.age_groups)], [T('How guests get there'), travelText(r.travel_modes)],
+      [T('Venue'), r.venue || T('Venue not given')], [T('People expected'), fmt(r.people)], [T('Who attends'), audText(audGroups(r))], [T('Largest group'), mainText(r.main_group) + (r.main_share != null && num(r.main_share) < 4 ? ' (' + pick(SHARE, r.main_share) + ')' : '')], [T('Expats or international visitors'), r.intl == null ? '' : pick(INTL, r.intl)], [T('Guests under 18'), r.minors == null ? '' : pick(MINORS, r.minors)], [T('Ages'), ageText(r.age_groups)], [T('How guests get there'), travelText(r.travel_modes)],
       [T('Parking'), pick(PARK, r.parking)],
       r.est_reach != null || r.est_rides != null ? [T("Organizer's estimate"), T('{a} people see Grab, {b} Grab rides', { a: r.est_reach != null ? fmt(r.est_reach) : '?', b: r.est_rides != null ? fmt(r.est_rides) : '?' }), true] : null,
       [T('Contact'), [o.contact_name, o.phone, o.email].filter(Boolean).join(', '), true]

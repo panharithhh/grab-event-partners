@@ -658,7 +658,17 @@ window.EP_KM = {
   "Tick all that apply. For a broad audience, choose \"General public / mixed audience\".": "សូមធីកគ្រប់ក្រុមដែលពាក់ព័ន្ធ។ សម្រាប់ភ្ញៀវទូទៅ សូមជ្រើស \"សាធារណជនទូទៅ / ភ្ញៀវចម្រុះ\"។",
   "Will your audience include expats or international visitors? (optional)": "តើមានជនបរទេស ឬភ្ញៀវអន្តរជាតិចូលរួមដែរឬទេ? (មិនចាំបាច់)",
   "Choose": "ជ្រើសរើស",
-  "Will guests under 18 be there? (optional)": "តើមានភ្ញៀវអាយុក្រោម 18 ឆ្នាំដែរឬទេ? (មិនចាំបាច់)"
+  "Will guests under 18 be there? (optional)": "តើមានភ្ញៀវអាយុក្រោម 18 ឆ្នាំដែរឬទេ? (មិនចាំបាច់)",
+  "Less than 25%": "តិចជាង 25%",
+  "25 to 49%": "25 ដល់ 49%",
+  "50 to 74%": "50 ដល់ 74%",
+  "75 to 100%": "75 ដល់ 100%",
+  "Not sure yet": "មិនទាន់ប្រាកដ",
+  "Mixed / no main group": "ចម្រុះ / គ្មានក្រុមចម្បង",
+  "Largest group": "ក្រុមធំជាងគេ",
+  "Share of the largest group": "ចំណែកនៃក្រុមធំជាងគេ",
+  "Which group makes up the largest share of your guests?": "តើក្រុមណាជាភ្ញៀវភាគច្រើនជាងគេ?",
+  "About what share of your guests is this group?": "តើក្រុមនេះមានប្រហែលប៉ុន្មានភាគរយនៃភ្ញៀវ?"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

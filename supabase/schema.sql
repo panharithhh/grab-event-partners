@@ -694,3 +694,6 @@ alter table public.requests add column if not exists age_groups smallint[] not n
   check (cardinality(age_groups) <= 5 and age_groups <@ array[0,1,2,3,4]::smallint[]);
 alter table public.requests add column if not exists travel_modes smallint[] not null default '{}'
   check (cardinality(travel_modes) <= 4 and travel_modes <@ array[0,1,2,3]::smallint[]);
+-- Largest group of guests: a position in AUDG (0 to 7), 8 mixed, 9 not sure yet. main_share: SHARE in app.js. Not scored.
+alter table public.requests add column if not exists main_group smallint check (main_group between 0 and 9);
+alter table public.requests add column if not exists main_share smallint check (main_share between 0 and 4);
