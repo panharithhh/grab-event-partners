@@ -221,6 +221,10 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('brand photos are uploaded into the organizer folder', mine && mine.brand_images.length === 2 && mine.brand_images.every(p => p.startsWith(mine.organizer_id + '/')) && /\.jpg$/.test(mine.brand_images[0]) && /\.png$/.test(mine.brand_images[1]) && (db.files || {})[mine.brand_images[0]] === 'booth.jpg', mine && JSON.stringify(mine.brand_images));
   check('the organizer sees the photos on the request', d.querySelectorAll('.card.req .shots .shot').length === 2);
   check('free-text note is stored', mine && mine.brand_note === 'A Grab photo booth at the entrance.' && mine.audience_note === '', mine && mine.brand_note);
+  check('a request in review has no Edit or Withdraw', !d.querySelector('[data-withdraw="' + mine.id + '"]') && !d.querySelector('a[href="#edit/' + mine.id + '"]'));
+  mine.status = 'info'; mine.decision_note = 'Please add more detail.';
+  d.getElementById('refresh').click(); await sleep(150);
+  check('when Grab asks for details, Edit and Withdraw show', !!d.querySelector('[data-withdraw="' + mine.id + '"]') && !!d.querySelector('a[href="#edit/' + mine.id + '"]'));
   await go(w, '#edit/' + mine.id);
   await sleep(60);
   check('edit shows the saved photos', d.querySelectorAll('#r-shots .shotx').length === 2 && !!d.querySelector('#r-shots img').getAttribute('src'));
@@ -238,10 +242,13 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   setv(d, 'r-booth', '120'); submit(w, d.getElementById('fReq')); await sleep(150);
   check('edit saves', db.requests.find(r => r.id === mine.id).booth_fee === 120 && txt(d, '#toast').startsWith('Saved'), txt(d, '#toast'));
   check('package tiers and custom benefit serialize to brand_note', db.requests.find(r => r.id === mine.id).brand_note.includes('Packages: In-Kind ($300) | Diamond ($1500)') && db.requests.find(r => r.id === mine.id).brand_note.includes('* VIP booth: Diamond'), db.requests.find(r => r.id === mine.id).brand_note);
+  db.requests.find(r => r.id === mine.id).status = 'info';
+  await go(w, '#'); await sleep(60); d.getElementById('refresh').click(); await sleep(150);
   await go(w, '#edit/' + mine.id);
   await sleep(60);
   check('edit restores tiers, prices and custom row', [...d.querySelectorAll('#r-vis .pk-tier')].map(x => x.value).join() === 'In-Kind,Diamond' && [...d.querySelectorAll('#r-vis .pk-amt')].map(x => x.value).join() === '300,1500' && d.querySelectorAll('#r-vis .pk-ben')[4].value === 'VIP booth', [...d.querySelectorAll('#r-vis .pk-tier')].map(x => x.value).join());
-  await go(w, '#'); await sleep(60);
+  db.requests.find(r => r.id === mine.id).status = 'info';
+  await go(w, '#'); await sleep(60); d.getElementById('refresh').click(); await sleep(150);
   check('a removed photo is dropped on save', db.requests.find(r => r.id === mine.id).brand_images.length === 1);
   d.querySelector('[data-withdraw="' + mine.id + '"]').click(); await sleep(150);
   check('withdraw removes the request', !db.requests.some(r => r.id === mine.id) && d.querySelectorAll('.card.req').length === 1);

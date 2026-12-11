@@ -256,7 +256,7 @@ create policy "Organizers edit their own requests, staff edit all" on public.req
   with check (organizer_id = (select auth.uid()) or (select public.is_staff()));
 create policy "Organizers withdraw open requests, staff delete" on public.requests
   for delete to authenticated
-  using ((organizer_id = (select auth.uid()) and status in ('submitted', 'info')) or (select public.is_staff()));
+  using ((organizer_id = (select auth.uid()) and status = 'info') or (select public.is_staff()));
 
 revoke all on public.organizers, public.staff, public.rules, public.requests from anon;
 
@@ -682,3 +682,4 @@ end $$;
 alter table public.requests add column if not exists grab_package text;
 -- guard_request (live): organizers cannot set grab_package. On insert it is cleared, and an organizer's edit keeps
 -- the old value. See the migration guard_request_grab_package.
+-- Organizers edit or withdraw only while Grab asks for more details (status 'info'). Migration: organizer_edit_only_on_info.

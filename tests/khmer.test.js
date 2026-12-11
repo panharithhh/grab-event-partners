@@ -141,6 +141,8 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   left = leftovers(d, allow()); check('Khmer request form has no English left', !left.length, left.join(' '));
   await go(w, '#profile'); left = leftovers(d, allow()); check('Khmer profile page has no English left', !left.length, left.join(' '));
   const own = db.requests.find(r => r.organizer_id === river.id && r.status === 'submitted');
+  own.status = 'info';
+  await go(w, ''); await sleep(60); d.getElementById('refresh').click(); await sleep(150);
   await go(w, '#edit/' + own.id); left = leftovers(d, allow()); check('Khmer edit page has no English left', !left.length, left.join(' '));
   await go(w, '');
   d.querySelector('[data-withdraw]').click(); await sleep(60);

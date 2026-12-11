@@ -916,7 +916,7 @@
   }
   // One request as a ticket: the date on the stub, then the name, where it stands, and what the organizer can do.
   function orgCard(x) {
-    const r = x.q, c = x.c, sg = stage(r, c), open = ['submitted', 'info'].includes(r.status);
+    const r = x.q, c = x.c, sg = stage(r, c), open = r.status === 'info';
     const acts = (open ? '<a class="btn" href="#edit/' + esc(r.id) + '">' + T('Edit') + '</a><button class="btn danger" type="button" data-withdraw="' + esc(r.id) + '">' + T('Withdraw') + '</button>' : '') +
       (hasChat(r) ? '<a class="btn soft" href="#messages/' + esc(r.id) + '">' + T('Message Grab') + '</a>' : '');
     return '<article class="card req ticket" data-tone="' + sg.tone + '">' + stubHtml(r.event_date, c.dt) + '<div class="tbody">' +
@@ -1076,7 +1076,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
 
   function renderForm(id) {
     const ex = id ? S.reqs.find(r => r.id === id) : null;
-    if (id && (!ex || !['submitted', 'info'].includes(ex.status))) { toast(T('This request can no longer be edited.'), true); location.hash = ''; return; }
+    if (id && (!ex || ex.status !== 'info')) { toast(T('This request can no longer be edited.'), true); location.hash = ''; return; }
     const d = ex || { name: '', event_type: 0, event_date: inDays(42), end_date: '', city: '', venue: '', in_area: true, rival_sponsor: false, people: 1000, audience: 5, under25: 4, parking: 2, ends: 1, proof: 4, visibility: [0], ask_rides: true, booth_fee: 0, ask_app: false, proof_link: '', notes: '' };
     const parsedBrand = parseBrandNote(d.brand_note, d.visibility);
     const sub = ex && ex.status === 'info' && ex.decision_note ? T('Grab asked: {q}', { q: esc(ex.decision_note) }) : T('Takes about five minutes.');
