@@ -5,6 +5,7 @@
 // The button is a one-time link: it works once, within
 // 15 minutes (public.login_links keeps only a hash of it). After that, /link in the bot gives a new one.
 // Email is the main alert: everyone gets one, linked to Telegram or not. Telegram is an extra.
+// Email goes through Gmail SMTP when GMAIL_USER and GMAIL_APP_PASSWORD are set (see sendGmail), else Resend or Brevo.
 // An organizer's email does not show the message; Grab staff's email does.
 // The app calls it right after it saves a message. JWT verification stays on.
 //
@@ -165,12 +166,29 @@ async function telegram(chat: number, head: string, url: string, button = "Open 
   }
 }
 
+// Gmail SMTP: free, and Gmail delivers it, because the email really comes from Gmail.
+// Brevo and Resend need a sender on your own domain: Gmail and Yahoo drop or rewrite email that says it is
+// from a @gmail.com address but comes from another server.
+// Secrets: GMAIL_USER (the Gmail address) and GMAIL_APP_PASSWORD (an app password, not the normal password).
+async function sendGmail(user: string, pass: string, to: string[], subject: string, text: string, html: string, replyTo: string) {
+  const nodemailer = (await import("npm:nodemailer@6.9.16")).default;
+  const t = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user, pass } });
+  // Each person gets their own email, so no one sees the other addresses.
+  for (const addr of to) {
+    await t.sendMail({ from: { name: "Event Partner", address: user }, to: addr, subject, text, html, ...(replyTo ? { replyTo } : {}) });
+  }
+  return { sent: true, via: "gmail" };
+}
+
 async function send(to: string[], subject: string, text: string, html: string) {
+  const gUser = (Deno.env.get("GMAIL_USER") || "").trim();
+  const gPass = (Deno.env.get("GMAIL_APP_PASSWORD") || "").replace(/\s+/g, "");
   const resend = Deno.env.get("RESEND_API_KEY");
   const brevo = Deno.env.get("BREVO_API_KEY");
   const from = Deno.env.get("MAIL_FROM") || "Event Partner <onboarding@resend.dev>";
   const replyTo = (Deno.env.get("MAIL_REPLY_TO") || "").trim();
   try {
+    if (gUser && gPass) return await sendGmail(gUser, gPass, to, subject, text, html, replyTo);
     if (resend) {
       const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
