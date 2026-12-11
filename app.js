@@ -1262,18 +1262,26 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
   // The form: one shared-benefit row each, one card per package, one support block per package.
   const fe = (id, label, ctrl, opts = {}) => '<div class="f"' + (opts.wrap || '') + '><label for="' + id + '"' + (opts.req ? ' class="req"' : '') + '>' + label + '</label>' + (opts.above ? '<span class="hint above">' + opts.above + '</span>' : '') + ctrl + (opts.hint ? '<span class="hint">' + opts.hint + '</span>' : '') + '</div>';
   const area = (id, path, value, ph, rows) => '<textarea id="' + id + '" class="short" data-p="' + path + '" maxlength="600"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + (rows ? ' rows="' + rows + '"' : '') + '>' + esc(value || '') + '</textarea>';
-  const unitIn = (id, path, value, unit, before, mode) => '<div class="unit' + (before ? '' : ' sfx') + '">' + (before ? '<span aria-hidden="true">' + unit + '</span>' : '') +
-    '<input id="' + id + '" type="text" inputmode="' + (mode || 'decimal') + '" data-p="' + path + '" value="' + esc(value == null ? '' : value) + '" autocomplete="off">' + (before ? '' : '<span aria-hidden="true">' + unit + '</span>') + '</div>';
+  const unitIn = (id, path, value, unit, before, mode, ph) => '<div class="unit' + (before ? '' : ' sfx') + '">' + (before ? '<span aria-hidden="true">' + unit + '</span>' : '') +
+    '<input id="' + id + '" type="text" inputmode="' + (mode || 'decimal') + '" data-p="' + path + '" value="' + esc(value == null ? '' : value) + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + ' autocomplete="off">' + (before ? '' : '<span aria-hidden="true">' + unit + '</span>') + '</div>';
   function sharedHtml(P) {
     return P.shared.map((s, i) => '<div class="rowx" data-id="sh' + i + '">' + area('sh-' + i, 'shared.' + i, s, T('Describe a shared benefit or expected outcome.')) +
       (P.shared.length > 1 ? '<button type="button" class="btn small ghost" data-del-shared="' + i + '" aria-label="' + esc(T('Remove shared benefit {n}', { n: i + 1 })) + '">' + T('Remove') + '</button>' : '') + '</div>').join('');
   }
+  // Simple examples shown in the empty boxes.
+  const BEN_PH = {
+    logo: N('For example: Grab logo on posters, tickets and the stage banner.'),
+    social: N('For example: 3 Facebook posts and 1 email to 5,000 people.'),
+    stage: N('For example: the host thanks Grab 2 times on stage.'),
+    passes: N('For example: 4 VIP passes and front-row seats.'),
+    intro: N('For example: meet the 20 shop owners at the market.')
+  };
   function benefitHtml(p, k, label, prompt) {
     const id = 'pk-' + p.id + '-b-' + k, b = p.ben[k] || {}, path = 'packs.' + p.id + '.ben.' + k;
     let more = '';
-    if (b.on && k === 'usage') more = fe(id + '-pct', T('What percentage of attendees do you estimate will use Grab to travel to the event?'), unitIn(id + '-pct', path + '.pct', b.pct, '%', false), { req: true, hint: T('An estimate of attendee usage, not a confirmed number for Grab usage.') });
+    if (b.on && k === 'usage') more = fe(id + '-pct', T('What percentage of attendees do you estimate will use Grab to travel to the event?'), unitIn(id + '-pct', path + '.pct', b.pct, '%', false, 'decimal', T('For example: 20')), { req: true, hint: T('An estimate of attendee usage, not a confirmed number for Grab usage.') });
     else if (b.on) {
-      more = fe(id + '-text', T(prompt), area(id + '-text', path + '.text', b.text), { req: true });
+      more = fe(id + '-text', T(prompt), area(id + '-text', path + '.text', b.text, BEN_PH[k] ? T(BEN_PH[k]) : ''), { req: true });
       if (k === 'logo') {
         const shots = (b.imgs || []).map((pth, j) => '<span class="shotx"><img alt="" data-img="' + esc(pth) + '"><button class="btn small" type="button" data-del-img="' + p.id + ':s:' + j + '">' + T('Remove') + '</button></span>')
           .concat((b.files || []).map((x, j) => '<span class="shotx"><img alt="" src="' + esc(x.url) + '"><button class="btn small" type="button" data-del-img="' + p.id + ':f:' + j + '">' + T('Remove') + '</button></span>'));
@@ -1289,13 +1297,13 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       '<div class="pack-h"><h3 data-pack-name="' + p.id + '">' + esc(packName(p, i)) + '</h3><span class="chip ok">' + T('In-kind only') + '</span>' +
       (P.packs.length > 1 ? '<button type="button" class="btn small ghost" data-del-pack="' + p.id + '">' + T('Remove package') + '</button>' : '') + '</div>' +
       '<div class="two">' + fe(id + '-tier', T('Package tier'), '<select id="' + id + '-tier" data-p="' + path + '.tier"><option value="">' + T('Choose a tier') + '</option>' + TIERS.map(t => opt(t[0], T(t[1]), p.tier)).join('') + '</select>', { req: true }) +
-      fe(id + '-value', T('Requested in-kind contribution value (USD)'), unitIn(id + '-value', path + '.value', p.value, '$', true), { req: true, hint: T("The value of the in-kind support you ask Grab for with this package. It is not cash.") }) + '</div>' +
-      (p.tier === 'other' ? fe(id + '-custom', T('Custom package name'), '<input id="' + id + '-custom" type="text" maxlength="60" data-p="' + path + '.custom" value="' + esc(p.custom) + '">', { req: true }) : '') +
+      fe(id + '-value', T('Requested in-kind contribution value (USD)'), unitIn(id + '-value', path + '.value', p.value, '$', true, 'decimal', T('For example: 500')), { req: true, hint: T("The value of the in-kind support you ask Grab for with this package. It is not cash.") }) + '</div>' +
+      (p.tier === 'other' ? fe(id + '-custom', T('Custom package name'), '<input id="' + id + '-custom" type="text" maxlength="60" data-p="' + path + '.custom" value="' + esc(p.custom) + '" placeholder="' + esc(T('For example: Campus Partner')) + '">', { req: true }) : '') +
       '<fieldset class="f bens"><legend class="req">' + T('What benefits are included for Grab?') + '</legend>' +
       BENS.map(b => benefitHtml(p, b[0], b[1], b[2])).join('') +
       p.extra.map(x => '<div class="ben extra" data-id="' + id + '-x-' + x.id + '">' +
-        fe(id + '-x-' + x.id + '-name', T('Benefit name'), '<input id="' + id + '-x-' + x.id + '-name" type="text" maxlength="80" data-p="' + path + '.extra.' + x.id + '.name" value="' + esc(x.name) + '">', { req: true }) +
-        fe(id + '-x-' + x.id + '-text', T('Description'), area(id + '-x-' + x.id + '-text', path + '.extra.' + x.id + '.text', x.text), { req: true }) +
+        fe(id + '-x-' + x.id + '-name', T('Benefit name'), '<input id="' + id + '-x-' + x.id + '-name" type="text" maxlength="80" data-p="' + path + '.extra.' + x.id + '.name" value="' + esc(x.name) + '" placeholder="' + esc(T('For example: Grab photo booth')) + '">', { req: true }) +
+        fe(id + '-x-' + x.id + '-text', T('Description'), area(id + '-x-' + x.id + '-text', path + '.extra.' + x.id + '.text', x.text, T('Say what Grab gets.')), { req: true }) +
         '<button type="button" class="btn small ghost" data-del-extra="' + p.id + ':' + x.id + '">' + T('Remove benefit') + '</button></div>').join('') +
       '<button type="button" class="btn small" data-add-extra="' + p.id + '">' + T('+ Add another benefit') + '</button></fieldset>' +
       fe(id + '-cond', T('Conditions or exclusivity (optional)'), area(id + '-cond', path + '.cond', p.cond, T('For example: Grab is the only ride app at the event.'))) +
@@ -1309,13 +1317,13 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     const t = k => s.types[k] || {}, tp = k => path + '.types.' + k;
     const more = k => {
       const tid = id + '-t-' + k;
-      if (k === 'rides') return fe(tid + '-khr', T('Discount per ride (KHR, optional)'), unitIn(tid + '-khr', tp(k) + '.khr', t(k).khr, 'KHR', false, 'numeric'), { hint: T('A whole number of riel. Leave blank if you do not know yet.') }) +
+      if (k === 'rides') return fe(tid + '-khr', T('Discount per ride (KHR, optional)'), unitIn(tid + '-khr', tp(k) + '.khr', t(k).khr, 'KHR', false, 'numeric', T('For example: 5000')), { hint: T('A whole number of riel. Leave blank if you do not know yet.') }) +
         fe(tid + '-text', T('Details (optional)'), area(tid + '-text', tp(k) + '.text', t(k).text, T('For example: for guests going to and from the venue on the event day.')));
-      if (k === 'app') return fe(tid + '-text', T('Describe the promotion you need'), area(tid + '-text', tp(k) + '.text', t(k).text), { req: true });
-      if (k === 'booth') return fe(tid + '-usd', T('Booth fee (USD, optional)'), unitIn(tid + '-usd', tp(k) + '.usd', t(k).usd, '$', true), { hint: T('Leave blank if you do not know it yet.') });
-      return fe(tid + '-name', T('What is the support?'), '<input id="' + tid + '-name" type="text" maxlength="80" data-p="' + tp(k) + '.name" value="' + esc(t(k).name || '') + '">', { req: true }) +
-        fe(tid + '-text', T('Description'), area(tid + '-text', tp(k) + '.text', t(k).text), { req: true }) +
-        fe(tid + '-usd', T('Value (USD, optional)'), unitIn(tid + '-usd', tp(k) + '.usd', t(k).usd, '$', true));
+      if (k === 'app') return fe(tid + '-text', T('Describe the promotion you need'), area(tid + '-text', tp(k) + '.text', t(k).text, T('For example: a banner in the Grab app for 1 week before the event.')), { req: true });
+      if (k === 'booth') return fe(tid + '-usd', T('Booth fee (USD, optional)'), unitIn(tid + '-usd', tp(k) + '.usd', t(k).usd, '$', true, 'decimal', T('For example: 200')), { hint: T('Leave blank if you do not know it yet.') });
+      return fe(tid + '-name', T('What is the support?'), '<input id="' + tid + '-name" type="text" maxlength="80" data-p="' + tp(k) + '.name" value="' + esc(t(k).name || '') + '" placeholder="' + esc(T('For example: free parking for Grab drivers')) + '">', { req: true }) +
+        fe(tid + '-text', T('Description'), area(tid + '-text', tp(k) + '.text', t(k).text, T('Say what you need and when.')), { req: true }) +
+        fe(tid + '-usd', T('Value (USD, optional)'), unitIn(tid + '-usd', tp(k) + '.usd', t(k).usd, '$', true, 'decimal', T('For example: 100')));
     };
     return '<article class="pack support" data-id="' + id + '">' +
       '<div class="pack-h"><h3 data-support-name="' + s.id + '">' + esc(ix >= 0 ? T('Support for {p}', { p: packName(P.packs[ix], ix) }) : T('Support request')) + '</h3>' +
@@ -1325,7 +1333,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       SUPS.map(([k, label]) => '<div class="ben' + (t(k).on ? ' on' : '') + '"><label class="ck"><input type="checkbox" id="' + id + '-t-' + k + '" data-p="' + tp(k) + '.on"' + (t(k).on ? ' checked' : '') + '> ' + T(label) + '</label>' + (t(k).on ? '<div class="ben-more">' + more(k) + '</div>' : '') + '</div>').join('') + '</fieldset>' +
       '<fieldset class="f"><legend class="req">' + T('If Grab cannot give this, would other support work?') + '</legend><div class="ckrow">' +
       ['yes', 'no'].map(v => '<label class="ck"><input type="radio" id="' + id + '-alt-' + v + '" name="' + id + '-alt" value="' + v + '" data-p="' + path + '.alt"' + (s.alt === v ? ' checked' : '') + '> ' + (v === 'yes' ? T('Yes') : T('No')) + '</label>').join('') + '</div>' +
-      (s.alt === 'yes' ? fe(id + '-alt-note', T('What other support would work?'), area(id + '-alt-note', path + '.alt_note', s.alt_note), { req: true }) : '') + '</fieldset>' +
+      (s.alt === 'yes' ? fe(id + '-alt-note', T('What other support would work?'), area(id + '-alt-note', path + '.alt_note', s.alt_note, T('For example: ride vouchers instead of a discount.')), { req: true }) : '') + '</fieldset>' +
       '</article>';
   }
   function offerHtml(P) {
@@ -1421,7 +1429,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), 
     </div>
     <div class="formsec"><h2>${T('About the event')}</h2>
       <p class="reqnote">${T('Fields with * must be filled in.')}</p>
-      <div class="f"><label for="r-name" class="req">${T('Event name')}</label><input id="r-name" maxlength="140" value="${esc(d.name)}"></div>
+      <div class="f"><label for="r-name" class="req">${T('Event name')}</label><input id="r-name" maxlength="140" placeholder="${esc(T('For example: Phnom Penh Tech Fair 2027'))}" value="${esc(d.name)}"></div>
       <div class="two">
         <div class="f"><label for="r-type" class="req">${T('Event type')}</label><select id="r-type"><option value="">${T('Choose the event type')}</option>${TYPES.map((t, i) => opt(i, T(t), d.event_type)).join('')}</select></div>
         <div class="f"><label for="r-city" class="req">${T('City')}</label><select id="r-city"><option value="">${T('Choose a city')}</option>${CITIES.map(c => opt(c, T(c), d.city)).join('')}${opt(OTHER_CITY, T('Another city'), d.city)}</select></div>
@@ -1436,7 +1444,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), 
       </div>
       <div class="f"><label for="r-venue" class="req">${T('Venue')}</label><input id="r-venue" maxlength="160" placeholder="${esc(T('For example, Riverside Park stage'))}" value="${esc(d.venue)}"></div>
       <div class="two">
-        <div class="f"><label for="r-people" class="req">${T('People expected')}</label><input id="r-people" type="number" min="1" step="50" inputmode="numeric" placeholder="1000" value="${esc(d.people)}"></div>
+        <div class="f"><label for="r-people" class="req">${T('People expected')}</label><input id="r-people" type="number" min="1" step="50" inputmode="numeric" placeholder="${esc(T('For example: 1000'))}" value="${esc(d.people)}"></div>
         <div class="f"><label for="r-rival" class="req">${T('Does another ride app sponsor this event?')}</label><select id="r-rival"><option value="">${T('Choose')}</option>${opt(0, T('No'), d.rival_sponsor == null ? '' : d.rival_sponsor ? 1 : 0)}${opt(1, T('Yes'), d.rival_sponsor == null ? '' : d.rival_sponsor ? 1 : 0)}</select></div>
       </div>
       <div class="f"><label for="r-s-proof">${T('Proof of ticket sales or registrations (optional)')}</label><input id="r-s-proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"><span class="hint">${d.attend_proof_name ? T('Attached: {f}. Choose a file to replace it.', { f: esc(d.attend_proof_name) }) : T('A photo or PDF, 10 MB or smaller.')}</span></div>
