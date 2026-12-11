@@ -413,8 +413,9 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   let dec = d.getElementById('decide'), df = dec.querySelector('form');
   check('Ask for details opens its pop-up with the suggested message', dec.open && txt(dec, '#decT') === 'Ask for details about Riverside Concert Night' && df.elements.note.value.includes('lower your ask to $1,025') && !!dec.querySelector('[data-for=info]') && !dec.querySelector('[data-for=approve]') && !df.elements.amount, txt(dec, '#decT'));
   check('the pop-up uses the standard form fields, with a label for each box', dec.querySelectorAll('.f').length === 2 && [...dec.querySelectorAll('.f textarea')].every(t => !!dec.querySelector('label[for="' + t.id + '"]')) && txt(dec, 'label[for=d-reason]') === 'Why ask? (optional)' && txt(dec, '.f .hint') === 'Only Grab staff see this.');
-  dec.querySelector('[data-cancel]').click(); await sleep(20);
-  check('Cancel closes the pop-up', !dec.open);
+  check('the pop-up has a close button', !!dec.querySelector('button.dx[aria-label="Close"]'));
+  dec.querySelector('[data-x]').click(); await sleep(20);
+  check('the close button closes the pop-up', !dec.open);
   q1[0].querySelector('[data-act=approve]').click(); await sleep(30);
   dec = d.getElementById('decide'); df = dec.querySelector('form');
   check('Approve shows the amount, the terms and the default message', !!dec.querySelector('.dterms .pass') && df.elements.amount.value === '1025' && df.elements.note.value === 'Approved: up to $1,025 in support. Grab looks forward to your event.' && txt(dec, '[data-go]') === 'Approve' && txt(dec, '#decT') === 'Approve Riverside Concert Night', df.elements.note.value);

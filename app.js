@@ -2106,7 +2106,7 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
     const WHY = { approve: T('Why approve?'), info: T('Why ask? (optional)'), decline: T('Why decline?') };
     const evMonth = monthOf(r.event_date), left = leftFor(evMonth), packs = packagesOf(r).list;
     d.innerHTML = `<form novalidate>
-<div class="dhead"><h2 id="decT">${TITLE[act]}</h2><p class="meta">${T('{org}, {date} ({when}), {people} expected', { org: esc(org.org_name || ''), date: esc(fdate(r.event_date)), when: when(x.c.dt), people: fmt(r.people) })}</p></div>
+<div class="dhead"><button class="dx" type="button" data-x aria-label="${esc(T('Close'))}">&times;</button><h2 id="decT">${TITLE[act]}</h2><p class="meta">${T('{org}, {date} ({when}), {people} expected', { org: esc(org.org_name || ''), date: esc(fdate(r.event_date)), when: when(x.c.dt), people: fmt(r.people) })}</p></div>
 ${act === 'approve' ? `<div class="f" data-for="approve"><label for="d-amount" class="req">${T('Amount to approve ($)')}</label><input id="d-amount" type="number" min="0" step="10" name="amount" value="${Math.round(x.sugg || 0)}"><span class="hint">${T('Asks for {c}. {l} is left for events in {month}.', { c: money(x.c.cost), l: money(left), month: esc(monthName(evMonth)) })}</span></div>` : ''}
 ${act === 'approve' && packs.length ? '<fieldset class="pkpick" data-for="approve"><legend>' + T("Which of the organizer's packages does Grab take?") + '</legend>' +
   packs.map((p, i) => '<label class="ck pk-opt"><input type="radio" name="pkg" value="' + i + '"> <span><b>' + esc(p.name) + '</b>' + (p.has ? ' <span class="num">' + money(p.price) + '</span>' : '') + (p.benefits.length ? '<small>' + esc(p.benefits.join(', ')) + '</small>' : '') + '</span></label>').join('') +
@@ -2135,6 +2135,7 @@ ${act === 'approve' ? `<section class="dterms" data-for="approve"><div><h3>${T('
     termsBox();
     const shut = () => { if (d.open) { if (d.close) d.close(); else d.open = false; } };
     $('[data-cancel]', f).addEventListener('click', shut);
+    $('[data-x]', f).addEventListener('click', shut);
     f.addEventListener('submit', async ev => {
       ev.preventDefault();
       const amount = amt(), note = el.note.value.trim(), reason = el.reason.value.trim();

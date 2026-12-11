@@ -310,7 +310,10 @@ dialog.decide{width:min(600px,calc(100vw - 24px));max-width:none;max-height:calc
 .decide form{display:grid;gap:20px}
 .decide p{margin-top:0}
 .decide .f{margin:0}
-.dhead{display:grid;gap:4px}
+.dhead{position:relative;display:grid;gap:4px;padding-right:48px}
+.dx{position:absolute;top:-8px;right:-8px;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:999px;background:var(--fill);color:var(--ink);font-size:26px;line-height:1;cursor:pointer}
+.dx:hover{background:var(--line)}
+.dx:focus-visible{outline:3px solid var(--g);outline-offset:2px}
 .dhead h2{font-size:22px;line-height:1.25;text-wrap:balance}
 .decide .f textarea{min-height:88px;resize:vertical}
 .decide .f textarea[name=note]{min-height:120px}
