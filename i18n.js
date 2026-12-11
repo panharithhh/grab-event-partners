@@ -569,9 +569,7 @@ window.EP_KM = {
   "Open Telegram": "បើក Telegram",
   "Telegram is connected to this account. The bot will tell you about new messages.": "Telegram បានភ្ជាប់ជាមួយគណនីនេះហើយ។ បូតនឹងប្រាប់អ្នកពេលមានសារថ្មី។",
   "The Telegram link no longer works. Tap Add another account in the bot again.": "តំណ Telegram នេះលែងប្រើបានហើយ។ សូមចុច បន្ថែមគណនីផ្សេង នៅក្នុងបូតម្តងទៀត។",
-  "Sign in or create an account. It will be connected to your Telegram.": "សូមចូលគណនី ឬបង្កើតគណនី។ គណនីនោះនឹងភ្ជាប់ជាមួយ Telegram របស់អ្នក។",
-  "Other support or notes for Grab (optional)": "ការគាំទ្រផ្សេងទៀត ឬកំណត់ចំណាំសម្រាប់ Grab (មិនចាំបាច់)",
-  "For example, Grab staff to help at the event.": "ឧទាហរណ៍៖ បុគ្គលិក Grab មកជួយនៅកម្មវិធី។"
+  "Sign in or create an account. It will be connected to your Telegram.": "សូមចូលគណនី ឬបង្កើតគណនី។ គណនីនោះនឹងភ្ជាប់ជាមួយ Telegram របស់អ្នក។"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

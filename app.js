@@ -996,7 +996,6 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       <label class="ck"><input type="checkbox" id="r-rides"${d.ask_rides ? ' checked' : ''}> ${T('Ride discounts for your guests')}</label>
       <label class="ck"><input type="checkbox" id="r-app"${d.ask_app ? ' checked' : ''}> ${T('Promotion of your event in the Grab app')}</label>
       <div class="f"><label for="r-booth">${T('Booth fee for Grab to pay ($)')}</label><input id="r-booth" type="number" min="0" step="10" value="${esc(num(d.booth_fee))}"><span class="hint">${T("Leave 0 if you don't need it. Grab pays for the space directly.")}</span></div>
-      <div class="f"><label for="r-notes">${T('Other support or notes for Grab (optional)')}</label><textarea id="r-notes" maxlength="1000" placeholder="${esc(T('For example, Grab staff to help at the event.'))}">${esc(d.notes)}</textarea></div>
     </div>
     <p class="err" id="err" role="alert"></p>
     <div class="row-end"><a class="btn" href="#">${T('Cancel')}</a><button class="btn main" type="submit">${ex ? T('Save and send') : T('Send request')}</button></div>
@@ -1011,7 +1010,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         people: Math.max(0, Math.round(+val('r-people') || 0)), in_area: val('r-area') === '1', rival_sponsor: val('r-rival') === '1',
         audience: +val('r-aud'), under25: +val('r-u25'), parking: +val('r-park'), ends: +val('r-ends'), proof: ex ? num(ex.proof) : 0,
         proof_link: ex ? ex.proof_link || '' : '', visibility: $$('#r-vis input:checked').map(i => +i.value),
-        ask_rides: $('#r-rides').checked, ask_app: $('#r-app').checked, booth_fee: Math.max(0, Math.round(+val('r-booth') || 0)), notes: val('r-notes').trim(),
+        ask_rides: $('#r-rides').checked, ask_app: $('#r-app').checked, booth_fee: Math.max(0, Math.round(+val('r-booth') || 0)),
         est_reach: val('r-reach') === '' ? null : Math.max(0, Math.round(+val('r-reach') || 0)), est_rides: val('r-erides') === '' ? null : Math.max(0, Math.round(+val('r-erides') || 0))
       };
       QS.forEach((x, i) => { const el = $('#r-n' + i); v[x[3]] = el ? el.value.trim().slice(0, NOTE_MAX) : (d[x[3]] || ''); });

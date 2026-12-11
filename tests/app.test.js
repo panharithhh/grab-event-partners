@@ -215,8 +215,8 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   await sleep(60);
   check('edit shows the saved photos', d.querySelectorAll('#r-shots .shotx').length === 2 && !!d.querySelector('#r-shots img').getAttribute('src'));
   d.querySelector('#r-shots [data-unkeep="1"]').click(); await sleep(10);
-  setv(d, 'r-notes', 'Updated note'); submit(w, d.getElementById('fReq')); await sleep(150);
-  check('edit saves', db.requests.find(r => r.id === mine.id).notes === 'Updated note' && txt(d, '#toast').startsWith('Saved'), txt(d, '#toast'));
+  setv(d, 'r-booth', '120'); submit(w, d.getElementById('fReq')); await sleep(150);
+  check('edit saves', db.requests.find(r => r.id === mine.id).booth_fee === 120 && txt(d, '#toast').startsWith('Saved'), txt(d, '#toast'));
   check('a removed photo is dropped on save', db.requests.find(r => r.id === mine.id).brand_images.length === 1);
   d.querySelector('[data-withdraw="' + mine.id + '"]').click(); await sleep(150);
   check('withdraw removes the request', !db.requests.some(r => r.id === mine.id) && d.querySelectorAll('.card.req').length === 1);
