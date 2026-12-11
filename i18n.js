@@ -879,7 +879,8 @@ window.EP_KM = {
   "Confirmed on {d}. Agreement version {v}.": "បានបញ្ជាក់នៅ {d}។ កំណែកិច្ចព្រមព្រៀង {v}។",
   "What the organizer agreed to ({n} items)": "អ្វីដែលអ្នករៀបចំបានយល់ព្រម ({n} ធាតុ)",
   "Waiting for the organizer to confirm the agreement.": "កំពុងរង់ចាំអ្នករៀបចំបញ្ជាក់កិច្ចព្រមព្រៀង។",
-  "Agreement": "កិច្ចព្រមព្រៀង"
+  "Agreement": "កិច្ចព្រមព្រៀង",
+  "What support does Grab approve?": "តើ Grab យល់ព្រមផ្តល់ការគាំទ្រអ្វីខ្លះ?"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

@@ -2309,6 +2309,10 @@ ${act === 'approve' ? `<div class="f" data-for="approve"><label for="d-amount" c
 ${act === 'approve' && packs.length ? '<fieldset class="pkpick" data-for="approve"><legend>' + T("Which of the organizer's packages does Grab take?") + '</legend>' +
   packs.map((p, i) => '<label class="ck pk-opt"><input type="radio" name="pkg" value="' + i + '"> <span><b>' + esc(p.name) + '</b>' + (p.has ? ' <span class="num">' + money(p.price) + '</span>' : '') + (p.benefits.length ? '<small>' + esc(p.benefits.join(', ')) + '</small>' : '') + '</span></label>').join('') +
   '<label class="ck pk-opt"><input type="radio" name="pkg" value="" checked> <span>' + T('None of these. I set the amount.') + '</span></label></fieldset>' : ''}
+${act === 'approve' ? '<fieldset class="pkpick" data-for="approve" data-sup-pick><legend>' + T('What support does Grab approve?') + '</legend>' +
+  '<label class="ck"><input type="checkbox" name="sup_rides"' + (r.ask_rides ? ' checked' : '') + '> <span>' + T('Ride discounts for guests') + '</span></label>' +
+  '<label class="ck"><input type="checkbox" name="sup_booth"' + (num(r.booth_fee) > 0 ? ' checked' : '') + '> <span>' + T('Booth fee paid by Grab') + '</span></label>' +
+  '<label class="ck"><input type="checkbox" name="sup_app"' + (r.ask_app ? ' checked' : '') + '> <span>' + T('Promotion of your event in the Grab app') + '</span></label></fieldset>' : ''}
 <div class="f"><label for="d-reason">${WHY[act]}</label><textarea id="d-reason" name="reason" maxlength="500"></textarea><span class="hint">${T('Only Grab staff see this.')}</span></div>
 <div class="f"><label for="d-note"${act === 'decline' ? '' : ' class="req"'}>${act === 'decline' ? T('Message to the organizer (optional)') : T('Message to the organizer')}</label><textarea id="d-note" name="note" maxlength="600"></textarea>${act === 'info' ? '<span class="hint" data-for="info">' + T('The organizer gets a button to edit request {c} and send it again.', { c: esc(r.code || '') }) + '</span>' : ''}</div>
 ${act === 'approve' ? `<section class="dterms" data-for="approve"><div><h3>${T('Terms and conditions')}</h3><p class="meta">${T('The organizer gets these terms with your message.')}</p></div><div data-terms></div></section>` : ''}
@@ -2324,10 +2328,42 @@ ${act === 'approve' ? `<section class="dterms" data-for="approve"><div><h3>${T('
     // The terms follow the amount, and so does the message until staff change it.
     // The package Grab picks, if any: its price fills the amount, and its benefits go into the terms.
     const pkgKey = () => { const c = $('input[name=pkg]:checked', f); return c && c.value !== '' ? packs[+c.value].key : null; };
-    const termsBox = () => { const box = $('[data-terms]', f); if (box) box.innerHTML = termsHtml(Object.assign({}, r, { grab_package: pkgKey() }), amt()); };
+    const supState = () => ({
+      rides: el.sup_rides ? el.sup_rides.checked : !!r.ask_rides,
+      booth: el.sup_booth ? el.sup_booth.checked : num(r.booth_fee) > 0,
+      app: el.sup_app ? el.sup_app.checked : !!r.ask_app
+    });
+    const previewReq = () => {
+      const key = pkgKey(), st = supState();
+      const base = Object.assign({}, r, { grab_package: key, ask_rides: st.rides, ask_app: st.app, booth_fee: st.booth ? num(r.booth_fee) : 0 });
+      if (isProp(r.proposal)) {
+        const pr = JSON.parse(JSON.stringify(r.proposal));
+        pr.support = (pr.support || []).map(s => {
+          if (key && s.pkg !== key) return s;
+          const nt = Object.assign({}, s.types);
+          if (!st.rides) delete nt.rides;
+          if (!st.booth) delete nt.booth;
+          if (!st.app) delete nt.app;
+          return Object.assign({}, s, { types: nt });
+        });
+        base.proposal = pr;
+      }
+      return base;
+    };
+    const termsBox = () => { const box = $('[data-terms]', f); if (box) box.innerHTML = termsHtml(previewReq(), amt()); };
     if (el.amount) el.amount.addEventListener('input', () => { if (!typed) el.note.value = defaultNote('approve', amt(), r); termsBox(); });
+    ['sup_rides', 'sup_booth', 'sup_app'].forEach(n => { if (el[n]) el[n].addEventListener('change', termsBox); });
     $$('input[name=pkg]', f).forEach(rb => rb.addEventListener('change', () => {
       const p = rb.value !== '' ? packs[+rb.value] : null;
+      if (p && p.sup && p.sup.types) {
+        if (el.sup_rides) el.sup_rides.checked = !!p.sup.types.rides;
+        if (el.sup_booth) el.sup_booth.checked = !!p.sup.types.booth;
+        if (el.sup_app) el.sup_app.checked = !!p.sup.types.app;
+      } else {
+        if (el.sup_rides) el.sup_rides.checked = !!r.ask_rides;
+        if (el.sup_booth) el.sup_booth.checked = num(r.booth_fee) > 0;
+        if (el.sup_app) el.sup_app.checked = !!r.ask_app;
+      }
       const est = p ? pkgCost(r, p, S.rules) : null;
       if (p && p.has && p.price > 0) { el.amount.value = Math.round(p.price); el.amount.dispatchEvent(new Event('input')); }
       else if (est != null) { el.amount.value = Math.round(est); el.amount.dispatchEvent(new Event('input')); }
@@ -2347,7 +2383,8 @@ ${act === 'approve' ? `<section class="dterms" data-for="approve"><div><h3>${T('
       btns.forEach(b => { b.disabled = true; });
       try {
         if (act === 'approve' && !org.verified) await q(sb.from('organizers').update({ verified: true }).eq('id', r.organizer_id).select().single());
-        const patch = act === 'approve' ? { status: 'approved', approved_amount: amount, grab_package: pkgKey(), decision_note: note || defaultNote('approve', amount, r) }
+        const st = supState();
+        const patch = act === 'approve' ? { status: 'approved', approved_amount: amount, grab_package: pkgKey(), ask_rides: st.rides, ask_app: st.app, booth_fee: st.booth ? num(r.booth_fee) : 0, decision_note: note || defaultNote('approve', amount, r) }
           : act === 'decline' ? { status: 'declined', approved_amount: null, decision_note: note || defaultNote('decline') }
           : { status: 'info', decision_note: note };
         await q(sb.from('requests').update(patch).eq('id', r.id).select().single());
