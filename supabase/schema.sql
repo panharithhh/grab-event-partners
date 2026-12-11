@@ -566,7 +566,7 @@ declare
   b jsonb := '{}'::jsonb;
   r jsonb := '{}'::jsonb;
 begin
-  if uid is null or not public.is_staff() then return null; end if;
+  if uid is null or not (public.is_staff() or public.is_admin()) then return null; end if;
   if new.budget is distinct from old.budget then b := b || jsonb_build_object('budget', jsonb_build_array(old.budget, new.budget)); end if;
   if new.max_off is distinct from old.max_off then b := b || jsonb_build_object('max_off', jsonb_build_array(old.max_off, new.max_off)); end if;
   if new.take_pct is distinct from old.take_pct then b := b || jsonb_build_object('take_pct', jsonb_build_array(old.take_pct, new.take_pct)); end if;
@@ -636,3 +636,20 @@ grant execute on function public.end_user_sessions(uuid) to service_role;
 --   insert into public.staff (user_id, display_name)
 --   select id, 'Grab partnerships reviewer' from auth.users where email = 'someone@example.com';
 --   delete from public.organizers where id = (select id from auth.users where email = 'someone@example.com');
+
+-- Grab staff read the scoring rules. Only the Event Partner team (admins) change them. Staff still set the budget.
+drop policy if exists "Staff change the rules" on public.rules;
+create policy "Staff and admins change the rules" on public.rules
+  for update to authenticated using ((select public.is_staff()) or (select public.is_admin())) with check ((select public.is_staff()) or (select public.is_admin()));
+create or replace function public.guard_rules()
+returns trigger language plpgsql set search_path = ''
+as $$
+begin
+  if not public.is_admin() and (new.weights is distinct from old.weights or new.review_line is distinct from old.review_line
+     or new.keep_pct is distinct from old.keep_pct or new.min_people is distinct from old.min_people or new.min_weeks is distinct from old.min_weeks) then
+    raise exception 'Only the Event Partner team can change the scoring rules';
+  end if;
+  return new;
+end $$;
+drop trigger if exists guard_rules on public.rules;
+create trigger guard_rules before update on public.rules for each row execute function public.guard_rules();

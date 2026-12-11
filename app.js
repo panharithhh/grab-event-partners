@@ -154,7 +154,7 @@
   const TABS = ['queue', 'messages', 'all', 'organizers', 'budget', 'rules', 'history'];
   const TAB_LABEL = { queue: N('Needs a decision'), messages: N('Messages'), all: N('All requests'), organizers: N('Organizers'), budget: N('Budget'), rules: N('Scoring rules'), history: N('History') };
   // The Admin page.
-  const ATABS = [['accounts', N('Grab accounts')], ['history', N('History')], ['password', N('Your password')]];
+  const ATABS = [['accounts', N('Grab accounts')], ['rules', N('Scoring rules')], ['history', N('History')], ['password', N('Your password')]];
   // The CSV export stays in English, so that sheets and other tools can read it the same way.
   const ST_WORD = { fund: 'Needs a decision', part: 'Needs a decision, part budget', wait: 'Needs a decision, no budget left', kit: 'Free kit and vouchers', fail: 'Free kit, failed a check', approved: 'Approved', declined: 'Declined' };
   const FIELD = {
@@ -429,13 +429,10 @@
   async function loadAll() {
     if (S.role === 'admin') return loadAdmin();
     const [rules, reqs] = await Promise.all([
-      q(sb.from('rules').select('*').eq('id', 1).single()),
+      loadRules(),
       q(sb.from('requests').select('*').order('event_date', { ascending: true }))
     ]);
     S.rules = rules;
-    const wts = (rules.weights || []).map(Number);
-    // An old rules row has 6 weights. Use the defaults until the row has one weight per question.
-    S.rules.weights = wts.length === QS.length ? wts : DEF.weights.slice();
     S.reqs = reqs || [];
     // Chat messages. If they fail to load, the rest of the app still works.
     try { S.msgs = (await q(sb.from('messages').select('*').order('created_at', { ascending: true }))) || []; } catch (e) { S.msgs = []; }
@@ -453,9 +450,17 @@
   async function loadActs() {
     try { return (await q(sb.from('activity').select('*').order('at', { ascending: false }).limit(ACT_MAX))) || []; } catch (e) { return null; }
   }
-  // The Admin page: the Grab accounts (the admin function reads them) and the history.
+  async function loadRules() {
+    const rules = await q(sb.from('rules').select('*').eq('id', 1).single());
+    const wts = (rules.weights || []).map(Number);
+    // An old rules row has 6 weights. Use the defaults until the row has one weight per question.
+    rules.weights = wts.length === QS.length ? wts : DEF.weights.slice();
+    return rules;
+  }
+  // The Admin page: the Grab accounts (the admin function reads them), the scoring rules and the history.
   async function loadAdmin() {
-    const [list, acts] = await Promise.all([adminCall('list'), loadActs()]);
+    const [list, acts, rules] = await Promise.all([adminCall('list'), loadActs(), loadRules()]);
+    S.rules = rules;
     if (!list.accounts) throw new Error(N('The Grab accounts could not load. Try again.'));
     S.accounts = list.accounts;
     S.acts = acts;
@@ -1542,34 +1547,37 @@ ${act === 'approve' ? `<section class="dterms" data-for="approve"><div><h3>${T('
       S.orgs.map(o => '<tr><td data-l="' + esc(H.o) + '"><b>' + esc(o.org_name) + '</b></td><td data-l="' + esc(H.c) + '">' + esc(o.contact_name) + '</td><td class="nw" data-l="' + esc(H.e) + '">' + (o.email ? esc(o.email) : o.tg_chat_id ? '<span class="meta">' + T('Joined with Telegram') + '</span>' : '') + '</td><td class="nw" data-l="' + esc(H.p) + '">' + esc(o.phone) + '</td><td data-l="Telegram">' + esc(o.telegram) + '</td><td class="n" data-l="' + esc(H.r) + '">' + count(o.id) + '</td><td data-l="' + esc(H.s) + '">' + (o.verified ? '<span class="chip ok">' + T('Verified') + '</span>' : '<span class="chip warn">' + T('Not verified') + '</span>') + '</td><td data-l="' + esc(H.a) + '"><button class="btn small' + (o.verified ? '' : ' main') + '" type="button" data-verify="' + esc(o.id) + '" data-to="' + (o.verified ? 0 : 1) + '">' + (o.verified ? T('Remove verification') : T('Verify')) + '</button></td></tr>').join('') +
       '</tbody></table></div>';
   }
-  function tabRules(el) {
+  // The scoring rules. Grab staff read them. Only the Event Partner team (admins) change them, on the Admin page.
+  function tabRules(el, admin) {
     const R = S.rules;
+    // A number: a box for the admin, the value for everyone else.
+    const val = (name, v, attrs) => admin ? '<input name="' + name + '" type="number" ' + attrs + ' value="' + v + '">' : '<span class="rov">' + fmt(v) + '</span>';
     const changed = R.updated_at ? fstamp(R.updated_at) : '';
     const H = { q: T('Question'), p: T('5 points if'), d: T('Data comes from'), w: T('Weight') };
     el.innerHTML = `<div class="sec-head"><h2 class="sr">${T('Scoring rules')}</h2><p class="meta">${T('Every request goes through the same three steps. A change applies to every request at once.')}${changed ? ' ' + T('Last changed {d}.', { d: esc(changed) }) : ''}</p></div>
-<form id="fRules" novalidate><div class="cols">
+${admin ? '<form id="fRules" novalidate>' : '<div class="rules-ro"><p class="note">' + T('Only the Event Partner team can change these rules.') + '</p>'}<div class="cols">
   <div><h3>${T('1. Must-pass checks')}</h3>
     <ul><li>${T('Enough notice before the event.')}</li><li>${T("The venue is inside Grab's service area.")}</li><li>${T('No rival ride app sponsors it.')}</li><li>${T("Enough people after Grab's cut.")}</li></ul>
     <p class="small">${T('A request that fails one check gets the free kit at once. No one reviews it.')}</p>
     <div class="set">
-      <label>${T(FIELD.min_weeks)}<input name="min_weeks" type="number" min="0" max="52" value="${num(R.min_weeks)}"></label>
-      <label>${T(FIELD.min_people)}<input name="min_people" type="number" min="0" step="50" value="${num(R.min_people)}"></label>
-      <label class="wide">${T(FIELD.keep_pct)}<input name="keep_pct" type="number" min="1" max="100" value="${num(R.keep_pct)}"></label>
+      <label>${T(FIELD.min_weeks)}${val('min_weeks', num(R.min_weeks), 'min="0" max="52"')}</label>
+      <label>${T(FIELD.min_people)}${val('min_people', num(R.min_people), 'min="0" step="50"')}</label>
+      <label class="wide">${T(FIELD.keep_pct)}${val('keep_pct', num(R.keep_pct), 'min="1" max="100"')}</label>
     </div></div>
   <div class="qt"><h3>${T('2. Score four questions')}</h3>
     <div class="scroll"><table class="stack"><thead><tr><th>${H.q}</th><th>${H.p}</th><th>${H.d}</th><th class="n">${H.w}</th></tr></thead><tbody>
-    ${QS.map((x, i) => '<tr><td data-l="' + esc(H.q) + '"><b>' + T(x[0]) + '</b></td><td data-l="' + esc(H.p) + '">' + T(x[1]) + '</td><td data-l="' + esc(H.d) + '">' + T(x[2]) + '</td><td class="n" data-l="' + esc(H.w) + '"><input class="wt" name="w' + i + '" type="number" min="0" max="100" value="' + num(R.weights[i]) + '" aria-label="' + esc(T('Weight for {q}', { q: T(x[0]) })) + '"></td></tr>').join('')}
+    ${QS.map((x, i) => '<tr><td data-l="' + esc(H.q) + '"><b>' + T(x[0]) + '</b></td><td data-l="' + esc(H.p) + '">' + T(x[1]) + '</td><td data-l="' + esc(H.d) + '">' + T(x[2]) + '</td><td class="n" data-l="' + esc(H.w) + '">' + (admin ? '<input class="wt" name="w' + i + '" type="number" min="0" max="100" value="' + num(R.weights[i]) + '" aria-label="' + esc(T('Weight for {q}', { q: T(x[0]) })) + '">' : '<span class="rov">' + num(R.weights[i]) + '</span>') + '</td></tr>').join('')}
     </tbody><tfoot><tr><td data-l="">${T('Total weight')}</td><td></td><td></td><td class="n" id="wsum" data-l="${esc(T('Total'))}">${wsum()}</td></tr></tfoot></table></div>
     <p class="small">${T('Each answer earns 0 to 5. Points = score × weight ÷ 5. If the weights do not add up to 100, the total is scaled to 100.')}</p></div>
   <div><h3>${T('3. Decide and fund')}</h3>
     <ul><li>${T('<b>On or above the review line:</b> a person decides in the weekly review. Grab pays a capped discount per ride, from the top of the list until the budget runs out.')}</li><li>${T('<b>Below the line:</b> the free kit (ride link, QR code, poster). The organizer can buy vouchers.')}</li><li>${T('<b>Failed a check:</b> the free kit, sent automatically.')}</li></ul>
     <div class="set">
-      <label>${T(FIELD.review_line)}<input name="review_line" type="number" min="0" max="100" value="${num(R.review_line)}"></label>
+      <label>${T(FIELD.review_line)}${val('review_line', num(R.review_line), 'min="0" max="100"')}</label>
     </div>
-    <p class="small">${T('The monthly budget and ride costs are set in the <a href="#grab/budget">Budget</a> tab.')}</p></div>
+    ${admin ? '' : '<p class="small">' + T('The monthly budget and ride costs are set in the <a href="#grab/budget">Budget</a> tab.') + '</p>'}</div>
 </div>
-<p class="err" id="err" role="alert"></p>
-<div class="row-end"><button class="btn" type="button" id="rDefaults">${T('Fill in the defaults')}</button><button class="btn main" type="submit">${T('Save rules')}</button></div></form>`;
+${admin ? '<p class="err" id="err" role="alert"></p><div class="row-end"><button class="btn" type="button" id="rDefaults">' + T('Fill in the defaults') + '</button><button class="btn main" type="submit">' + T('Save rules') + '</button></div></form>' : '</div>'}`;
+    if (!admin) return;
     const f = $('#fRules');
     const sumNow = () => { $('#wsum').textContent = QS.reduce((t, x, i) => t + num(f.elements['w' + i].value), 0); };
     f.addEventListener('input', sumNow);
@@ -1596,7 +1604,7 @@ ${act === 'approve' ? `<section class="dterms" data-for="approve"><div><h3>${T('
         await q(sb.from('rules').update(patch).eq('id', 1).select().single());
         await loadAll();
         toast(T('Rules saved. Every request has a new score.'));
-        renderStaff('rules');
+        renderAdmin('rules');
       } catch (e) { busy(btn, false); err.textContent = friendly(e); }
     });
   }
@@ -1750,6 +1758,7 @@ ${tabBar(ATABS.map(t => '<a href="#admin/' + t[0] + '" class="' + (t[0] === tab 
     const el = $('#tab');
     if (tab === 'history') el.innerHTML = historyHtml();
     else if (tab === 'password') tabPassword(el);
+    else if (tab === 'rules') tabRules(el, true);
     else tabAccounts(el);
     showOpenTab();
   }

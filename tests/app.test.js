@@ -359,11 +359,9 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   await go(w, '#grab/results');
   check('there is no Results tab', !d.querySelector('.tabs a[href="#grab/results"]'));
   await go(w, '#grab/rules');
-  const rf = d.getElementById('fRules');
-  check('scoring rules have no budget fields', !rf.elements.budget && !rf.elements.max_off && !!d.querySelector('#tab a[href="#grab/budget"]'));
-  rf.elements.review_line.value = '80';
-  submit(w, rf); await sleep(200);
-  check('rules save', db.rules[0].review_line === 80 && db.rules[0].budget === 2000, db.rules[0].review_line + ' ' + db.rules[0].budget);
+  check('Grab staff can read the scoring rules but not change them', !d.getElementById('fRules') && !d.querySelector('#tab input') && txt(d, '.rules-ro .note') === 'Only the Event Partner team can change these rules.' && [...d.querySelectorAll('#tab .rov')].map(x => x.textContent).join() === '4,500,50,30,25,20,25,60' && !!d.querySelector('#tab a[href="#grab/budget"]'), [...d.querySelectorAll('#tab .rov')].map(x => x.textContent).join());
+  const blocked = await w.supabase.createClient().from('rules').update({ review_line: 10 }).eq('id', 1).select().single();
+  check('the database refuses a rule change from Grab staff', db.rules[0].review_line === 60);
   await go(w, '#grab/budget');
   const bins = [...d.querySelectorAll('.budget .insight .card')].map(c => c.textContent);
   check('budget tab shows budget, spent and left', bins.join(' / ') === '$2,000budget for ' + month + ' / $2,000spent in ' + month + ' / $0left in ' + month, bins.join(' / '));
@@ -372,7 +370,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   const bf = d.getElementById('fBudget');
   bf.elements.budget.value = '15000';
   submit(w, bf); await sleep(200);
-  check('budget save', db.rules[0].budget === 15000 && db.rules[0].review_line === 80, db.rules[0].budget + ' ' + db.rules[0].review_line);
+  check('budget save', db.rules[0].budget === 15000 && db.rules[0].review_line === 60, db.rules[0].budget + ' ' + db.rules[0].review_line);
   await go(w, '#grab/queue');
   check('header after rules change', kpis() === '$15,000budget for ' + month + ' / $2,000spent in ' + month, kpis());
   // The history: who did what, newest first.
@@ -381,14 +379,14 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('the history is a day at a time, newest first', txt(d, '.aday') === 'Today' && hist[0].includes('Grab partnerships reviewer changed the budget') && hist[0].includes('Monthly budget ($): 2,000 to 15,000'), hist[0]);
   check('the history shows who approved what, for how much and why', hist.some(h => h.includes('Grab partnerships reviewer approved Riverside Concert Night') && h.includes('Up to $1,025 in support') && h.includes('Reason: Big student crowd, late finish, verified partner.')), hist.join(' | '));
   check('the history shows the question Grab asked', hist.some(h => h.includes('Grab partnerships reviewer asked for more details about English Speech Final') && h.includes('Asked: Please confirm the venue capacity.')), hist.join(' | '));
-  check('the history shows the verification and the rule change', hist.some(h => h.includes('verified Youth English Club')) && hist.some(h => h.includes('changed the scoring rules') && h.includes('Review line (score): 60 to 80')), hist.join(' | '));
+  check('the history shows the verification and the rule change', hist.some(h => h.includes('verified Youth English Club')), hist.join(' | '));
   check('each change has its time', [...d.querySelectorAll('.alog time')].every(t => /^\d\d:\d\d$/.test(t.textContent)));
   check('no script errors in app', errors.length === 0, errors.join(' || '));
   w.close();
   ({ w, d, errors } = open(SITE + '#grab/history', db));
   await sleep(120);
   await signIn(w, d, 'reviewer@example.com', 'EventDemo-7419');
-  check('after sign-in, a bookmarked History page opens', !!d.querySelector('.tabs a[aria-current="page"][href="#grab/history"]') && rowsOf(d).length >= 5, rowsOf(d).length);
+  check('after sign-in, a bookmarked History page opens', !!d.querySelector('.tabs a[aria-current="page"][href="#grab/history"]') && rowsOf(d).length >= 4, rowsOf(d).length);
   w.close();
 
   // Grab's message comes to the organizer in Telegram. Its button is a one-time link to that chat.
@@ -548,7 +546,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   await sleep(120);
   await signIn(w, d, 'admin@example.com', 'Admin-pass-1');
   check('an admin signs in on the website and lands on the Admin page', txt(d, '#who .whoname') === 'Event Partner team' && txt(d, '#who .chip') === 'Admin' && !!d.querySelector('.tabs a[aria-current="page"][href="#admin/accounts"]'), txt(d, '#who'));
-  check('the Admin page has the Grab accounts, the history and the password', [...d.querySelectorAll('.tabs a')].map(a => a.textContent).join(',') === 'Grab accounts,History,Your password', [...d.querySelectorAll('.tabs a')].map(a => a.textContent).join(','));
+  check('the Admin page has the Grab accounts, the history and the password', [...d.querySelectorAll('.tabs a')].map(a => a.textContent).join(',') === 'Grab accounts,Scoring rules,History,Your password', [...d.querySelectorAll('.tabs a')].map(a => a.textContent).join(','));
   check('an admin does not load requests or organizers', !d.querySelector('.qcard') && !d.querySelector('.kpi .seg2'));
   const accNames = () => [...d.querySelectorAll('#tab table.stack tbody tr')].map(tr => tr.querySelector('b').textContent);
   const akpis = () => [...d.querySelectorAll('.top .kpi')].map(k => k.textContent.replace(/\s+/g, ' ').trim()).join(' / ');
@@ -577,13 +575,18 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   const sokhaPw = sokha.password;
   d.querySelector('[data-acc-off="' + sokha.id + '"]').click(); await sleep(200);
   check('Turn off asks first, then the account is off', w.__dlg && w.__dlg.t === 'Turn off Sokha Chan?' && !!db.staff.find(s => s.user_id === sokha.id).disabled_at && !!d.querySelector('[data-acc-on="' + sokha.id + '"]') && akpis() === '2Grab accounts on / 1Grab accounts off', akpis());
+  await go(w, '#admin/rules');
+  const arf = d.getElementById('fRules');
+  check('the admin can change the scoring rules', !!arf && arf.elements.review_line.value === '60');
+  arf.elements.review_line.value = '80'; submit(w, arf); await sleep(200);
+  check('the admin saves the rules', db.rules[0].review_line === 80 && txt(d, '#toast') === 'Rules saved. Every request has a new score.', db.rules[0].review_line);
   await go(w, '#admin/history');
   const ah = rowsOf(d);
-  check('the admin history shows the account changes', ah[0] === ah.find(h => h.includes('Event Partner team turned off the Grab account Sokha Chan')) && ah.some(h => h.includes('Event Partner team set a new password for Sokha Chan')) && ah.some(h => h.includes('Event Partner team added the Grab account Sokha Chan') && h.includes('sokha@grab.example')), ah.slice(0, 3).join(' | '));
+  check('the admin history shows the account changes', ah[0].includes('Event Partner team changed the scoring rules') && ah.some(h => h.includes('Event Partner team turned off the Grab account Sokha Chan')) && ah.some(h => h.includes('Event Partner team set a new password for Sokha Chan')) && ah.some(h => h.includes('Event Partner team added the Grab account Sokha Chan') && h.includes('sokha@grab.example')), ah.slice(0, 3).join(' | '));
   check('the admin history shows what Grab staff did', ah.some(h => h.includes('Grab partnerships reviewer approved Riverside Concert Night')), ah.length);
   const sel = d.getElementById('actBy');
   sel.value = 'Event Partner team'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(30);
-  check('the history can show one person\'s changes', rowsOf(d).length === 3 && rowsOf(d).every(h => h.includes('Event Partner team')) && d.getElementById('actBy').value === 'Event Partner team', rowsOf(d).length);
+  check('the history can show one person\'s changes', rowsOf(d).length === 4 && rowsOf(d).every(h => h.includes('Event Partner team')) && d.getElementById('actBy').value === 'Event Partner team', rowsOf(d).length);
   await go(w, '#admin/password');
   setv(d, 'p-new', 'short'); setv(d, 'p-again', 'short'); submit(w, d.getElementById('fPw')); await sleep(60);
   check('a new admin password needs 8 characters', txt(d, '#err') === 'Use a password of 8 to 72 characters.', txt(d, '#err'));

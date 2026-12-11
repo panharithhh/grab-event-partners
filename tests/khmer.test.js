@@ -188,10 +188,9 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   await go(w, '#grab/organizers');
   d.querySelector('[data-verify]').click(); await sleep(150);
   await go(w, '#grab/rules');
-  d.getElementById('fRules').elements.review_line.value = '70';
-  submit(w, d.getElementById('fRules')); await sleep(200);
+  left = leftovers(d, allow()); check('Khmer read-only rules have no English left', !left.length && !d.getElementById('fRules'), left.join(' '));
   await go(w, '#grab/history');
-  check('Khmer: the history has the decision, the verification and the rule change', d.querySelectorAll('.alog li').length === 3 && txt(d, '.aday') === KM['Today'], d.querySelectorAll('.alog li').length);
+  check('Khmer: the history has the decision and the verification', d.querySelectorAll('.alog li').length === 2 && txt(d, '.aday') === KM['Today'], d.querySelectorAll('.alog li').length);
   check('Khmer: the decision in the history', [...d.querySelectorAll('.alog li')].some(li => li.textContent.includes(KM['{who} declined {what}'].replace('{who}', 'Grab partnerships reviewer').replace('{what}', ''))), txt(d, '.alog'));
   left = leftovers(d, allow()); check('Khmer history has no English left', !left.length, left.join(' '));
   d.getElementById('signout').click(); await sleep(200);
@@ -231,7 +230,8 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   d.querySelector('[data-acc-off="' + sokha.id + '"]').click(); await sleep(200);
   check('Khmer: the turn-off dialog', w.__dlg && w.__dlg.t === KM['Turn off {n}?'].replace('{n}', 'សុខា') && w.__dlg.ok === KM['Turn off'], JSON.stringify(w.__dlg));
   left = leftovers(d, allow([pw])); check('Khmer Admin page after a change has no English left', !left.length, left.join(' '));
-  await go(w, '#admin/history'); left = leftovers(d, allow()); check('Khmer admin history has no English left', !left.length && d.querySelectorAll('.alog li').length >= 5, left.join(' '));
+  await go(w, '#admin/history'); left = leftovers(d, allow()); check('Khmer admin history has no English left', !left.length && d.querySelectorAll('.alog li').length >= 4, left.join(' '));
+  await go(w, '#admin/rules'); left = leftovers(d, allow()); check('Khmer admin rules have no English left', !left.length && !!d.getElementById('fRules'), left.join(' '));
   await go(w, '#admin/password'); left = leftovers(d, allow()); check('Khmer password page has no English left', !left.length && !!d.getElementById('fPw'), left.join(' '));
   check('no script errors (Khmer Admin page)', errors.length === 0, errors.join(' | '));
   w.close();

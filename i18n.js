@@ -591,7 +591,8 @@ window.EP_KM = {
   "Use the support only for this event.": "ប្រើការគាំទ្រសម្រាប់តែព្រឹត្តិការណ៍នេះប៉ុណ្ណោះ។",
   "Give Grab everything in the Grab gets list.": "ផ្តល់ជូន Grab នូវអ្វីៗទាំងអស់ក្នុងបញ្ជី Grab ទទួលបាន។",
   "Tell Grab before you change the date, venue or size of the event. If the event changes, Grab can stop the support.": "ប្រាប់ Grab មុនពេលអ្នកប្តូរកាលបរិច្ឆេទ ទីកន្លែង ឬទំហំព្រឹត្តិការណ៍។ ប្រសិនបើព្រឹត្តិការណ៍ផ្លាស់ប្តូរ Grab អាចបញ្ឈប់ការគាំទ្របាន។",
-  "Within 7 days after the event, send your results in the Event Partner chat: guests, Grab rides and photos.": "ក្នុងរយៈពេល ៧ ថ្ងៃក្រោយព្រឹត្តិការណ៍ សូមផ្ញើលទ្ធផលរបស់អ្នកក្នុងការជជែក Event Partner៖ ចំនួនភ្ញៀវ ការជិះ Grab និងរូបថត។"
+  "Within 7 days after the event, send your results in the Event Partner chat: guests, Grab rides and photos.": "ក្នុងរយៈពេល ៧ ថ្ងៃក្រោយព្រឹត្តិការណ៍ សូមផ្ញើលទ្ធផលរបស់អ្នកក្នុងការជជែក Event Partner៖ ចំនួនភ្ញៀវ ការជិះ Grab និងរូបថត។",
+  "Only the Event Partner team can change these rules.": "មានតែក្រុម Event Partner ទេដែលអាចប្តូរច្បាប់ទាំងនេះបាន។"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

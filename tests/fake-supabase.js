@@ -98,15 +98,16 @@ exports.makeFake = function makeFake(db) {
           }
           rows.forEach(r => { Object.assign(r, this.p); r.status = 'submitted'; });
         } else if (this.t === 'organizers' && !isStaff() && 'verified' in this.p) return { data: null, error: { message: 'Only Grab staff can change verification' } };
-        else if (this.t === 'rules' && !isStaff()) rows = [];
+        else if (this.t === 'rules' && !isStaff() && !isAdmin()) rows = [];
+        else if (this.t === 'rules' && !isAdmin() && ['weights', 'review_line', 'keep_pct', 'min_people', 'min_weeks'].some(k => k in this.p)) return { data: null, error: { message: 'Only the Event Partner team can change the scoring rules' } };
         else rows.forEach(r => {
           const before = JSON.parse(JSON.stringify(r));
           Object.assign(r, this.p);
           if (this.t === 'requests' && 'status' in this.p) r.reviewed_at = new Date().toISOString();
           if (this.t === 'rules') r.updated_at = new Date().toISOString();
+          if (this.t === 'rules' && (isStaff() || isAdmin())) logRules(before, r);
           if (!isStaff()) return;
           if (this.t === 'requests') logRequest(before, r);
-          if (this.t === 'rules') logRules(before, r);
           if (this.t === 'organizers' && !!before.verified !== !!r.verified) logAct(r.verified ? 'verify' : 'unverify', { organizer_id: r.id, subject: r.org_name });
         });
       } else if (this.op === 'delete') {
