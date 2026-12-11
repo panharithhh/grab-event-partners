@@ -140,7 +140,7 @@ exports.makeFake = function makeFake(db) {
     rpc: async (name, args) => { const r = db.requests.find(x => x.code === String(args.p_code).toUpperCase() && x.status !== 'declined'); if (!r) return { data: null, error: null }; const o = db.organizers.find(x => x.id === r.organizer_id), R = db.rules[0]; return { data: { name: r.name, event_date: r.event_date, venue: r.venue, org_name: o.org_name, approved: r.status === 'approved', ask_rides: r.ask_rides, max_off: R.max_off, rides: R.rides_per_rider }, error: null }; },
     functions: { invoke: async (name, { body }) => {
       if (name === 'notify') { (db.notified = db.notified || []).push(body.message_id); return { data: { sent: false, reason: 'test' }, error: null }; }
-      if (name === 'portal') return { data: portal(body), error: null };
+      if (name === 'portal') return { data: portal(body, uid()), error: null };
       if (name === 'admin') { const r = admin(body, uid()); return r.status ? fnError(r.status, r.error) : { data: r, error: null }; }
       return fnError(404, 'Not found.');
     } },

@@ -114,3 +114,11 @@ Deno.test("everything fits Telegram's limits", () => {
   }
   console.log("description", DESCRIPTION.length, "short", SHORT_DESCRIPTION.length);
 });
+
+Deno.test("the Connect Telegram link from the website", () => {
+  const code = "A".repeat(32);
+  eq(readMessage("/start c_" + code, "en"), { kind: "connect", lang: "en", code }, "connect link");
+  eq(readMessage("/start c_" + code, "km").lang, "km", "connect in Khmer");
+  eq(readMessage("/start c_short", "en").kind, "welcome", "a short code is a plain start");
+  eq(readMessage("/link c_" + code, "en").kind, "link", "only /start connects");
+});

@@ -563,6 +563,13 @@ window.EP_KM = {
   "Grab support: up to {m}, as {v}": "ការគាំទ្រពី Grab៖ រហូតដល់ {m} ជា {v}",
   "Grab gets: {v}": "Grab ទទួលបាន៖ {v}",
   "Results": "លទ្ធផល",
+  "Get an alert in Telegram": "ទទួលការជូនដំណឹងក្នុង Telegram",
+  "when you have a new message.": "ពេលអ្នកមានសារថ្មី។",
+  "Connect Telegram": "ភ្ជាប់ Telegram",
+  "Getting your link": "កំពុងបង្កើតតំណ",
+  "Event Partner could not make the link. Try again in a minute.": "Event Partner មិនអាចបង្កើតតំណបានទេ។ សូមព្យាយាមម្តងទៀតក្នុងរយៈពេលមួយនាទី។",
+  "Open the bot and tap {start}. The link works once, within 15 minutes.": "បើកបូត ហើយចុច {start}។ តំណនេះប្រើបានតែម្តង ក្នុងរយៈពេល ១៥ នាទី។",
+  "Open Telegram": "បើក Telegram",
 };
 
 /* Day and month names for dates, Sunday first and January first. */

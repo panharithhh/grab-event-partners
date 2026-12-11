@@ -132,6 +132,11 @@ async function linkTo(admin: ReturnType<typeof createClient>, userId: string, si
   return site + "/" + (error ? "" : "?once=" + code) + "#" + page;
 }
 
+// The alert on top of every message from the bot, in English and Khmer.
+const ALERT = "🔔 <b>You have a new message in Event Partner.</b>\n🔔 <b>អ្នកមានសារថ្មីក្នុង Event Partner។</b>";
+// A long message (an approval with its terms) shows its start. The button opens the whole message.
+const preview = (s: string) => (s.length > 300 ? s.slice(0, 300).trimEnd() + "…" : s);
+
 // One message from the bot, with a button that opens the chat (or the request form). Telegram does not let anyone forward or save it,
 // because the button signs in. Returns 1 when Telegram took it.
 async function telegram(chat: number, head: string, body: string, url: string, button = "Open the chat / បើកការជជែក") {
@@ -142,7 +147,7 @@ async function telegram(chat: number, head: string, body: string, url: string, b
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        chat_id: chat, parse_mode: "HTML", text: `${head}\n\n${esc(body)}`, link_preview_options: { is_disabled: true }, protect_content: true,
+        chat_id: chat, parse_mode: "HTML", text: `${ALERT}\n\n${head}\n\n${esc(preview(body))}`, link_preview_options: { is_disabled: true }, protect_content: true,
         reply_markup: { inline_keyboard: [[{ text: button, url }]] },
       }),
     });

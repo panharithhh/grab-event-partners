@@ -471,8 +471,9 @@ alter table public.login_links add column if not exists tg_id bigint;
 alter table public.login_links add column if not exists tg_name text not null default '';
 alter table public.login_links add column if not exists tg_username text not null default '';
 alter table public.login_links drop constraint if exists login_links_purpose;
+-- connect: a signed-in person links their Telegram from the website, to get message alerts from the bot.
 alter table public.login_links add constraint login_links_purpose check (
-  (purpose = 'login' and user_id is not null) or (purpose = 'join' and tg_id is not null));
+  (purpose in ('login', 'connect') and user_id is not null) or (purpose = 'join' and tg_id is not null));
 create index if not exists login_links_tg on public.login_links (tg_id);
 
 -- The history: who did what, and when. Triggers write it, so the app cannot skip it or change it.

@@ -353,6 +353,11 @@
       '<div class="chat-row"><textarea name="body" rows="1" maxlength="1000" aria-label="' + esc(T('Write a message')) + '" placeholder="' + esc(T('Write a message')) + '"></textarea>' +
       '<button class="btn main" type="submit">' + T('Send') + '</button></div></form></section>';
   }
+  // Connect Telegram: shown above the chats until this account has a Telegram linked. The bot then sends an alert
+  // for each new message.
+  const tgLinked = () => S.role === 'staff' ? !!(S.staff && S.staff.tg_user_id) : !!(S.me && S.me.tg_chat_id);
+  const tgBanner = () => (S.role !== 'staff' && S.role !== 'organizer') || tgLinked() ? '' :
+    '<div class="tgconnect" id="tgc"><p><b>' + T('Get an alert in Telegram') + '</b> ' + T('when you have a new message.') + '</p><button class="btn small main" type="button" data-tgconnect>' + T('Connect Telegram') + '</button></div>';
   // The whole chat screen. Opening a chat marks it as seen before the list and the tab count are drawn.
   function chatsHtml(openId, empty) {
     const list = chatList(), viaReq = openId && reqOf(openId);
@@ -861,7 +866,7 @@
     // The tab already names the list, so the heading is for screen readers only.
     const head = h => '<h2 class="sr">' + h + '</h2>';
     const body = tab === 'messages'
-      ? head(T('Messages')) + chatsHtml(chatId, T('Chat opens when Grab replies to a request.'))
+      ? head(T('Messages')) + tgBanner() + chatsHtml(chatId, T('Chat opens when Grab replies to a request.'))
       : tab === 'past'
       ? head(T('Past events')) + (past.length ? '<div class="cards">' + past.map(orgCard).join('') + '</div>' : '<div class="empty">' + T('No past events yet.') + '</div>')
       : head(T('Your requests')) + (upcoming.length ? '<div class="cards">' + upcoming.map(orgCard).join('') + '</div>' : '<div class="empty"><p>' + T('No upcoming requests yet. <a href="#new">Send your first event</a>.') + '</p></div>');
@@ -1162,7 +1167,7 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
   }
   // The staff chat screen: one chat per approved request, newest message first.
   function tabMessages(el, chatId) {
-    el.innerHTML = '<h2 class="sr">' + T('Messages') + '</h2>' + chatsHtml(chatId, T('No chats yet.'));
+    el.innerHTML = '<h2 class="sr">' + T('Messages') + '</h2>' + tgBanner() + chatsHtml(chatId, T('No chats yet.'));
   }
   function tabQueue(el, rk, need) {
     const recent = rk.rows.filter(x => x.q.status === 'approved' || x.q.status === 'declined').sort((a, b) => String(b.q.reviewed_at || '').localeCompare(String(a.q.reviewed_at || '')));
@@ -1754,6 +1759,18 @@ ${tabBar(ATABS.map(t => '<a href="#admin/' + t[0] + '" class="' + (t[0] === tab 
       vf.disabled = true;
       try { await q(sb.from('organizers').update({ verified: vf.dataset.to === '1' }).eq('id', vf.dataset.verify).select().single()); await loadAll(); renderStaff('organizers'); toast(vf.dataset.to === '1' ? T('Organizer verified.') : T('Verification removed.')); }
       catch (e) { vf.disabled = false; toast(friendly(e), true); }
+      return;
+    }
+    const tc = t.closest('[data-tgconnect]');
+    if (tc) {
+      // A one-time code from the server, then a button that opens the bot with it. The bot links this account.
+      busy(tc, true, T('Getting your link'));
+      let res = null;
+      try { res = (await sb.functions.invoke('portal', { body: { action: 'connect' } })).data; } catch (e) { res = null; }
+      if (S.bot === undefined) await loadBot();
+      const box = $('#tgc');
+      if (!res || res.state !== 'ok' || !S.bot || !box) { busy(tc, false); toast(T('Event Partner could not make the link. Try again in a minute.'), true); return; }
+      box.innerHTML = '<p>' + T('Open the bot and tap {start}. The link works once, within 15 minutes.', { start: '<b>Start</b>' }) + '</p><a class="btn small main" href="https://t.me/' + esc(S.bot) + '?start=c_' + esc(res.code) + '" target="_blank" rel="noopener">' + T('Open Telegram') + '</a>';
       return;
     }
     const ac = t.closest('[data-acc-pw],[data-acc-off],[data-acc-on]');

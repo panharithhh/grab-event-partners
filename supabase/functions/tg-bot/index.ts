@@ -8,6 +8,8 @@
 //   /logout  signs this Telegram out, so the person can switch account. /jenh is the Khmer one. The bot then shows
 //            the accounts linked to this Telegram, one button each.
 //   /help    what the bot does
+//   /start c_<code>  the Connect Telegram link from the website: links this Telegram to that account, so the bot
+//            sends an alert for each new message (the notify function).
 // Each Open button is a one-time link: it works once, within 15 minutes, and a new one stops the older ones of the
 // same account. The portal function turns it into a sign-in. Only a hash of each link is kept (public.login_links).
 // Telegram opens a link button in its own browser.
@@ -158,10 +160,39 @@ async function onMessage(m: any) {
   if (m.contact) return; // a shared phone number: nothing to answer
   const chat = m.chat.id as number;
   const from: From = m.from ?? { id: chat };
-  const { kind, lang } = readMessage(m.text ?? "", m.from?.language_code ?? "");
+  const { kind, lang, code } = readMessage(m.text ?? "", m.from?.language_code ?? "");
+  if (kind === "connect") return await connectChat(chat, lang, code ?? "");
   if (kind === "help") return await say(chat, help(APP, lang));
   if (kind === "logout") return await logOut(chat, from, lang);
   await openFor(chat, from, lang, kind);
+}
+
+// Connect Telegram: the one-time code from the website links this chat to the account that asked for it.
+// A Grab staff account gets staff.tg_user_id, an organizer gets organizers.tg_chat_id. One Telegram links to one
+// account of each kind: if it was linked to another one of the same kind, the link moves here.
+async function connectChat(chat: number, lang: Lang, code: string) {
+  const now = new Date().toISOString();
+  const { data: rows } = await admin.from("login_links").update({ used_at: now })
+    .eq("code_hash", await sha256(code)).eq("purpose", "connect").is("used_at", null).gt("expires_at", now).select("user_id");
+  const uid = rows?.[0]?.user_id as string | undefined;
+  if (!uid) return await say(chat, { text: TEXT[lang].connectFailed });
+  const { data: st } = await admin.from("staff").select("user_id, display_name").eq("user_id", uid).maybeSingle();
+  let name = "", kind: Kind = "organizer";
+  if (st) {
+    await admin.from("staff").update({ tg_user_id: null }).eq("tg_user_id", chat).neq("user_id", uid);
+    const { error } = await admin.from("staff").update({ tg_user_id: chat }).eq("user_id", uid);
+    if (error) { console.error("connect staff", error); return await say(chat, { text: TEXT[lang].failed }); }
+    name = st.display_name; kind = "staff";
+  } else {
+    const { data: o } = await admin.from("organizers").select("id, org_name").eq("id", uid).maybeSingle();
+    if (!o) return await say(chat, { text: TEXT[lang].connectFailed });
+    await admin.from("organizers").update({ tg_chat_id: null }).eq("tg_chat_id", chat).neq("id", uid);
+    const { error } = await admin.from("organizers").update({ tg_chat_id: chat }).eq("id", uid);
+    if (error) { console.error("connect organizer", error); return await say(chat, { text: TEXT[lang].failed }); }
+    name = o.org_name;
+  }
+  await setOpen(chat, kind);
+  await say(chat, { text: TEXT[lang].connected(name) });
 }
 
 // /logout: this Telegram is signed out. Its accounts stay linked, so Event Partner messages still arrive, and the

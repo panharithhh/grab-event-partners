@@ -32,6 +32,8 @@ export const TEXT = {
     failed: "That did not work. Try again in a minute.",
     other: "ភាសាខ្មែរ",
     oldButton: "This button no longer works. Send /link for a new one.",
+    connected: (name: string) => `Telegram is connected to <b>${html(name)}</b>. The bot will tell you here when you have a new message in Event Partner.`,
+    connectFailed: "This link no longer works. Each link works once, for 15 minutes. Tap Connect Telegram on the website again.",
   },
   km: {
     welcomeNew: "សូមស្វាគមន៍មកកាន់ <b>Event Partner</b>។ អ្នករៀបចំព្រឹត្តិការណ៍ស្នើសុំ Grab ឱ្យគាំទ្រព្រឹត្តិការណ៍របស់ពួកគេ ហើយបុគ្គលិក Grab ពិនិត្យសំណើទាំងនោះ នៅលើគេហទំព័រ Event Partner។\n\n" +
@@ -55,6 +57,8 @@ export const TEXT = {
     failed: "មិនបានសម្រេចទេ។ សូមព្យាយាមម្តងទៀតក្នុងរយៈពេលមួយនាទី។",
     other: "English",
     oldButton: "ប៊ូតុងនេះលែងប្រើបានហើយ។ សូមផ្ញើ /link ដើម្បីទទួលតំណថ្មី។",
+    connected: (name: string) => `Telegram បានភ្ជាប់ជាមួយ <b>${html(name)}</b> ហើយ។ បូតនឹងប្រាប់អ្នកនៅទីនេះ ពេលអ្នកមានសារថ្មីក្នុង Event Partner។`,
+    connectFailed: "តំណនេះលែងប្រើបានហើយ។ តំណនីមួយៗប្រើបានតែម្តង ក្នុងរយៈពេល 15 នាទី។ សូមចុច Connect Telegram នៅលើគេហទំព័រម្តងទៀត។",
   },
 };
 
@@ -89,11 +93,14 @@ const KHMER_WORDS = /^(ខ្មែរ|ភាសាខ្មែរ|ចាប់�
 // /start is English, /khmer and "/start km" (from a t.me/<bot>?start=km link) are Khmer. Other messages follow
 // the language of the person's Telegram. /link (or the old /newlink) asks for a new link button.
 // /logout signs out, so the person can switch account. /jenh (Khmer for "leave") is the Khmer /logout.
-export function readMessage(text: string, telegramLang = ""): { kind: "welcome" | "help" | "link" | "logout"; lang: Lang } {
+export function readMessage(text: string, telegramLang = ""): { kind: "welcome" | "help" | "link" | "logout" | "connect"; lang: Lang; code?: string } {
   const t = String(text ?? "").trim();
   const cmd = t.startsWith("/") ? t.split(/[\s@]/)[0].toLowerCase() : "";
   const payload = (t.split(/\s+/)[1] ?? "").toLowerCase();
   const own: Lang = /^km/i.test(telegramLang) ? "km" : "en";
+  // "/start c_<code>": the Connect Telegram link from the website.
+  const c = /^c_([A-Za-z0-9_-]{20,60})$/.exec((t.split(/\s+/)[1] ?? ""));
+  if (cmd === "/start" && c) return { kind: "connect", lang: /^km/i.test(telegramLang) ? "km" : "en", code: c[1] };
   if (cmd === "/khmer" || cmd === "/km") return { kind: "welcome", lang: "km" };
   if (cmd === "/start") return { kind: "welcome", lang: payload === "km" ? "km" : payload === "en" ? "en" : own };
   if (cmd === "/english" || cmd === "/en") return { kind: "welcome", lang: "en" };

@@ -8,6 +8,8 @@
 //              The account is made, linked to their Telegram, and signed in.
 //   signup     a new organizer signs up on the website with their organization, contact name, phone, email and
 //              password. The account is made and the browser then signs in with the password. No Telegram needed.
+//   connect    a signed-in person asks for a one-time code to link their Telegram (t.me/<bot>?start=c_<code>).
+//              The bot then sends them an alert for each new message.
 // Deploy with JWT verification off: the browser is not signed in yet.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -42,6 +44,7 @@ Deno.serve(async (req: Request) => {
     if (body.action === "exchange") return reply(await exchange(String(body.code ?? "")));
     if (body.action === "register") return reply(await register(body));
     if (body.action === "signup") return reply(await signup(body));
+    if (body.action === "connect") return reply(await connect(req));
   } catch (e) {
     console.error(e);
     return reply({ state: "error" }, 500);
@@ -143,4 +146,23 @@ async function signup(b: Record<string, unknown>) {
   if (/already|exists|registered/i.test(error?.message ?? "")) return { state: "taken" };
   console.error("signup", error);
   return { state: "error" };
+}
+
+// A one-time code that links the caller's Telegram to their account. It works once, within 15 minutes.
+async function connect(req: Request) {
+  const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const { data: who } = await admin.auth.getUser(jwt);
+  const id = who?.user?.id;
+  if (!id) return { state: "signin" };
+  await admin.from("login_links").delete().eq("user_id", id).eq("purpose", "connect").is("used_at", null);
+  const b = crypto.getRandomValues(new Uint8Array(24));
+  const code = btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const { error } = await admin.from("login_links").insert({
+    purpose: "connect", user_id: id, code_hash: await sha256(code), expires_at: new Date(Date.now() + 15 * 60_000).toISOString(),
+  });
+  if (error) {
+    console.error("connect", error);
+    return { state: "error" };
+  }
+  return { state: "ok", code };
 }

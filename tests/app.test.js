@@ -289,6 +289,10 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('the reason for asking is kept for staff', db.decisions.some(x => x.request_id === speech.id && x.action === 'info' && x.reason === 'Venue looks small for the crowd.'), JSON.stringify(db.decisions));
   check('the question goes into the chat', db.messages.some(m => m.request_id === speech.id && m.kind === 'info' && m.from_staff && m.body === 'Please confirm the venue capacity.'), JSON.stringify(db.messages.map(m => [m.kind, m.body])));
   await go(w, '#grab/messages');
+  check('staff without Telegram see Connect Telegram above the chats', !!d.querySelector('#tgc [data-tgconnect]'));
+  d.querySelector('[data-tgconnect]').click(); await sleep(150);
+  const tgA = d.querySelector('#tgc a');
+  check('Connect Telegram gives a one-time bot link', !!tgA && tgA.getAttribute('href') === 'https://t.me/EventPartnerBot?start=c_' + 'C'.repeat(32) && (db.loginLinks || []).some(l => l.purpose === 'connect'), tgA && tgA.getAttribute('href'));
   const chatNames = [...d.querySelectorAll('.tg-item .tg-name')].map(x => x.textContent);
   check('staff chat list has one chat per organizer', chatNames.includes('Riverside Live') && chatNames.includes('Youth English Club') && new Set(chatNames).size === chatNames.length && txt(d, '#tab h2') === 'Messages', chatNames.join(', '));
   await go(w, '#grab/messages/' + concert.id);

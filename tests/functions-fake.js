@@ -26,7 +26,7 @@ exports.botJoin = function botJoin(db, tg) {
 // A fake of supabase/functions/portal. A link works once, before it expires. A sign-up link is used up only when
 // the account is made.
 exports.portalFake = function portalFake(db) {
-  return function portal(body) {
+  return function portal(body, uid) {
     if (body.action === 'exchange') {
       const j = (db.joinLinks || {})[body.code];
       if (j) return j.used || j.expires < Date.now() ? { state: 'invalid' } : { state: 'join', name: j.name };
@@ -49,6 +49,12 @@ exports.portalFake = function portalFake(db) {
       db.users.push({ id, email: 'tg-' + u.id + '@telegram.example.com', password: null });
       db.organizers.push({ id, email: '', org_name: org, contact_name: contact, phone, telegram: u.username ? '@' + u.username : '', tg_chat_id: u.id, verified: false, created_at: new Date().toISOString() });
       return tokenFor(db, id);
+    }
+    if (body.action === 'connect') {
+      if (!uid) return { state: 'signin' };
+      const code = 'C'.repeat(32);
+      db.loginLinks = (db.loginLinks || []).concat([{ purpose: 'connect', user_id: uid, code }]);
+      return { state: 'ok', code };
     }
     if (body.action === 'signup') {
       const org = String(body.org_name || '').trim(), contact = String(body.contact_name || '').trim(), phone = String(body.phone || '').trim();
