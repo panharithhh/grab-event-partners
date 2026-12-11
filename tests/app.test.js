@@ -191,6 +191,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   const heads = [...d.querySelectorAll('#fReq .formsec h2')].map(x => x.textContent);
   check('form has the questions, with brand visibility and measurable value under What Grab gets, and no points', heads.slice(1, 5).join(' | ') === 'Audience fit | Likely mobility demand | What Grab gets | What you ask from Grab' && [...d.querySelectorAll('#fReq h3.sub')].map(h => h.textContent).join() === 'Brand visibility,Measurable value' && !d.getElementById('r-proof') && !d.getElementById('r-plink') && !!d.getElementById('r-reach') && !!d.getElementById('r-erides') && !/points|\+\d/.test(d.getElementById('fReq').textContent), heads.join(' | '));
   setv(d, 'r-n3', 'A Grab photo booth at the entrance.');
+  check('sponsorship package table has Sponsorship packages header, Benefits row, tier dropdown, and plain benefit inputs', !d.querySelector('#r-vis legend') && d.querySelector('#r-vis thead th').textContent === 'Sponsorship packages' && d.querySelector('#r-vis .pk-val-lbl').textContent === 'Benefits' && !!d.querySelector('#r-vis .pk-tier-sel') && !d.querySelector('#r-vis .pk-ben-sel') && !!d.getElementById('r-ask') && !d.getElementById('fReq').textContent.includes('Grab supports events in kind. It does not give cash.'), d.querySelector('#r-vis thead th').textContent);
   setv(d, 'r-reach', '2500'); setv(d, 'r-erides', '300');
   Object.defineProperty(d.getElementById('r-doc'), 'files', { value: [new w.File(['%PDF-1.4'], 'film-night-plan.pdf', { type: 'application/pdf' })] });
   // Brand photos: up to 4, images only.
@@ -218,9 +219,24 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   await go(w, '#edit/' + mine.id);
   await sleep(60);
   check('edit shows the saved photos', d.querySelectorAll('#r-shots .shotx').length === 2 && !!d.querySelector('#r-shots img').getAttribute('src'));
+  d.getElementById('r-add-tier').click();
+  const tierSels = [...d.querySelectorAll('#r-vis .pk-tier-sel')], tierInps = [...d.querySelectorAll('#r-vis .pk-tier')];
+  tierSels[0].value = 'In-Kind';
+  tierSels[1].value = '__other__';
+  tierSels[1].dispatchEvent(new w.Event('change', { bubbles: true }));
+  tierInps[1].value = 'Diamond';
+  d.getElementById('r-add-row').click();
+  const bens = [...d.querySelectorAll('#r-vis .pk-ben')];
+  bens[4].value = 'VIP booth';
+  d.querySelectorAll('#r-vis tbody tr:not(.pk-val-row)')[4].querySelectorAll('.vis-cell')[1].checked = true;
   d.querySelector('#r-shots [data-unkeep="1"]').click(); await sleep(10);
   setv(d, 'r-booth', '120'); submit(w, d.getElementById('fReq')); await sleep(150);
   check('edit saves', db.requests.find(r => r.id === mine.id).booth_fee === 120 && txt(d, '#toast').startsWith('Saved'), txt(d, '#toast'));
+  check('package tiers and custom benefit serialize to brand_note', db.requests.find(r => r.id === mine.id).brand_note.includes('Packages: In-Kind | Diamond') && db.requests.find(r => r.id === mine.id).brand_note.includes('* VIP booth: Diamond'), db.requests.find(r => r.id === mine.id).brand_note);
+  await go(w, '#edit/' + mine.id);
+  await sleep(60);
+  check('edit restores tiers and custom row', d.querySelectorAll('#r-vis .pk-tier-sel').length === 2 && d.querySelectorAll('#r-vis .pk-tier-sel')[1].hidden && !d.querySelectorAll('#r-vis .pk-tier')[1].hidden && d.querySelectorAll('#r-vis .pk-tier')[1].value === 'Diamond' && d.querySelectorAll('#r-vis .pk-ben')[4].value === 'VIP booth', d.querySelectorAll('#r-vis .pk-tier-sel').length);
+  await go(w, '#'); await sleep(60);
   check('a removed photo is dropped on save', db.requests.find(r => r.id === mine.id).brand_images.length === 1);
   d.querySelector('[data-withdraw="' + mine.id + '"]').click(); await sleep(150);
   check('withdraw removes the request', !db.requests.some(r => r.id === mine.id) && d.querySelectorAll('.card.req').length === 1);
