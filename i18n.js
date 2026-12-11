@@ -61,7 +61,6 @@ window.EP_KM = {
   "For example, a university club with 3,000 members.": "ឧទាហរណ៍៖ ក្លឹបសាកលវិទ្យាល័យដែលមានសមាជិក 3,000 នាក់។",
   "More about how guests travel (optional)": "ព័ត៌មានបន្ថែមអំពីរបៀបដែលភ្ញៀវធ្វើដំណើរ (មិនចាំបាច់)",
   "For example, no bus stop nearby, or guests leave after midnight.": "ឧទាហរណ៍៖ គ្មានចំណតឡានក្រុងនៅជិត ឬភ្ញៀវចាកចេញក្រោយពាក់កណ្តាលអធ្រាត្រ។",
-  "For example, other support you want from Grab.": "ឧទាហរណ៍៖ ការគាំទ្រផ្សេងទៀតដែលអ្នកចង់បានពី Grab។",
   "short notice": "ផ្ញើមកយឺតពេក",
   "outside the service area": "នៅក្រៅតំបន់សេវាកម្ម",
   "rival ride app sponsor": "មានកម្មវិធីជិះគូប្រជែងឧបត្ថម្ភ",
@@ -199,8 +198,6 @@ window.EP_KM = {
   "Promotion of your event in the Grab app": "ការផ្សព្វផ្សាយព្រឹត្តិការណ៍របស់អ្នកក្នុងកម្មវិធី Grab",
   "Booth fee for Grab to pay ($)": "ថ្លៃស្តង់ដែល Grab បង់ ($)",
   "Leave 0 if you don't need it. Grab pays for the space directly.": "ទុក 0 ប្រសិនបើអ្នកមិនត្រូវការ។ Grab បង់ថ្លៃទីតាំងដោយផ្ទាល់។",
-  "Anything else": "ផ្សេងទៀត",
-  "Notes for Grab": "កំណត់ចំណាំសម្រាប់ Grab",
   "Save and send": "រក្សាទុក និងផ្ញើ",
   "Send request": "ផ្ញើសំណើ",
   "Add the event name.": "សូមបញ្ចូលឈ្មោះព្រឹត្តិការណ៍។",
@@ -573,6 +570,8 @@ window.EP_KM = {
   "Telegram is connected to this account. The bot will tell you about new messages.": "Telegram បានភ្ជាប់ជាមួយគណនីនេះហើយ។ បូតនឹងប្រាប់អ្នកពេលមានសារថ្មី។",
   "The Telegram link no longer works. Tap Add another account in the bot again.": "តំណ Telegram នេះលែងប្រើបានហើយ។ សូមចុច បន្ថែមគណនីផ្សេង នៅក្នុងបូតម្តងទៀត។",
   "Sign in or create an account. It will be connected to your Telegram.": "សូមចូលគណនី ឬបង្កើតគណនី។ គណនីនោះនឹងភ្ជាប់ជាមួយ Telegram របស់អ្នក។",
+  "Other support or notes for Grab (optional)": "ការគាំទ្រផ្សេងទៀត ឬកំណត់ចំណាំសម្រាប់ Grab (មិនចាំបាច់)",
+  "For example, Grab staff to help at the event.": "ឧទាហរណ៍៖ បុគ្គលិក Grab មកជួយនៅកម្មវិធី។"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

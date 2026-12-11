@@ -996,9 +996,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       <label class="ck"><input type="checkbox" id="r-rides"${d.ask_rides ? ' checked' : ''}> ${T('Ride discounts for your guests')}</label>
       <label class="ck"><input type="checkbox" id="r-app"${d.ask_app ? ' checked' : ''}> ${T('Promotion of your event in the Grab app')}</label>
       <div class="f"><label for="r-booth">${T('Booth fee for Grab to pay ($)')}</label><input id="r-booth" type="number" min="0" step="10" value="${esc(num(d.booth_fee))}"><span class="hint">${T("Leave 0 if you don't need it. Grab pays for the space directly.")}</span></div>
-    </div>
-    <div class="formsec"><h2>${T('Anything else')}</h2>
-      <div class="f"><label for="r-notes">${T('Notes for Grab')}</label><textarea id="r-notes" maxlength="1000" placeholder="${esc(T('For example, other support you want from Grab.'))}">${esc(d.notes)}</textarea></div>
+      <div class="f"><label for="r-notes">${T('Other support or notes for Grab (optional)')}</label><textarea id="r-notes" maxlength="1000" placeholder="${esc(T('For example, Grab staff to help at the event.'))}">${esc(d.notes)}</textarea></div>
     </div>
     <p class="err" id="err" role="alert"></p>
     <div class="row-end"><a class="btn" href="#">${T('Cancel')}</a><button class="btn main" type="submit">${ex ? T('Save and send') : T('Send request')}</button></div>
