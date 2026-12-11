@@ -153,9 +153,23 @@ exports.makeFake = function makeFake(db) {
         const ages = Array.isArray(r.age_groups) && r.age_groups.length ? r.age_groups.map(Number) : [];
         const agePts = ages.length ? (!ages.includes(0) ? 1 : ages.length === 1 ? 5 : ages.length === 2 ? 4 : 2) : (r.under25 != null ? +r.under25 : 2);
         const est = r.est_reach != null || r.est_rides != null;
-        const proofPts = est ? (r.est_reach != null ? 2 : 0) + (r.est_rides != null ? 2 : 0) + (r.doc_path || (Array.isArray(r.brand_images) && r.brand_images.length) ? 1 : 0) : (r.id ? (+r.proof || 0) : 0);
+        const hasProp = r.proposal && Array.isArray(r.proposal.packs) && r.proposal.packs.length > 0;
+        const p0 = hasProp ? r.proposal.packs[0] : null;
+        const proofPts = est
+          ? (r.est_reach != null ? 2 : 0) + (r.est_rides != null ? 2 : 0) + (r.doc_path || (Array.isArray(r.brand_images) && r.brand_images.length) ? 1 : 0)
+          : hasProp
+            ? ((p0 && p0.ben && p0.ben.usage && p0.ben.usage.pct != null) || r.attend_source != null ? 2 : 0)
+              + (Array.isArray(r.proposal.shared) && r.proposal.shared.length ? 2 : 0)
+              + (r.doc_path || r.attend_proof || r.pudo_plan || (Array.isArray(r.brand_images) && r.brand_images.length) ? 1 : 0)
+            : (r.id ? (+r.proof || 0) : 0);
         const VIS_PTS = [2, 1, 1, 1];
-        const visPts = Math.min(5, (r.visibility || []).reduce((t, i) => t + (VIS_PTS[+i] || 0), 0));
+        const visArr = Array.isArray(r.visibility) ? r.visibility.map(Number) : [];
+        let visPts = visArr.reduce((t, i) => t + (VIS_PTS[i] || 0), 0);
+        if (hasProp) {
+          if (!visArr.includes(0) && p0 && p0.ben && (p0.ben.social || p0.ben.passes || p0.ben.intro || (Array.isArray(p0.extra) && p0.extra.length))) visPts += 2;
+          if (r.pudo === 0 && !visArr.includes(3)) visPts += 1;
+        }
+        visPts = Math.min(5, visPts);
         const s = [(audPts + agePts) / 2, Math.min(5, (+r.parking || 0) + (+r.ends || 0)), proofPts, visPts];
         const w = (R.weights || [30, 25, 20, 25]).map(Number);
         const wsum = w.reduce((a, b) => a + b, 0) || 1;

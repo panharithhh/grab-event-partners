@@ -838,6 +838,10 @@ begin
     proof_pts := (case when r.est_reach is not null then 2 else 0 end)
                + (case when r.est_rides is not null then 2 else 0 end)
                + (case when coalesce(r.doc_path, '') <> '' or coalesce(array_length(r.brand_images, 1), 0) > 0 then 1 else 0 end);
+  elsif r.proposal is not null and jsonb_typeof(r.proposal->'packs') = 'array' and jsonb_array_length(r.proposal->'packs') > 0 then
+    proof_pts := (case when (r.proposal->'packs'->0->'ben'->'usage'->>'pct') is not null or r.attend_source is not null then 2 else 0 end)
+               + (case when jsonb_typeof(r.proposal->'shared') = 'array' and jsonb_array_length(r.proposal->'shared') > 0 then 2 else 0 end)
+               + (case when coalesce(r.doc_path, '') <> '' or coalesce(r.attend_proof, '') <> '' or coalesce(r.pudo_plan, '') <> '' or coalesce(array_length(r.brand_images, 1), 0) > 0 then 1 else 0 end);
   elsif r.id is not null then
     proof_pts := coalesce(r.proof, 0);
   end if;
@@ -846,6 +850,16 @@ begin
     foreach v in array r.visibility loop
       if v between 0 and 3 then vis_pts := vis_pts + vis_map[v + 1]; end if;
     end loop;
+  end if;
+  if r.proposal is not null and jsonb_typeof(r.proposal->'packs') = 'array' and jsonb_array_length(r.proposal->'packs') > 0 then
+    if not (0 = any(coalesce(r.visibility, '{}'::smallint[])))
+       and (r.proposal->'packs'->0->'ben' ? 'social' or r.proposal->'packs'->0->'ben' ? 'passes' or r.proposal->'packs'->0->'ben' ? 'intro'
+            or (jsonb_typeof(r.proposal->'packs'->0->'extra') = 'array' and jsonb_array_length(r.proposal->'packs'->0->'extra') > 0)) then
+      vis_pts := vis_pts + 2;
+    end if;
+    if r.pudo = 0 and not (3 = any(coalesce(r.visibility, '{}'::smallint[]))) then
+      vis_pts := vis_pts + 1;
+    end if;
   end if;
   vis_pts := least(5, vis_pts);
 
