@@ -1051,6 +1051,8 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     const custom = stdRows.slice(VIS.length).concat(rows.filter(r => r.custom));
     return { tiers, std, custom, note: extra.join('\n') };
   }
+  // The price of one tier, in dollars: what the organizer asks for that package.
+  const amtCellHtml = v => '<td class="pk-c" data-l="' + esc(T('Price ($)')) + '"><input type="number" class="pk-amt" min="0" step="10" inputmode="numeric" placeholder="0" aria-label="' + esc(T('Price ($)')) + '" value="' + esc(String(v || '').replace(/[^0-9.]/g, '')) + '"></td>';
   const visCellHtml = (checked, tierLabel) => '<td class="pk-c" data-l="' + esc(tierLabel || T('Package tier')) + '"><input type="checkbox" class="vis-cell"' + (checked ? ' checked' : '') + ' aria-label="' + esc(T('Included')) + '"></td>';
   function comboHtml(cls, opts, cur, ph, aria) {
     const isPreset = !cur || opts.includes(cur);
@@ -1067,15 +1069,16 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     '<td><button type="button" class="pk-del" aria-label="' + esc(T('Remove')) + '">&times;</button></td></tr>';
   function visTableHtml(d) {
     const p = parseBrandNote(d.brand_note, d.visibility);
-    const ths = p.tiers.map(t => '<th scope="col" class="pk-t"><div class="pk-th">' + comboHtml('pk-tier', TIER_OPTS, t.name, T('eg. In-Kind or Gold'), T('Package tier')) +
+    const ths = p.tiers.map(t => '<th scope="col" class="pk-t"><div class="pk-th">' + comboHtml('pk-tier', TIER_OPTS, t.name, T('Choose a tier'), T('Package tier')) +
       (p.tiers.length > 1 ? '<button type="button" class="pk-del" data-del-tier aria-label="' + esc(T('Remove')) + '">&times;</button>' : '') + '</div></th>').join('');
+    const amtRow = '<tr class="pk-val-row pk-amt-row"><td class="pk-val-lbl" data-l="">' + T('Price ($)') + '</td>' + p.tiers.map(t => amtCellHtml(t.value)).join('') + '<td></td></tr>';
     const benHead = '<tr class="pk-val-row"><td class="pk-val-lbl" data-l="">' + T('Benefits') + '</td>' +
       p.tiers.map(() => '<td></td>').join('') + '<td></td></tr>';
     const body = p.std.map((r, i) => visRowHtml(r.label, T(VIS_EX[i]), r.cols, i)).join('') +
       p.custom.map(r => visRowHtml(r.label, T('eg. Social media post'), r.cols, null)).join('');
     return '<fieldset id="r-vis">' +
       '<div class="scroll"><table class="stack packs"><thead><tr><th scope="col">' + T('Sponsorship packages') + '</th>' + ths + '<th aria-hidden="true"></th></tr></thead>' +
-      '<tbody>' + benHead + body + '</tbody></table></div>' +
+      '<tbody>' + amtRow + benHead + body + '</tbody></table></div>' +
       '<div class="pk-acts"><button class="btn small" type="button" id="r-add-row">' + T('+ Add row') + '</button>' +
       '<button class="btn small" type="button" id="r-add-tier">' + T('+ Add tier') + '</button></div></fieldset>';
   }
@@ -1154,17 +1157,18 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       return sel && sel.value === OTHER_VAL ? (inp ? inp.value.trim() : '') : (sel ? sel.value.trim() : '');
     };
     const readVis = () => {
-      const tiers = $$('#r-vis thead .pk-combo').map(el => ({ name: comboVal(el), value: '' }));
+      const amts = $$('#r-vis .pk-amt');
+      const tiers = $$('#r-vis thead .pk-combo').map((el, i) => { const a = amts[i] ? amts[i].value.trim() : ''; return { name: comboVal(el), value: a !== '' && +a >= 0 ? '$' + Math.round(+a) : '' }; });
       const bRows = $$('#r-vis tbody tr:not(.pk-val-row)');
       const vis = [];
       bRows.forEach(tr => {
         const std = tr.dataset.std;
         if (std != null && $$('.vis-cell', tr).some(c => c.checked)) vis.push(+std);
       });
-      const hasTable = tiers.some(t => t.name) || tiers.length > 1 || bRows.some(tr => tr.dataset.std == null || $('.pk-ben', tr).value.trim());
+      const hasTable = tiers.some(t => t.name || t.value) || tiers.length > 1 || bRows.some(tr => tr.dataset.std == null || $('.pk-ben', tr).value.trim());
       if (!hasTable) return { vis, note: '' };
       const tierLabels = tiers.map((t, i) => t.name || ('Package ' + (i + 1)));
-      const head = 'Packages: ' + tierLabels.join(' | ');
+      const head = 'Packages: ' + tierLabels.map((n, i) => n + (tiers[i].value ? ' (' + tiers[i].value + ')' : '')).join(' | ');
       const lines = [head];
       bRows.forEach(tr => {
         const label = $('.pk-ben', tr).value.trim();
@@ -1210,9 +1214,8 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     });
     $('#r-add-tier').addEventListener('click', () => {
       const thLast = $('thead tr th:last-child', visBox);
-      thLast.insertAdjacentHTML('beforebegin', '<th scope="col" class="pk-t"><div class="pk-th">' + comboHtml('pk-tier', TIER_OPTS, '', T('eg. In-Kind or Gold'), T('Package tier')) + '</div></th>');
-      const valLast = $('.pk-val-row td:last-child', visBox);
-      valLast.insertAdjacentHTML('beforebegin', '<td></td>');
+      thLast.insertAdjacentHTML('beforebegin', '<th scope="col" class="pk-t"><div class="pk-th">' + comboHtml('pk-tier', TIER_OPTS, '', T('Choose a tier'), T('Package tier')) + '</div></th>');
+      $$('.pk-val-row', visBox).forEach(tr => tr.lastElementChild.insertAdjacentHTML('beforebegin', tr.classList.contains('pk-amt-row') ? amtCellHtml('') : '<td></td>'));
       $$('tbody tr:not(.pk-val-row)', visBox).forEach(tr => {
         tr.lastElementChild.insertAdjacentHTML('beforebegin', visCellHtml(false));
       });

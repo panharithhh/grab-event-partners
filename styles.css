@@ -646,3 +646,7 @@ td .rov{font-size:16px}
 .two>.f{align-self:start}
 .join.dead{display:grid;gap:14px}
 .join.dead .once-bad{margin:0}
+.packs .pk-amt-row .pk-c input{text-align:left}
+.packs .pk-amt-row td.pk-c{text-align:left;padding-right:44px}
+.packs th.pk-t{min-width:210px}
+.packs .pk-tier-sel{padding-left:12px;padding-right:32px;background-position:right 12px center}

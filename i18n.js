@@ -501,7 +501,6 @@ window.EP_KM = {
   "Gold": "មាស",
   "Silver": "ប្រាក់",
   "Regular": "ធម្មតា",
-  "eg. In-Kind or Gold": "ឧទាហរណ៍ ជាសេវាកម្ម ឬ មាស",
   "Custom...": "ផ្សេងទៀត...",
   "Type tier name": "វាយឈ្មោះកម្រិត",
   "eg. Booth on main path": "ឧទាហរណ៍ ស្តង់នៅផ្លូវដើរសំខាន់",
@@ -641,7 +640,9 @@ window.EP_KM = {
   "Left": "នៅសល់",
   "Events in {month}": "ព្រឹត្តិការណ៍ក្នុងខែ{month}",
   "Nothing approved for events in {month} yet.": "មិនទាន់មានការអនុម័តសម្រាប់ព្រឹត្តិការណ៍ក្នុងខែ{month}នៅឡើយទេ។",
-  "Months ahead": "ខែខាងមុខ"
+  "Months ahead": "ខែខាងមុខ",
+  "Price ($)": "តម្លៃ ($)",
+  "Choose a tier": "ជ្រើសរើសកម្រិត"
 };
 
 /* Day and month names for dates, Sunday first and January first. */
