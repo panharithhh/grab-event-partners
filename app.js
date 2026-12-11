@@ -1424,7 +1424,7 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
   </div>
   <div class="qact">
     <div class="ai ai-${p.act}"><span class="ai-k">${T('AI suggestion')}</span><p>${esc(p.text)}</p></div>
-    <div class="acts">${['approve', 'info', 'decline'].map(a => '<button type="button" class="act act-' + a + (a === p.act ? ' pick' : '') + '" data-decide="' + esc(r.id) + '" data-act="' + a + '"><span>' + ACT[a]() + '</span>' + (a === p.act ? '<em>' + T('AI pick') + '</em>' : '') + '</button>').join('')}</div>
+    <div class="acts">${['approve', 'info', 'decline'].map(a => '<button type="button" class="act act-' + a + (a === p.act ? ' pick' : '') + '" data-decide="' + esc(r.id) + '" data-act="' + a + '"><span>' + ACT[a]() + '</span></button>').join('')}</div>
   </div>
 </article>`;
   }

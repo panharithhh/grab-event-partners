@@ -489,7 +489,6 @@ window.EP_KM = {
   "Score {s}, within budget, {n} people expected.": "ពិន្ទុ {s} នៅក្នុងថវិកា រំពឹងថាមានមនុស្ស {n} នាក់។",
   "Score {s}, close to the review line of {l}. Ask for more proof that many people will see Grab.": "ពិន្ទុ {s} ជិតដល់កម្រិតពិនិត្យ {l}។ សូមសុំភស្តុតាងបន្ថែមថា មនុស្សច្រើននឹងឃើញ Grab។",
   "Send to the organizer": "ផ្ញើទៅអ្នករៀបចំ",
-  "AI pick": "AI ជ្រើស",
   "The organizer gets a button to edit request {c} and send it again.": "អ្នករៀបចំនឹងទទួលបានប៊ូតុង ដើម្បីកែសំណើ {c} ហើយផ្ញើវាម្តងទៀត។",
   "Terms and conditions": "លក្ខខណ្ឌ",
   "Approved: up to {m} in support, including the booth fee. Grab looks forward to your event.": "បានអនុម័ត៖ ការគាំទ្ររហូតដល់ {m} រួមទាំងថ្លៃស្តង់។ Grab ទន្ទឹងរង់ចាំព្រឹត្តិការណ៍របស់អ្នក។",
