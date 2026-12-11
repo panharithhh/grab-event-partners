@@ -28,12 +28,14 @@ function seed() {
     const id = crypto.randomUUID();
     db.requests.push({ id, code: id.replace(/-/g, '').slice(0, 8).toUpperCase(), organizer_id: ids[org], created_at: now, name, event_type: type, event_date: day(days), venue, in_area: area, rival_sponsor: rival, people, audience: aud, under25: u25, parking: park, ends, proof, visibility: vis, promotion: pro, ask_rides: true, booth_fee: booth, ask_pickup: false, ask_app: app, proof_link: '', notes: '', status, decision_note: note, approved_amount: amount, reviewed_at: status === 'submitted' ? null : days < 0 ? new Date(Date.now() + (days - 42) * 864e5).toISOString() : now, result_rides: rides, result_new_users: newu, result_spent: spent });
   };
-  R('tech','Campus Tech Fair',0,42,'Campus Hall A',true,false,3000,5,4,3,1,5,[0,1,2],[0,1,2,3],300,false,'approved','Approved',975,null,null,null);
-  R('river','Riverside Concert Night',1,56,'Riverside Park stage',true,false,6000,4,4,3,2,5,[0,2],[0,1],0,true,'submitted','',null,null,null,null);
+  // The budget is per month of the event, so the events that share the budget sit in one month, two months ahead.
+  const inM2 = n => { const t = new Date(); const a = new Date(t.getFullYear(), t.getMonth(), t.getDate()), b = new Date(t.getFullYear(), t.getMonth() + 2, n); return Math.round((b - a) / 864e5); };
+  R('tech','Campus Tech Fair',0,inM2(2),'Campus Hall A',true,false,3000,5,4,3,1,5,[0,1,2],[0,1,2,3],300,false,'approved','Approved',975,null,null,null);
+  R('river','Riverside Concert Night',1,inM2(12),'Riverside Park stage',true,false,6000,4,4,3,2,5,[0,2],[0,1],0,true,'submitted','',null,null,null,null);
   db.requests[db.requests.length - 1].travel_note = 'The last bus leaves before the show ends.';
   Object.assign(db.requests[db.requests.length - 1], { doc_path: 'org/concert-plan.pdf', doc_name: 'Concert plan.pdf' });
-  R('eng','English Speech Final',0,45,'Youth Center',true,false,1200,5,5,2,0,4,[1,2],[1,3],0,false,'info','Please share your registration list.',null,null,null,null);
-  R('market','City Food and Craft Market',4,49,'Old market square',true,false,5000,3,2,2,1,1,[0,2,3],[1,2],150,false,'submitted','',null,null,null,null);
+  R('eng','English Speech Final',0,inM2(5),'Youth Center',true,false,1200,5,5,2,0,4,[1,2],[1,3],0,false,'info','Please share your registration list.',null,null,null,null);
+  R('market','City Food and Craft Market',4,inM2(8),'Old market square',true,false,5000,3,2,2,1,1,[0,2,3],[1,2],150,false,'submitted','',null,null,null,null);
   R('cars','Family Car Show',5,35,'Exhibition ground',true,false,4000,0,1,0,1,3,[0,1,2,3],[1,2,3],500,true,'submitted','',null,null,null,null);
   R('founders','Startup Pitch Night',2,18,'Innovation hub',true,false,1500,4,4,2,2,4,[1,2],[1,3],0,false,'submitted','',null,null,null,null);
   R('sports','Campus Sports Day',3,40,'Sports field',true,true,2500,5,5,2,0,4,[0],[0,1],0,false,'submitted','',null,null,null,null);
@@ -262,8 +264,9 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('staff have a History tab and no admin tabs', [...d.querySelectorAll('.tabs a')].map(a => a.getAttribute('href')).join() === '#grab/queue,#grab/messages,#grab/all,#grab/organizers,#grab/budget,#grab/rules,#grab/history', [...d.querySelectorAll('.tabs a')].map(a => a.getAttribute('href')).join());
   const kpis = () => [...d.querySelectorAll('.top .kpi')].map(k => k.textContent.replace(/\s+/g, ' ').trim()).join(' / ');
   const month = new Date().toLocaleDateString('en-GB', { month: 'long' });
-  check('staff header shows only the month budget and what was spent', kpis() === '$2,000budget for ' + month + ' / $975spent in ' + month && !d.querySelector('.find'), kpis());
-  check('budget bar shows the share spent', d.querySelector('.top .seg2').style.width === '48.75%', d.querySelector('.top .seg2').style.width);
+  const m2d = new Date(new Date().getFullYear(), new Date().getMonth() + 2, 1), m2 = m2d.toLocaleDateString('en-GB', { month: 'long' }) + (m2d.getFullYear() !== new Date().getFullYear() ? ' ' + m2d.getFullYear() : '');
+  check('staff header shows the budget for this month and what is approved for this month\'s events', kpis() === '$2,000budget for ' + month + ' / $0approved for ' + month + ' events' && !d.querySelector('.find'), kpis());
+  check('budget bar shows the share approved for this month\'s events', d.querySelector('.top .seg2').style.width === '0%', d.querySelector('.top .seg2').style.width);
   const q1 = [...d.querySelectorAll('.qcard')];
   check('queue has 2 cards, concert first', q1.length === 2 && q1[0].querySelector('h3').textContent === 'Riverside Concert Night', q1.map(x => x.querySelector('h3').textContent).join(', '));
   check('a request Grab asked about waits in its own section, not counted', [...d.querySelectorAll('.sec-head h2')].some(h => h.textContent === 'Waiting for the organizer') && q1[1].closest('.cards').previousElementSibling.textContent.startsWith('Waiting for the organizer'));
@@ -290,7 +293,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   q1[0].querySelector('[data-act=approve]').click(); await sleep(30);
   dec = d.getElementById('decide'); df = dec.querySelector('form');
   check('Approve shows the amount, the terms and the default message', !!dec.querySelector('.dterms .pass') && df.elements.amount.value === '1025' && df.elements.note.value === 'Approved: up to $1,025 in support. Grab looks forward to your event.' && txt(dec, '[data-go]') === 'Approve' && txt(dec, '#decT') === 'Approve Riverside Concert Night', df.elements.note.value);
-  check('the amount box says what was asked and what is left this month', txt(dec, '[data-for=approve] .hint') === 'Asks for $1,350. $1,025 is left this month.', txt(dec, '[data-for=approve] .hint'));
+  check('the amount box says what was asked and what is left for the event\'s month', txt(dec, '[data-for=approve] .hint') === 'Asks for $1,350. $1,025 is left for events in ' + m2 + '.', txt(dec, '[data-for=approve] .hint'));
   const passFacts = [...dec.querySelectorAll('.pass-facts div')].map(x => txt(x, 'dt') + '=' + txt(x, 'dd'));
   check('the terms pass shows the event, the organizer and the amount', txt(dec, '.pass-ev b') === 'Riverside Concert Night' && txt(dec, '.pass-ev span:last-child') === 'Riverside Live' && txt(dec, '.pass-amt b') === '$1,025' && passFacts.includes('Venue=Riverside Park stage') && passFacts.includes('Event type=Concert or festival') && passFacts.includes('Parking=Very hard, or no parking') && passFacts.some(x => x.startsWith('Contact=Contact Riverside Live')) && passFacts.includes('Likely mobility demand=The last bus leaves before the show ends.'), passFacts.join(' | '));
   const passCols = [...dec.querySelectorAll('.pass-x h5')].map(h => h.textContent);
@@ -367,15 +370,16 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('the database refuses a rule change from Grab staff', db.rules[0].review_line === 60);
   await go(w, '#grab/budget');
   const bins = [...d.querySelectorAll('.budget .insight .card')].map(c => c.textContent);
-  check('budget tab shows budget, spent and left', bins.join(' / ') === '$2,000budget for ' + month + ' / $2,000spent in ' + month + ' / $0left in ' + month, bins.join(' / '));
-  check('budget tab lists this month\'s approvals', [...d.querySelectorAll('.budget tbody tr b')].map(b => b.textContent).join(', ') === 'Riverside Concert Night, Campus Tech Fair' && txt(d, '.budget tfoot .n') === '$2,000', [...d.querySelectorAll('.budget tbody tr')].map(r => r.textContent).join(' | '));
+  check('budget tab shows budget, approved and left for this month\'s events', bins.join(' / ') === '$2,000budget for ' + month + ' / $0approved for ' + month + ' events / $2,000left in ' + month, bins.join(' / '));
+  const aheadRow = [...d.querySelectorAll('.budget tbody tr')].find(r => r.querySelector('b') && r.querySelector('b').textContent === m2);
+  check('budget tab shows each month ahead, with the approvals for events in that month', !!aheadRow && [...aheadRow.querySelectorAll('td.n')].map(t => t.textContent).join() === '$2,000,$0', [...d.querySelectorAll('.budget tbody tr')].map(r => r.textContent).join(' | '));
   check('budget example shows the cost of 1,000 people', txt(d, '#bEx').includes('about 75 guests') && txt(d, '#bEx').includes('150 rides') && txt(d, '#bEx').includes('$225'), txt(d, '#bEx'));
   const bf = d.getElementById('fBudget');
   bf.elements.budget.value = '15000';
   submit(w, bf); await sleep(200);
   check('budget save', db.rules[0].budget === 15000 && db.rules[0].review_line === 60, db.rules[0].budget + ' ' + db.rules[0].review_line);
   await go(w, '#grab/queue');
-  check('header after rules change', kpis() === '$15,000budget for ' + month + ' / $2,000spent in ' + month, kpis());
+  check('header after rules change', kpis() === '$15,000budget for ' + month + ' / $0approved for ' + month + ' events', kpis());
   // The history: who did what, newest first.
   await go(w, '#grab/history');
   const hist = rowsOf(d);

@@ -171,10 +171,18 @@
   };
 
   const wsum = () => S.rules.weights.reduce((a, b) => a + num(b), 0) || 1;
-  // The budget is per month. It is used by the approvals made since the 1st of this month, whatever the event date.
-  const monthStart = () => { const d = today(); d.setDate(1); return d; };
-  const spentThisMonth = () => S.reqs.filter(r => r.status === 'approved' && r.reviewed_at && new Date(r.reviewed_at) >= monthStart()).reduce((t, r) => t + num(r.approved_amount), 0);
-  const monthName = () => { const d = new Date(); return LANG === 'km' && KD ? KD.months[d.getMonth()] : d.toLocaleDateString('en-GB', { month: 'long' }); };
+  // The budget is per month of the event: support approved for an event comes out of the budget of the month the
+  // event happens in, whenever it was approved. A month is 'YYYY-MM'.
+  const monthOf = d => String(d || '').slice(0, 7);
+  const thisMonth = () => { const d = today(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+  const spentFor = key => S.reqs.filter(r => r.status === 'approved' && monthOf(r.event_date) === key).reduce((t, r) => t + num(r.approved_amount), 0);
+  const spentThisMonth = () => spentFor(thisMonth());
+  const leftFor = key => Math.max(0, num(S.rules.budget) - spentFor(key));
+  // The month's name, with the year when it is not this year.
+  const monthName = (key = thisMonth()) => {
+    const [y, m] = key.split('-').map(Number), d = new Date(y, m - 1, 1), yr = y !== today().getFullYear() ? ' ' + y : '';
+    return (LANG === 'km' && KD ? KD.months[m - 1] : d.toLocaleDateString('en-GB', { month: 'long' })) + yr;
+  };
   const pts = (list, idx) => Math.min(5, (idx || []).reduce((t, i) => t + (list[i] ? list[i][1] : 0), 0));
   function calc(r) {
     const R = S.rules;
@@ -214,13 +222,15 @@
     const fail = rows.filter(x => x.c.fi >= 0).sort((a, b) => a.c.dt - b.c.dt);
     const budget = num(R.budget);
     const committed = spentThisMonth();
-    let left = Math.max(0, budget - committed);
+    // Each event draws on the budget of its own month, from the top of the list down.
+    const left = {};
     for (const x of pass) {
-      x.sugg = 0;
+      x.sugg = 0; x.month = monthOf(x.q.event_date);
       if (x.q.status === 'approved' || x.q.status === 'declined') { x.st = x.q.status; continue; }
       if (x.c.score >= line) {
-        const a = Math.min(x.c.cost, left);
-        left -= a; x.sugg = a;
+        if (!(x.month in left)) left[x.month] = leftFor(x.month);
+        const a = Math.min(x.c.cost, left[x.month]);
+        left[x.month] -= a; x.sugg = a;
         x.st = a >= x.c.cost ? 'fund' : a > 0 ? 'part' : 'wait';
       } else x.st = 'kit';
     }
@@ -1360,7 +1370,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
   <h1 class="sr">${T('Partnership review')}</h1>
   <div class="kpis">
     <div class="kpi"><b class="num">${money(rk.budget)}</b><span>${T('budget for {month}', { month: esc(monthName()) })}</span></div>
-    <div class="kpi${over ? ' over' : ''}"><b class="num">${money(spent)}</b><span>${T('spent in {month}', { month: esc(monthName()) })}</span></div>
+    <div class="kpi${over ? ' over' : ''}"><b class="num">${money(spent)}</b><span>${T('approved for {month} events', { month: esc(monthName()) })}</span></div>
     <div class="meter"><div class="mbar${over ? ' over' : ''}" role="img" aria-label="${esc(T('{a} spent of {b}', { a: money(spent), b: money(rk.budget) }))}"><span class="seg2" style="width:${used}%"></span></div></div>
   </div>
 </div></section>
@@ -1489,13 +1499,13 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
       '<ol class="tlist">' + TERMS.filter((t, i) => i !== 2 || gets.length).map(t => '<li>' + T(t) + '</li>').join('') + '</ol></div>';
   }
   function aiPick(x) {
-    const s = x.c.score, left = money(x.sugg);
-    const ask = x.st === 'part' ? T('Thank you for your request. Grab can support up to {m} this month. Please lower your ask to {m} and send your request again.', { m: left })
-      : x.st === 'wait' ? T('Thank you for your request. The budget for this month is used up. Please move your ask to next month or make it smaller, then send your request again.')
+    const s = x.c.score, left = money(x.sugg), month = esc(monthName(x.month || monthOf(x.q.event_date)));
+    const ask = x.st === 'part' ? T('Thank you for your request. Grab can support up to {m} for events in {month}. Please lower your ask to {m} and send your request again.', { m: left, month })
+      : x.st === 'wait' ? T('Thank you for your request. The budget for events in {month} is used up. Please make your ask smaller, then send your request again.', { month })
       : T('Thank you for your request. Please tell us how people will see Grab at your event, and add photos or links from your past events. Then send your request again.');
-    if (x.st === 'wait') return s < 70 ? { act: 'decline', ask, text: T('Score {s}. No budget is left this month, and the plan is not strong enough to wait.', { s }) }
-      : { act: 'info', ask, text: T('Good event, score {s}, but no budget is left this month.', { s }) };
-    if (x.st === 'part') return { act: 'info', ask, text: T('Good event, score {s}, but it asks for {c} and only {m} is left this month.', { s, c: money(x.c.cost), m: left }) };
+    if (x.st === 'wait') return s < 70 ? { act: 'decline', ask, text: T('Score {s}. No budget is left for {month}, and the plan is not strong enough to wait.', { s, month }) }
+      : { act: 'info', ask, text: T('Good event, score {s}, but no budget is left for {month}.', { s, month }) };
+    if (x.st === 'part') return { act: 'info', ask, text: T('Good event, score {s}, but it asks for {c} and only {m} is left for {month}.', { s, c: money(x.c.cost), m: left, month }) };
     if (s >= 75) return { act: 'approve', ask, text: T('Score {s}, within budget, {n} people expected.', { s, n: fmt(x.q.people) }) };
     return { act: 'info', ask, text: T('Score {s}, close to the review line of {l}. Ask for more proof that many people will see Grab.', { s, l: num(S.rules.review_line) }) };
   }
@@ -1507,10 +1517,10 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
     const GO = { approve: org.verified ? T('Approve') : T('Verify and approve'), info: T('Send to the organizer'), decline: T('Decline') };
     const TITLE = { approve: T('Approve {e}', { e: esc(r.name) }), info: T('Ask for details about {e}', { e: esc(r.name) }), decline: T('Decline {e}', { e: esc(r.name) }) };
     const WHY = { approve: T('Why approve?'), info: T('Why ask? (optional)'), decline: T('Why decline?') };
-    const left = Math.max(0, num(S.rules.budget) - spentThisMonth());
+    const evMonth = monthOf(r.event_date), left = leftFor(evMonth);
     d.innerHTML = `<form novalidate>
 <div class="dhead"><h2 id="decT">${TITLE[act]}</h2><p class="meta">${T('{org}, {date} ({when}), {people} expected', { org: esc(org.org_name || ''), date: esc(fdate(r.event_date)), when: when(x.c.dt), people: fmt(r.people) })}</p></div>
-${act === 'approve' ? `<div class="f" data-for="approve"><label for="d-amount">${T('Amount to approve ($)')}</label><input id="d-amount" type="number" min="0" step="10" name="amount" value="${Math.round(x.sugg || 0)}"><span class="hint">${T('Asks for {c}. {l} is left this month.', { c: money(x.c.cost), l: money(left) })}</span></div>` : ''}
+${act === 'approve' ? `<div class="f" data-for="approve"><label for="d-amount">${T('Amount to approve ($)')}</label><input id="d-amount" type="number" min="0" step="10" name="amount" value="${Math.round(x.sugg || 0)}"><span class="hint">${T('Asks for {c}. {l} is left for events in {month}.', { c: money(x.c.cost), l: money(left), month: esc(monthName(evMonth)) })}</span></div>` : ''}
 <div class="f"><label for="d-reason">${WHY[act]}</label><textarea id="d-reason" name="reason" maxlength="500"></textarea><span class="hint">${T('Only Grab staff see this.')}</span></div>
 <div class="f"><label for="d-note">${act === 'decline' ? T('Message to the organizer (optional)') : T('Message to the organizer')}</label><textarea id="d-note" name="note" maxlength="600"></textarea>${act === 'info' ? '<span class="hint" data-for="info">' + T('The organizer gets a button to edit request {c} and send it again.', { c: esc(r.code || '') }) + '</span>' : ''}</div>
 ${act === 'approve' ? `<section class="dterms" data-for="approve"><div><h3>${T('Terms and conditions')}</h3><p class="meta">${T('The organizer gets these terms with your message.')}</p></div><div data-terms></div></section>` : ''}
@@ -1670,25 +1680,30 @@ ${admin ? '<p class="err" id="err" role="alert"></p><div class="row-end"><button
     });
   }
 
-  // Budget: the money Grab gives each month, what was approved this month, and the numbers behind each cost estimate.
+  // Budget: the money Grab gives each month, what is approved for events in this month and the months ahead.
   function tabBudget(el) {
     const R = S.rules, month = esc(monthName()), spent = spentThisMonth(), left = num(R.budget) - spent;
-    const done = S.reqs.filter(r => r.status === 'approved' && r.reviewed_at && new Date(r.reviewed_at) >= monthStart())
-      .sort((a, b) => new Date(b.reviewed_at) - new Date(a.reviewed_at));
-    const H = { e: T('Event'), o: T('Organizer'), d: T('Approved on'), a: T('Amount') };
+    const done = S.reqs.filter(r => r.status === 'approved' && monthOf(r.event_date) === thisMonth())
+      .sort((a, b) => String(a.event_date).localeCompare(String(b.event_date)));
+    const H = { e: T('Event'), o: T('Organizer'), d: T('Event date'), a: T('Amount') };
+    // This month and the next five: what is approved for the events in each, and what is left.
+    const ahead = [...Array(6)].map((_, i) => { const d = today(); d.setDate(1); d.setMonth(d.getMonth() + i); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); });
+    const HM = { m: T('Month of the event'), a: T('Approved'), l: T('Left') };
     el.innerHTML = `<div class="sec-head"><h2 class="sr">${T('Budget')}</h2><p class="meta">${T('Set how much Grab gives each month. The Event Partner team sets the ride costs in the scoring rules.')}</p></div>
 <div class="budget">
   <div>
     <div class="insight">
       <div class="card"><b>${money(R.budget)}</b>${T('budget for {month}', { month })}</div>
-      <div class="card"><b>${money(spent)}</b>${T('spent in {month}', { month })}</div>
+      <div class="card"><b>${money(spent)}</b>${T('approved for {month} events', { month })}</div>
       <div class="card${left < 0 ? ' over' : ''}"><b>${money(Math.abs(left))}</b>${left < 0 ? T('over the budget') : T('left in {month}', { month })}</div>
     </div>
-    <h3>${T('Approved in {month}', { month })}</h3>
+    <h3>${T('Events in {month}', { month })}</h3>
     ${done.length ? '<div class="scroll"><table class="stack"><thead><tr><th>' + H.e + '</th><th>' + H.o + '</th><th>' + H.d + '</th><th class="n">' + H.a + '</th></tr></thead><tbody>' +
-      done.map(r => '<tr><td data-l="' + esc(H.e) + '"><b>' + esc(r.name) + '</b></td><td data-l="' + esc(H.o) + '">' + esc(orgOf(r.organizer_id).org_name || '') + '</td><td data-l="' + esc(H.d) + '">' + esc(shortDay(r.reviewed_at)) + '</td><td class="n" data-l="' + esc(H.a) + '">' + money(r.approved_amount) + '</td></tr>').join('') +
+      done.map(r => '<tr><td data-l="' + esc(H.e) + '"><b>' + esc(r.name) + '</b></td><td data-l="' + esc(H.o) + '">' + esc(orgOf(r.organizer_id).org_name || '') + '</td><td data-l="' + esc(H.d) + '">' + esc(fdate(r.event_date)) + '</td><td class="n" data-l="' + esc(H.a) + '">' + money(r.approved_amount) + '</td></tr>').join('') +
       '</tbody><tfoot><tr><td data-l="">' + T('Total') + '</td><td></td><td></td><td class="n" data-l="' + esc(T('Total')) + '">' + money(spent) + '</td></tr></tfoot></table></div>'
-      : '<div class="empty">' + T('Nothing approved this month yet.') + '</div>'}
+      : '<div class="empty">' + T('Nothing approved for events in {month} yet.', { month }) + '</div>'}
+    <h3>${T('Months ahead')}</h3>
+    <div class="scroll"><table class="stack"><thead><tr><th>${HM.m}</th><th class="n">${HM.a}</th><th class="n">${HM.l}</th></tr></thead><tbody>${ahead.map(k => { const sp = spentFor(k), lf = num(R.budget) - sp; return '<tr><td data-l="' + esc(HM.m) + '"><b>' + esc(monthName(k)) + '</b></td><td class="n" data-l="' + esc(HM.a) + '">' + money(sp) + '</td><td class="n' + (lf < 0 ? ' over' : '') + '" data-l="' + esc(HM.l) + '">' + (lf < 0 ? '-' : '') + money(Math.abs(lf)) + '</td></tr>'; }).join('')}</tbody></table></div>
   </div>
   <form id="fBudget" class="card" novalidate>
     <h3>${T('Budget settings')}</h3>
