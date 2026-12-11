@@ -26,7 +26,6 @@ window.EP_KM = {
   "Community market": "ផ្សារសហគមន៍",
   "Car or motor show": "ពិព័រណ៍រថយន្ត ឬម៉ូតូ",
   "Other": "ផ្សេងៗ",
-  "Easy and free": "ងាយស្រួល និងឥតគិតថ្លៃ",
   "Before 6 pm": "មុនម៉ោង 6 ល្ងាច",
   "6 to 9 pm": "ម៉ោង 6 ល្ងាច ដល់ 9 យប់",
   "After 9 pm": "ក្រោយម៉ោង 9 យប់",
@@ -38,7 +37,6 @@ window.EP_KM = {
   "Audience fit": "ភាពស័ក្តិសមនៃអ្នកចូលរួម",
   "Form: who attends and the age mix. Check photos from past events.": "ទម្រង់៖ អ្នកចូលរួម និងក្រុមអាយុ។ ពិនិត្យរូបថតពីព្រឹត្តិការណ៍មុនៗ។",
   "Likely mobility demand": "តម្រូវការធ្វើដំណើរដែលរំពឹងទុក",
-  "Parking is very hard and it ends after 9 pm": "ចំណតពិបាកខ្លាំង ហើយបញ្ចប់ក្រោយម៉ោង 9 យប់",
   "Form: parking and end time. Check Google Maps or visit.": "ទម្រង់៖ ចំណត និងម៉ោងបញ្ចប់។ ពិនិត្យ Google Maps ឬទៅមើលផ្ទាល់។",
   "Measurable value": "តម្លៃដែលអាចវាស់វែងបាន",
   "Brand visibility": "ការបង្ហាញម៉ាកយីហោ",
@@ -587,11 +585,8 @@ window.EP_KM = {
   "How guests get there": "ភ្ញៀវធ្វើដំណើរមកដោយរបៀបណា",
   "Anything else about your guests? (optional)": "មានអ្វីផ្សេងទៀតអំពីភ្ញៀវរបស់អ្នកទេ? (មិនចាំបាច់)",
   "For example: a university club with 3,000 members.": "ឧទាហរណ៍៖ ក្លឹបសាកលវិទ្យាល័យដែលមានសមាជិក 3,000 នាក់។",
-  "Is it easy to park near the venue?": "តើងាយស្រួលចតរថយន្តនៅជិតទីកន្លែងដែរឬទេ?",
   "Anything else about how guests get there? (optional)": "មានអ្វីផ្សេងទៀតអំពីរបៀបដែលភ្ញៀវធ្វើដំណើរមកទេ? (មិនចាំបាច់)",
   "For example: no bus stop nearby, or guests go home after midnight.": "ឧទាហរណ៍៖ គ្មានចំណតឡានក្រុងនៅជិត ឬភ្ញៀវត្រឡប់ទៅផ្ទះក្រោយពាក់កណ្តាលអធ្រាត្រ។",
-  "Some parking, but not much": "មានកន្លែងចតខ្លះ ប៉ុន្តែមិនច្រើន",
-  "Very hard, or no parking": "ពិបាកខ្លាំង ឬគ្មានកន្លែងចត",
   "What you give Grab": "អ្វីដែលអ្នកផ្តល់ជូន Grab",
   "Where people will see Grab": "កន្លែងដែលមនុស្សនឹងឃើញ Grab",
   "Photos of where Grab will be seen (optional)": "រូបថតកន្លែងដែលមនុស្សនឹងឃើញ Grab (មិនចាំបាច់)",
@@ -703,7 +698,13 @@ window.EP_KM = {
   "Fill in the boxes under \"How do you know how many people will come?\".": "សូមបំពេញប្រអប់នៅក្រោម \"តើអ្នកដឹងដោយរបៀបណាថាមានមនុស្សប៉ុន្មាននាក់នឹងមក?\"។",
   "Tick what you need, or add a booth price.": "សូមធីកអ្វីដែលអ្នកត្រូវការ ឬបញ្ចូលតម្លៃស្តង់។",
   "Time": "ម៉ោង",
-  "Grab asked for more details. You can still approve or decline now.": "Grab បានស្នើសុំព័ត៌មានបន្ថែម។ អ្នកនៅតែអាចយល់ព្រម ឬបដិសេធឥឡូវនេះបាន។"
+  "Grab asked for more details. You can still approve or decline now.": "Grab បានស្នើសុំព័ត៌មានបន្ថែម។ អ្នកនៅតែអាចយល់ព្រម ឬបដិសេធឥឡូវនេះបាន។",
+  "Sufficient parking expected": "រំពឹងថាមានចំណតគ្រប់គ្រាន់",
+  "Limited parking": "ចំណតមានកំណត់",
+  "Big on-site parking": "មានចំណតធំនៅនឹងកន្លែង",
+  "What is parking availability like?": "តើចំណតរថយន្តមានលក្ខណៈយ៉ាងណា?",
+  "Choose the parking.": "សូមជ្រើសរើសចំណត។",
+  "Limited parking and it ends after 9 pm": "ចំណតមានកំណត់ ហើយបញ្ចប់ក្រោយម៉ោង 9 យប់"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

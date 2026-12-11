@@ -56,7 +56,7 @@ create table public.requests (
   people integer not null check (people between 1 and 1000000),
   audience smallint not null check (audience between 0 and 5),
   under25 smallint not null check (under25 in (1, 2, 4, 5)),
-  parking smallint not null check (parking in (0, 2, 3)),
+  parking smallint not null check (parking between 0 and 3),  -- 0 big on-site, 1 sufficient, 2 not sure yet, 3 limited
   ends smallint not null check (ends between 0 and 2),
   proof smallint not null check (proof in (0, 1, 2, 3, 4, 5)), -- 2: a walk-in event with no registration
   visibility smallint[] not null default '{}' check (visibility <@ array[0,1,2,3]::smallint[]),

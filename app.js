@@ -159,7 +159,8 @@
     N('Ratanak Kiri'), N('Serei Saophoan'), N('Stung Treng'), N('Takeo')];
   const OTHER_CITY = 'other';
   const cityName = c => (!c ? '' : c === OTHER_CITY ? T('Another city') : T(c));
-  const PARK = [[N('Easy and free'), 0], [N('Some parking, but not much'), 2], [N('Very hard, or no parking'), 3]];
+  // The number is the parking points: harder parking means more guests take a ride. Big parking on site is 0.
+  const PARK = [[N('Sufficient parking expected'), 1], [N('Limited parking'), 3], [N('Big on-site parking'), 0], [N('Not sure yet'), 2]];
   // When the event ends sets the late-night points: before 6 pm, 6 to 9 pm, after 9 pm or after midnight.
   const endsOf = (t, ex) => { if (!t) return ex ? num(ex.ends) : 0; const [h, m] = t.split(':').map(Number); return h < 6 ? 2 : h < 18 ? 0 : (h < 21 || (h === 21 && !m)) ? 1 : 2; };
   const END = [[N('Before 6 pm'), 0], [N('6 to 9 pm'), 1], [N('After 9 pm'), 2]];
@@ -176,7 +177,7 @@
   // The last item is the organizer's optional free-text field for that question. It does not change the score.
   const QS = [
     [N('Audience fit'), N('Mostly students, and most guests are 15 to 24'), N('Form: who attends and the age mix. Check photos from past events.'), 'audience_note'],
-    [N('Likely mobility demand'), N('Parking is very hard and it ends after 9 pm'), N('Form: parking and end time. Check Google Maps or visit.'), 'travel_note'],
+    [N('Likely mobility demand'), N('Limited parking and it ends after 9 pm'), N('Form: parking and end time. Check Google Maps or visit.'), 'travel_note'],
     [N('Measurable value'), N('Estimates of people who see Grab and Grab rides, and a PDF or photos'), N('The estimates before the event, and the ride numbers after it.'), 'measure_note'],
     [N('Brand visibility'), N('Booth on the main path, stage slot, logo and a pickup point'), N('The sponsor package and the site map.'), 'brand_note']
   ];
@@ -1112,7 +1113,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
   function renderForm(id) {
     const ex = id ? S.reqs.find(r => r.id === id) : null;
     if (id && (!ex || ex.status !== 'info')) { toast(T('This request can no longer be edited.'), true); location.hash = ''; return; }
-    const d = ex || { name: '', event_type: 0, event_date: inDays(42), end_date: '', city: '', venue: '', in_area: true, rival_sponsor: false, people: 1000, audience_groups: [1], attend_source: null, attend_info: {}, main_group: null, main_share: null, intl: null, minors: null, age_groups: [0], travel_modes: [], under25: 4, parking: 2, ends: 1, proof: 4, visibility: [0], ask_rides: true, booth_fee: 0, ask_app: false, proof_link: '', notes: '' };
+    const d = ex || { name: '', event_type: 0, event_date: inDays(42), end_date: '', city: '', venue: '', in_area: true, rival_sponsor: false, people: 1000, audience_groups: [1], attend_source: null, attend_info: {}, main_group: null, main_share: null, intl: null, minors: null, age_groups: [0], travel_modes: [], under25: 4, parking: null, ends: 1, proof: 4, visibility: [0], ask_rides: true, booth_fee: 0, ask_app: false, proof_link: '', notes: '' };
     const parsedBrand = parseBrandNote(d.brand_note, d.visibility);
     const sub = ex && ex.status === 'info' && ex.decision_note ? T('Grab asked: {q}', { q: esc(ex.decision_note) }) : T('Takes about five minutes.');
     // One form section per scored question: its title and an optional free-text box. Organizers never see the points.
@@ -1174,7 +1175,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     <div class="formsec">${secHead(1)}
       <fieldset class="f" id="r-travel"><legend>${T('How do your guests travel there? (optional)')}</legend><span class="hint above">${T('Tick all that apply.')}</span><div class="ckgrid">${TRAVEL.map((o, i) => box('travel', i, o, d.travel_modes)).join('')}</div></fieldset>
       <div class="two">
-        <div class="f"><label for="r-park" class="req">${T('Is it easy to park near the venue?')}</label><select id="r-park">${PARK.map(o => opt(o[1], T(o[0]), d.parking)).join('')}</select></div>
+        <div class="f"><label for="r-park" class="req">${T('What is parking availability like?')}</label><select id="r-park">${opt('', T('Choose'), d.parking == null ? '' : d.parking)}${PARK.map(o => opt(o[1], T(o[0]), d.parking == null ? '' : d.parking)).join('')}</select></div>
       </div>
       ${noteBox(1, T('Anything else about how guests get there? (optional)'), T('For example: no bus stop nearby, or guests go home after midnight.'))}
     </div>
@@ -1251,7 +1252,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         main_group: val('r-main') === '' ? null : +val('r-main'),
         main_share: val('r-main') === '' || +val('r-main') >= MAIN_MIXED || val('r-share') === '' ? null : +val('r-share'),
         intl: val('r-intl') === '' ? null : +val('r-intl'), minors: val('r-minors') === '' ? null : +val('r-minors'), age_groups: $$('#r-ages input:checked').map(c => +c.value),
-        travel_modes: $$('#r-travel input:checked').map(c => +c.value), parking: +val('r-park'), start_time: val('r-start') || null, end_time: val('r-endt') || null, ends: endsOf(val('r-endt'), ex), proof: ex ? num(ex.proof) : 0,
+        travel_modes: $$('#r-travel input:checked').map(c => +c.value), parking: val('r-park') === '' ? null : +val('r-park'), start_time: val('r-start') || null, end_time: val('r-endt') || null, ends: endsOf(val('r-endt'), ex), proof: ex ? num(ex.proof) : 0,
         proof_link: ex ? ex.proof_link || '' : '', visibility: vt.vis,
         ask_rides: $('#r-rides').checked, ask_app: $('#r-app').checked, booth_fee: Math.max(0, Math.round(+val('r-booth') || 0)),
         est_reach: val('r-reach') === '' ? null : Math.max(0, Math.round(+val('r-reach') || 0)), est_rides: val('r-erides') === '' ? null : Math.max(0, Math.round(+val('r-erides') || 0))
@@ -1370,6 +1371,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         : v.people < 1 ? ['r-people', T('Add how many people you expect.')]
         : !v.audience_groups.length ? ['r-aud', T('Tick at least one group of guests.')]
         : !v.age_groups.length ? ['r-ages', T('Tick at least one age range.')]
+        : v.parking == null ? ['r-park', T('Choose the parking.')]
         : srcMissing(v) ? ['r-src', T('Fill in the boxes under "How do you know how many people will come?".')]
         : !v.ask_rides && !v.ask_app && !v.booth_fee ? ['r-ask', T('Tick what you need, or add a booth price.')]
         : null;
