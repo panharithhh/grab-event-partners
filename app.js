@@ -571,6 +571,7 @@
     const btn = $('#signout');
     if (btn) btn.disabled = true;
     await endSession();
+    S.authTab = 'in';
     history.replaceState(null, '', location.pathname);
     boot();
   }
@@ -704,11 +705,15 @@
   </form>
   <p class="small tma-alt"><a href="#">${T('Back')}</a></p>
 </div></section>`;
-    const err = $('#err');
-    $('#fIn').addEventListener('submit', async ev => {
+    wireSignin($('#fIn'), $('#err'), 'in');
+  }
+
+  // The email and password sign-in, on the sign-in page and on the first page's Sign in tab. p: the id prefix.
+  function wireSignin(form, err, p) {
+    form.addEventListener('submit', async ev => {
       ev.preventDefault();
       const btn = $('button[type=submit]', ev.currentTarget);
-      const mail = $('#in-email').value.trim(), password = $('#in-pw').value;
+      const mail = $('#' + p + '-email').value.trim(), password = $('#' + p + '-pw').value;
       if (!mail || !password) { err.textContent = T('Enter your email and password.'); return; }
       err.textContent = '';
       busy(btn, true, T('Signing in'));
@@ -748,6 +753,7 @@
     // A sample ticket shows what organizers get: their event, where it stands, and the steps ahead.
     const sample = '<div class="card ticket sample" data-tone="warn" aria-hidden="true">' + stubHtml(inDays(42), 42) + '<div class="tbody"><div class="req-top"><h3>' + T('Your event') + '</h3><span class="chip warn">' + T('In Grab review') + '</span></div>' +
       timeline({ step: 2 }) + '</div></div>';
+    const tab = S.authTab === 'in' ? 'in' : 'up';
     app.innerHTML = `
 <section class="band hero"><div class="wrap hero-grid">
   <div class="hero-copy">
@@ -765,7 +771,8 @@
   </div>
   <div class="card auth"><div class="join">${bindWaiting() ? '<p class="bindnote">' + T('Sign in or create an account. It will be connected to your Telegram.') + '</p>' : ''}
     ${badHtml()}
-    <h2>${T('Create your organizer account')}</h2>
+    <div class="authtabs" role="tablist"><button type="button" role="tab" data-authtab="up" aria-selected="${tab === 'up'}">${T('Sign up')}</button><button type="button" role="tab" data-authtab="in" aria-selected="${tab === 'in'}">${T('Sign in')}</button></div>
+    <div class="authpane" data-pane="up"${tab === 'up' ? '' : ' hidden'}>
     <form id="fUp" class="up" novalidate>
       <div class="f"><label for="up-org">${T('Organization or club name')}</label><input id="up-org" autocomplete="organization" maxlength="120" required></div>
       <div class="f"><label for="up-name">${T('Your name')}</label><input id="up-name" autocomplete="name" maxlength="120" required></div>
@@ -776,13 +783,26 @@
       <button class="btn main big" type="submit">${T('Create account')}</button>
     </form>
     <p class="small">${T('Use Telegram instead? {bot}, then tap {start}.', { bot, start: '<b>Start</b>' })}</p>
-    <hr class="join-rule">
-    <h2>${T('Already have an account?')}</h2>
-    <p class="join-lede">${T('Organizers, Grab staff and the Event Partner team sign in with email and password.')}</p>
-    <a class="btn big" href="#signin">${T('Sign in')}</a>
-    <p class="small demo-in">${T('Trying the demo? <a href="#signin">Sign in with a demo account</a>.')}</p>
+    </div>
+    <div class="authpane" data-pane="in"${tab === 'in' ? '' : ' hidden'}>
+    <form id="fSi" class="up" novalidate>
+      <div class="f"><label for="si-email">${T('Email')}</label><input id="si-email" type="email" autocomplete="email" required></div>
+      <div class="f"><label for="si-pw">${T('Password')}</label><input id="si-pw" type="password" autocomplete="current-password" required></div>
+      <p class="err" id="si-err" role="alert"></p>
+      <button class="btn main big" type="submit">${T('Sign in')}</button>
+    </form>
+    <p class="small">${T('Organizers, Grab staff and the Event Partner team sign in here. Use Telegram? Send {cmd} to the bot.', cmd)}</p>
+    </div>
   </div></div>
 </div></section>`;
+    // The Sign up and Sign in tabs show one form at a time.
+    $$('[data-authtab]').forEach(b => b.addEventListener('click', () => {
+      S.authTab = b.dataset.authtab;
+      $$('[data-authtab]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+      $$('[data-pane]').forEach(x => { x.hidden = x.dataset.pane !== S.authTab; });
+      const first = $('[data-pane="' + S.authTab + '"] input'); if (first) first.focus();
+    }));
+    wireSignin($('#fSi'), $('#si-err'), 'si');
     // Sign-up: the portal function makes the account, then the browser signs in with the password.
     const f = $('#fUp'), err = $('#up-err');
     f.addEventListener('submit', async ev => {

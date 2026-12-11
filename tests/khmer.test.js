@@ -111,7 +111,7 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   check('Khmer: title translated', txt(d, 'h1') === KM['Ask Grab to support your event'], txt(d, 'h1'));
   check('Khmer: choice saved', w.localStorage.getItem('ep-lang') === 'km');
   check('Khmer: button state', d.querySelector('#lang [data-lang=km]').getAttribute('aria-pressed') === 'true');
-  let left = leftovers(d, allow()); check('Khmer first page has no English left', !left.length && !!d.querySelector('.join a.btn'), left.join(' '));
+  let left = leftovers(d, allow()); check('Khmer first page has no English left', !left.length && !!d.querySelector('.join .authtabs'), left.join(' '));
   check('in Khmer, the bot link starts the bot in Khmer', d.querySelector('.join a[href^="https://t.me/"]').getAttribute('href') === 'https://t.me/EventPartnerBot?start=km', d.querySelector('.join a[href^="https://t.me/"]').getAttribute('href'));
   w.close();
   // A one-time link from the Khmer bot opens the page in Khmer. This one was used before.
@@ -196,7 +196,7 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   left = leftovers(d, allow()); check('Khmer history has no English left', !left.length, left.join(' '));
   d.getElementById('signout').click(); await sleep(200);
   check('Khmer: sign-out dialog', w.__dlg && w.__dlg.t === KM['Sign out?'] && w.__dlg.ok === KM['Sign out'], JSON.stringify(w.__dlg));
-  left = leftovers(d, allow()); check('Khmer first page after a sign-out has no English left', !left.length && !!d.querySelector('.join a.btn'), left.join(' '));
+  left = leftovers(d, allow()); check('Khmer first page after a sign-out has no English left', !left.length && !!d.querySelector('.join .authtabs'), left.join(' '));
   check('no script errors (Khmer staff)', errors.length === 0, errors.join(' | '));
   w.close();
 

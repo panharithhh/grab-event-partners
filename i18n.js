@@ -395,7 +395,6 @@ window.EP_KM = {
   "Signing you in.": "កំពុងចូលគណនី។",
   "This sign-in link no longer works. Each link works once, for 15 minutes. Send {cmd} to the bot for a new one.": "តំណចូលគណនីនេះលែងប្រើបានហើយ។ តំណនីមួយៗប្រើបានតែម្តង ក្នុងរយៈពេល 15 នាទី។ សូមផ្ញើ {cmd} ទៅបូត ដើម្បីទទួលតំណថ្មី។",
   "Event Partner could not sign you in. Check your connection, then open the link again.": "Event Partner មិនអាចឱ្យអ្នកចូលគណនីបានទេ។ សូមពិនិត្យការតភ្ជាប់អ៊ីនធឺណិត រួចបើកតំណនេះម្តងទៀត។",
-  "Trying the demo? <a href=\"#signin\">Sign in with a demo account</a>.": "ចង់សាកល្បង? <a href=\"#signin\">ចូលគណនីសាកល្បង</a>។",
   "You can sign in again with your email and password.": "អ្នកអាចចូលគណនីម្តងទៀតដោយអ៊ីមែល និងពាក្យសម្ងាត់របស់អ្នក។",
   // The web portal: new organizers sign up on the website, the Admin page, the history.
   "New password should be different from the old password.": "ពាក្យសម្ងាត់ថ្មីត្រូវតែខុសពីពាក្យសម្ងាត់ចាស់។",
@@ -512,14 +511,11 @@ window.EP_KM = {
   "Thank you for your request. Please tell us how people will see Grab at your event, and add photos or links from your past events. Then send your request again.": "សូមអរគុណសម្រាប់សំណើរបស់អ្នក។ សូមប្រាប់យើងថា តើមនុស្សនឹងឃើញ Grab នៅព្រឹត្តិការណ៍របស់អ្នកដោយរបៀបណា ហើយបន្ថែមរូបថត ឬតំណពីព្រឹត្តិការណ៍មុនៗរបស់អ្នក។ រួចផ្ញើសំណើរបស់អ្នកម្តងទៀត។",
   "Terms: 1. Use the support only for this event. 2. Send your event results in Event Partner within 7 days after the event. 3. Tell Grab before you change the date, venue or size of the event. Grab can stop the support if the event changes.": "លក្ខខណ្ឌ៖ ១. ប្រើការគាំទ្រសម្រាប់តែព្រឹត្តិការណ៍នេះប៉ុណ្ណោះ។ ២. ផ្ញើលទ្ធផលព្រឹត្តិការណ៍របស់អ្នកក្នុង Event Partner ក្នុងរយៈពេល ៧ ថ្ងៃក្រោយព្រឹត្តិការណ៍។ ៣. ប្រាប់ Grab មុនពេលអ្នកប្តូរកាលបរិច្ឆេទ ទីកន្លែង ឬទំហំព្រឹត្តិការណ៍។ Grab អាចបញ្ឈប់ការគាំទ្រ ប្រសិនបើព្រឹត្តិការណ៍មានការផ្លាស់ប្តូរ។",
   "Sign in with your email and password. If you use the Telegram bot, send it {cmd} for a sign-in link.": "ចូលគណនីដោយអ៊ីមែល និងពាក្យសម្ងាត់របស់អ្នក។ បើអ្នកប្រើបូត Telegram សូមផ្ញើ {cmd} ទៅវា ដើម្បីទទួលតំណចូលគណនី។",
-  "Create your organizer account": "បង្កើតគណនីអ្នករៀបចំរបស់អ្នក",
   "Organization or club name": "ឈ្មោះអង្គការ ឬក្លឹប",
   "Your name": "ឈ្មោះរបស់អ្នក",
   "At least 8 characters.": "យ៉ាងតិច ៨ តួអក្សរ។",
   "Create account": "បង្កើតគណនី",
   "Use Telegram instead? {bot}, then tap {start}.": "ចង់ប្រើ Telegram ជំនួសវិញ? {bot} រួចចុច {start}។",
-  "Already have an account?": "មានគណនីរួចហើយ?",
-  "Organizers, Grab staff and the Event Partner team sign in with email and password.": "អ្នករៀបចំ បុគ្គលិក Grab និងក្រុម Event Partner ចូលគណនីដោយអ៊ីមែល និងពាក្យសម្ងាត់។",
   "Enter your organization name.": "សូមបញ្ចូលឈ្មោះអង្គការរបស់អ្នក។",
   "Enter your name.": "សូមបញ្ចូលឈ្មោះរបស់អ្នក។",
   "Enter a phone number, for example 012 345 678.": "សូមបញ្ចូលលេខទូរស័ព្ទ ឧទាហរណ៍ 012 345 678។",
@@ -569,7 +565,9 @@ window.EP_KM = {
   "Open Telegram": "បើក Telegram",
   "Telegram is connected to this account. The bot will tell you about new messages.": "Telegram បានភ្ជាប់ជាមួយគណនីនេះហើយ។ បូតនឹងប្រាប់អ្នកពេលមានសារថ្មី។",
   "The Telegram link no longer works. Tap Add another account in the bot again.": "តំណ Telegram នេះលែងប្រើបានហើយ។ សូមចុច បន្ថែមគណនីផ្សេង នៅក្នុងបូតម្តងទៀត។",
-  "Sign in or create an account. It will be connected to your Telegram.": "សូមចូលគណនី ឬបង្កើតគណនី។ គណនីនោះនឹងភ្ជាប់ជាមួយ Telegram របស់អ្នក។"
+  "Sign in or create an account. It will be connected to your Telegram.": "សូមចូលគណនី ឬបង្កើតគណនី។ គណនីនោះនឹងភ្ជាប់ជាមួយ Telegram របស់អ្នក។",
+  "Sign up": "ចុះឈ្មោះ",
+  "Organizers, Grab staff and the Event Partner team sign in here. Use Telegram? Send {cmd} to the bot.": "អ្នករៀបចំព្រឹត្តិការណ៍ បុគ្គលិក Grab និងក្រុម Event Partner ចូលគណនីនៅទីនេះ។ ប្រើ Telegram? ផ្ញើ {cmd} ទៅបូត។"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

@@ -568,3 +568,10 @@ html[lang=km] .stub .dd{line-height:1.1}
 .tgconnect{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin:0 0 14px;padding:12px 16px;border-radius:14px;background:var(--g50)}
 .tgconnect p{margin:0;font-size:15px}
 .bindnote{margin:0 0 4px;padding:10px 14px;border-radius:12px;background:var(--g50);font-size:15px;font-weight:600}
+/* Sign up / Sign in tabs on the first page */
+.authtabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:999px;background:var(--fill)}
+.authtabs button{border:0;border-radius:999px;padding:10px 12px;background:transparent;color:var(--ink2);font:600 15px/1.2 var(--text);cursor:pointer}
+.authtabs button[aria-selected="true"]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.authtabs button:focus-visible{outline:2px solid #00B14F;outline-offset:2px}
+.authpane{display:grid;gap:16px}
+.authpane[hidden]{display:none}
