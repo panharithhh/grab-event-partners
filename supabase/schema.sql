@@ -683,3 +683,6 @@ alter table public.requests add column if not exists grab_package text;
 -- guard_request (live): organizers cannot set grab_package. On insert it is cleared, and an organizer's edit keeps
 -- the old value. See the migration guard_request_grab_package.
 -- Organizers edit or withdraw only while Grab asks for more details (status 'info'). Migration: organizer_edit_only_on_info.
+-- Guest groups the organizer ticked (positions in AUDG in app.js). audience keeps the score of the best group.
+alter table public.requests add column if not exists audience_groups smallint[] not null default '{}'
+  check (cardinality(audience_groups) <= 9 and audience_groups <@ array[0,1,2,3,4,5,6,7,8]::smallint[]);

@@ -26,12 +26,7 @@ window.EP_KM = {
   "Community market": "ផ្សារសហគមន៍",
   "Car or motor show": "ពិព័រណ៍រថយន្ត ឬម៉ូតូ",
   "Other": "ផ្សេងៗ",
-  "Mostly students or young adults": "ភាគច្រើនជាសិស្សនិស្សិត ឬយុវជន",
   "Young workers, 25 to 35": "បុគ្គលិកវ័យក្មេង អាយុ 25 ដល់ 35 ឆ្នាំ",
-  "Mixed public": "សាធារណជនចម្រុះ",
-  "Mostly tourists": "ភាគច្រើនជាភ្ញៀវទេសចរ",
-  "Families who drive together": "គ្រួសារដែលបើកបរមកជាមួយគ្នា",
-  "Car owners or drivers": "ម្ចាស់រថយន្ត ឬអ្នកបើកបរ",
   "Easy and free": "ងាយស្រួល និងឥតគិតថ្លៃ",
   "Before 6 pm": "មុនម៉ោង 6 ល្ងាច",
   "6 to 9 pm": "ម៉ោង 6 ល្ងាច ដល់ 9 យប់",
@@ -600,7 +595,6 @@ window.EP_KM = {
   "The monthly budget is set in the <a href=\"#grab/budget\">Budget</a> tab.": "ថវិកាប្រចាំខែត្រូវបានកំណត់នៅផ្ទាំង <a href=\"#grab/budget\">ថវិកា</a>។",
   "Who comes to your event": "អ្នកណាខ្លះមកព្រឹត្តិការណ៍របស់អ្នក",
   "How guests get there": "ភ្ញៀវធ្វើដំណើរមកដោយរបៀបណា",
-  "Who are most of your guests?": "ភ្ញៀវភាគច្រើនរបស់អ្នកជានរណា?",
   "Anything else about your guests? (optional)": "មានអ្វីផ្សេងទៀតអំពីភ្ញៀវរបស់អ្នកទេ? (មិនចាំបាច់)",
   "For example: a university club with 3,000 members.": "ឧទាហរណ៍៖ ក្លឹបសាកលវិទ្យាល័យដែលមានសមាជិក 3,000 នាក់។",
   "Is it easy to park near the venue?": "តើងាយស្រួលចតរថយន្តនៅជិតទីកន្លែងដែរឬទេ?",
@@ -640,7 +634,17 @@ window.EP_KM = {
   "Package {n}": "កញ្ចប់ទី {n}",
   "Sponsorship package": "កញ្ចប់ឧបត្ថម្ភ",
   "Which of the organizer's packages does Grab take?": "តើ Grab យកកញ្ចប់មួយណារបស់អ្នករៀបចំ?",
-  "None of these. I set the amount.": "មិនយកកញ្ចប់ទាំងនេះទេ។ ខ្ញុំកំណត់ចំនួនទឹកប្រាក់ដោយខ្លួនឯង។"
+  "None of these. I set the amount.": "មិនយកកញ្ចប់ទាំងនេះទេ។ ខ្ញុំកំណត់ចំនួនទឹកប្រាក់ដោយខ្លួនឯង។",
+  "University students": "និស្សិតសាកលវិទ្យាល័យ",
+  "High school students": "សិស្សវិទ្យាល័យ",
+  "Office workers": "បុគ្គលិកការិយាល័យ",
+  "General public": "សាធារណជនទូទៅ",
+  "Tourists": "ភ្ញៀវទេសចរ",
+  "Foreigners living in Cambodia": "ជនបរទេសដែលរស់នៅកម្ពុជា",
+  "Families": "គ្រួសារ",
+  "People who drive their own car or motorbike": "អ្នកដែលបើករថយន្ត ឬម៉ូតូផ្ទាល់ខ្លួន",
+  "Who comes to your event? Tick all that apply.": "តើនរណាខ្លះមកព្រឹត្តិការណ៍របស់អ្នក? សូមធីកគ្រប់ក្រុមដែលពាក់ព័ន្ធ។",
+  "Tick at least one group of guests.": "សូមធីកក្រុមភ្ញៀវយ៉ាងហោចណាស់មួយ។"
 };
 
 /* Day and month names for dates, Sunday first and January first. */
