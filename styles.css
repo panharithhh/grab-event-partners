@@ -341,7 +341,6 @@ dialog.decide{width:min(600px,calc(100vw - 24px));max-width:none;max-height:calc
 .pass-x ul{margin:0;padding:0;list-style:none;display:grid;gap:6px}
 .pass-x li{position:relative;padding-left:16px;font-size:14px;line-height:1.45;color:var(--ink2)}
 .pass-x li::before{content:"";position:absolute;left:3px;top:.62em;width:5px;height:5px;border-radius:50%;background:var(--ink2)}
-@container (min-width:460px){.pass-x{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.pass-x>div:only-child{grid-column:1/-1}}
 .tlist{margin:0;padding:0 2px;list-style:none;counter-reset:t;display:grid;gap:10px}
 .tlist li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px;align-items:baseline;counter-increment:t;font-size:14px;line-height:1.5;color:var(--ink2)}
 .tlist li::before{content:counter(t);display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--fill);color:var(--ink);font-size:12px;font-weight:700;transform:translateY(-1px)}
