@@ -122,6 +122,12 @@
   const PARK = [[N('Easy and free'), 0], [N('Limited'), 2], [N('Very hard or none'), 3]];
   const END = [[N('Before 6 pm'), 0], [N('6 to 9 pm'), 1], [N('After 9 pm'), 2]];
   const VIS = [[N('Booth on the main walking path'), 2], [N('Stage slot or mention'), 1], [N('Grab logo on posters and tickets'), 1], [N('Grab pickup point at the venue'), 1]];
+  const VIS_EX = [
+    N('eg. Booth on main path'),
+    N('eg. Stage mention'),
+    N('eg. Logo on posters'),
+    N('eg. Grab pickup point')
+  ];
   // The four scored questions, in the same order as the weights. Each one earns 0 to 5 points.
   // The last item is the organizer's optional free-text field for that question. It does not change the score.
   const QS = [
@@ -939,14 +945,82 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     return '<div class="card ticket mini" aria-hidden="true">' + stubHtml(v.event_date, v.event_date ? c.dt : null) + '<div class="tbody"><h3>' + name + '</h3><p class="meta">' + esc(v.venue || T('Venue')) + '</p></div></div>' +
       '<div class="live-checks"><h2>' + T('Instant check') + '</h2><ul class="checks">' + c.checks.map(k => '<li class="' + (k[1] ? 'ok' : 'no') + '"><b>' + (k[1] ? T('Pass') : T('Fail')) + '</b> ' + esc(k[0]) + '</li>').join('') + '</ul></div>';
   }
+  const TIER_OPTS = [N('In-Kind'), N('Gold'), N('Silver'), N('Regular')];
+  const OTHER_VAL = '__other__';
+  function parseBrandNote(raw, vis) {
+    const text = String(raw || '').trim();
+    const lines = text ? text.split(/\r?\n/) : [];
+    const tiers = [], rows = [], extra = [];
+    const splitTier = s => {
+      const m = s.match(/^(.*?)\s*\(([^()]+)\)\s*$/);
+      if (!m) return { name: s === 'Package' ? '' : s, value: '' };
+      return { name: m[1].trim() === 'Package' ? '' : m[1].trim(), value: m[2].trim() };
+    };
+    for (const line of lines) {
+      if (line.startsWith('Packages:')) {
+        line.slice(9).split('|').map(s => s.trim()).filter(Boolean).forEach(s => tiers.push(splitTier(s)));
+      } else if ((line.startsWith('- ') || line.startsWith('* ')) && tiers.length) {
+        const isCustom = line.startsWith('* ');
+        const body = line.slice(2);
+        const idx = body.lastIndexOf(':');
+        const label = (idx >= 0 ? body.slice(0, idx) : body).trim();
+        const picked = idx >= 0 ? body.slice(idx + 1).split(',').map(s => s.trim()).filter(Boolean) : [];
+        const cols = tiers.map((t, ti) => picked.includes(t.name || ('Package ' + (ti + 1))) || picked.includes(t.name || 'Package'));
+        if (isCustom) rows.push({ custom: true, label, cols });
+        else rows.push({ custom: false, label, cols });
+      } else if (line.trim()) {
+        extra.push(line);
+      }
+    }
+    if (!tiers.length) tiers.push({ name: '', value: '' });
+    const stdRows = rows.filter(r => !r.custom);
+    const std = VIS.map((o, i) => {
+      const hit = stdRows[i];
+      if (hit) return { label: hit.label === T('Benefits') ? '' : hit.label, cols: hit.cols };
+      const cols = tiers.map((_, ti) => ti === 0 && (vis || []).map(Number).includes(i));
+      return { label: '', cols };
+    });
+    const custom = stdRows.slice(VIS.length).concat(rows.filter(r => r.custom));
+    return { tiers, std, custom, note: extra.join('\n') };
+  }
+  const visCellHtml = (checked, tierLabel) => '<td class="pk-c" data-l="' + esc(tierLabel || T('Package tier')) + '"><input type="checkbox" class="vis-cell"' + (checked ? ' checked' : '') + ' aria-label="' + esc(T('Included')) + '"></td>';
+  function comboHtml(cls, opts, cur, ph, aria) {
+    const isPreset = !cur || opts.includes(cur);
+    const selVal = isPreset ? cur : OTHER_VAL;
+    return '<div class="pk-combo"><select class="' + cls + '-sel" aria-label="' + esc(aria) + '"' + (isPreset ? '' : ' hidden') + '>' +
+      opt('', ph, selVal) +
+      opts.map(o => opt(o, T(o), selVal)).join('') +
+      opt(OTHER_VAL, T('Custom...'), selVal) +
+      '</select><input type="text" class="' + cls + '" maxlength="40" placeholder="' + esc(T('Type tier name')) + '" aria-label="' + esc(aria) + '" value="' + esc(isPreset ? '' : cur) + '"' + (isPreset ? ' hidden' : '') + '></div>';
+  }
+  const visRowHtml = (label, ph, cols, stdIdx) => '<tr' + (stdIdx != null ? ' data-std="' + stdIdx + '"' : '') + '>' +
+    '<td data-l="' + esc(T('Benefits')) + '"><input type="text" class="pk-ben" maxlength="120" placeholder="' + esc(ph) + '" aria-label="' + esc(T('Benefits')) + '" value="' + esc(label) + '"></td>' +
+    cols.map(c => visCellHtml(c)).join('') +
+    '<td><button type="button" class="pk-del" aria-label="' + esc(T('Remove')) + '">&times;</button></td></tr>';
+  function visTableHtml(d) {
+    const p = parseBrandNote(d.brand_note, d.visibility);
+    const ths = p.tiers.map(t => '<th scope="col" class="pk-t"><div class="pk-th">' + comboHtml('pk-tier', TIER_OPTS, t.name, T('eg. In-Kind or Gold'), T('Package tier')) +
+      (p.tiers.length > 1 ? '<button type="button" class="pk-del" data-del-tier aria-label="' + esc(T('Remove')) + '">&times;</button>' : '') + '</div></th>').join('');
+    const benHead = '<tr class="pk-val-row"><td class="pk-val-lbl" data-l="">' + T('Benefits') + '</td>' +
+      p.tiers.map(() => '<td></td>').join('') + '<td></td></tr>';
+    const body = p.std.map((r, i) => visRowHtml(r.label, T(VIS_EX[i]), r.cols, i)).join('') +
+      p.custom.map(r => visRowHtml(r.label, T('eg. Social media post'), r.cols, null)).join('');
+    return '<fieldset id="r-vis">' +
+      '<div class="scroll"><table class="stack packs"><thead><tr><th scope="col">' + T('Sponsorship packages') + '</th>' + ths + '<th aria-hidden="true"></th></tr></thead>' +
+      '<tbody>' + benHead + body + '</tbody></table></div>' +
+      '<div class="pk-acts"><button class="btn small" type="button" id="r-add-row">' + T('+ Add row') + '</button>' +
+      '<button class="btn small" type="button" id="r-add-tier">' + T('+ Add tier') + '</button></div></fieldset>';
+  }
+
   function renderForm(id) {
     const ex = id ? S.reqs.find(r => r.id === id) : null;
     if (id && (!ex || !['submitted', 'info'].includes(ex.status))) { toast(T('This request can no longer be edited.'), true); location.hash = ''; return; }
     const d = ex || { name: '', event_type: 0, event_date: inDays(42), venue: '', in_area: true, rival_sponsor: false, people: 1000, audience: 5, under25: 4, parking: 2, ends: 1, proof: 4, visibility: [0], ask_rides: true, booth_fee: 0, ask_app: false, proof_link: '', notes: '' };
+    const parsedBrand = parseBrandNote(d.brand_note, d.visibility);
     const sub = ex && ex.status === 'info' && ex.decision_note ? T('Grab asked: {q}', { q: esc(ex.decision_note) }) : T('Takes about five minutes.');
     // One form section per scored question: its title and an optional free-text box. Organizers never see the points.
     const secHead = i => '<h2>' + T(QS[i][0]) + '</h2>';
-    const noteBox = (i, label, ph) => '<div class="f"><label for="r-n' + i + '">' + label + '</label><textarea id="r-n' + i + '" class="short" maxlength="' + NOTE_MAX + '" placeholder="' + esc(ph) + '">' + esc(d[QS[i][3]] || '') + '</textarea></div>';
+    const noteBox = (i, label, ph) => '<div class="f"><label for="r-n' + i + '">' + label + '</label><textarea id="r-n' + i + '" class="short" maxlength="' + NOTE_MAX + '" placeholder="' + esc(ph) + '">' + esc(i === 3 ? parsedBrand.note : (d[QS[i][3]] || '')) + '</textarea></div>';
     app.innerHTML = `
 <div class="form-page"><section class="band head"><div class="wrap head-grid"><div><h1>${ex ? T('Edit your request') : T('Ask Grab to support your event')}</h1><p class="sub">${sub}</p></div><div class="head-actions"><a class="btn" href="#">${T('Cancel')}</a></div></div></section>
 <section class="band"><div class="wrap formgrid">
@@ -978,7 +1052,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     </div>
     <div class="formsec"><h2>${T('What Grab gets')}</h2>
       <h3 class="sub">${T('Brand visibility')}</h3>
-      <fieldset id="r-vis"><legend>${T('Where people will see Grab')}</legend>${VIS.map((o, i) => box('vis', i, o, d.visibility)).join('')}</fieldset>
+      ${visTableHtml(d)}
       <div class="f"><label for="r-img">${T('Photos of where Grab will show (optional)')}</label>
         <div class="shots edit" id="r-shots"></div>
         <input id="r-img" type="file" accept="image/jpeg,image/png,image/webp" multiple>
@@ -992,9 +1066,10 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       ${noteBox(3, T('Anything else Grab gets (optional)'), T('For example, a Grab photo booth, or a survey of guests after the event.'))}
     </div>
     <div class="formsec"><h2>${T('What you ask from Grab')}</h2>
-      <p class="meta">${T('Grab supports events in kind. It does not give cash.')}</p>
-      <label class="ck"><input type="checkbox" id="r-rides"${d.ask_rides ? ' checked' : ''}> ${T('Ride discounts for your guests')}</label>
-      <label class="ck"><input type="checkbox" id="r-app"${d.ask_app ? ' checked' : ''}> ${T('Promotion of your event in the Grab app')}</label>
+      <fieldset id="r-ask"><legend>${T('What you need')}</legend>
+        <label class="ck"><input type="checkbox" id="r-rides"${d.ask_rides ? ' checked' : ''}> ${T('Ride discounts for your guests')}</label>
+        <label class="ck"><input type="checkbox" id="r-app"${d.ask_app ? ' checked' : ''}> ${T('Promotion of your event in the Grab app')}</label>
+      </fieldset>
       <div class="f"><label for="r-booth">${T('Booth fee for Grab to pay ($)')}</label><input id="r-booth" type="number" min="0" step="10" value="${esc(num(d.booth_fee))}"><span class="hint">${T("Leave 0 if you don't need it. Grab pays for the space directly.")}</span></div>
     </div>
     <p class="err" id="err" role="alert"></p>
@@ -1003,20 +1078,115 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
   <aside class="live" id="live" aria-live="polite"></aside>
 </div></section></div>`;
     const val = k => $('#' + k).value;
+    const comboVal = boxEl => {
+      const sel = $('select', boxEl), inp = $('input', boxEl);
+      return sel && sel.value === OTHER_VAL ? (inp ? inp.value.trim() : '') : (sel ? sel.value.trim() : '');
+    };
+    const readVis = () => {
+      const tiers = $$('#r-vis thead .pk-combo').map(el => ({ name: comboVal(el), value: '' }));
+      const bRows = $$('#r-vis tbody tr:not(.pk-val-row)');
+      const vis = [];
+      bRows.forEach(tr => {
+        const std = tr.dataset.std;
+        if (std != null && $$('.vis-cell', tr).some(c => c.checked)) vis.push(+std);
+      });
+      const hasTable = tiers.some(t => t.name) || tiers.length > 1 || bRows.some(tr => tr.dataset.std == null || $('.pk-ben', tr).value.trim());
+      if (!hasTable) return { vis, note: '' };
+      const tierLabels = tiers.map((t, i) => t.name || ('Package ' + (i + 1)));
+      const head = 'Packages: ' + tierLabels.join(' | ');
+      const lines = [head];
+      bRows.forEach(tr => {
+        const label = $('.pk-ben', tr).value.trim();
+        const picked = $$('.vis-cell', tr).map((c, i) => c.checked ? tierLabels[i] : '').filter(Boolean);
+        const prefix = tr.dataset.std == null ? '* ' : '- ';
+        if (label || picked.length) lines.push(prefix + (label || T('Benefits')) + ': ' + picked.join(', '));
+      });
+      return { vis, note: lines.join('\n') };
+    };
     const read = () => {
+      const vt = readVis();
       const v = {
         created_at: ex ? ex.created_at : null,
         name: val('r-name').trim(), event_type: +val('r-type'), event_date: val('r-date'), venue: val('r-venue').trim(),
         people: Math.max(0, Math.round(+val('r-people') || 0)), in_area: val('r-area') === '1', rival_sponsor: val('r-rival') === '1',
         audience: +val('r-aud'), under25: +val('r-u25'), parking: +val('r-park'), ends: +val('r-ends'), proof: ex ? num(ex.proof) : 0,
-        proof_link: ex ? ex.proof_link || '' : '', visibility: $$('#r-vis input:checked').map(i => +i.value),
+        proof_link: ex ? ex.proof_link || '' : '', visibility: vt.vis,
         ask_rides: $('#r-rides').checked, ask_app: $('#r-app').checked, booth_fee: Math.max(0, Math.round(+val('r-booth') || 0)),
         est_reach: val('r-reach') === '' ? null : Math.max(0, Math.round(+val('r-reach') || 0)), est_rides: val('r-erides') === '' ? null : Math.max(0, Math.round(+val('r-erides') || 0))
       };
-      QS.forEach((x, i) => { const el = $('#r-n' + i); v[x[3]] = el ? el.value.trim().slice(0, NOTE_MAX) : (d[x[3]] || ''); });
+      QS.forEach((x, i) => {
+        const el = $('#r-n' + i);
+        const raw = el ? el.value.trim() : (d[x[3]] || '');
+        v[x[3]] = (i === 3 ? [vt.note, raw].filter(Boolean).join('\n') : raw).slice(0, NOTE_MAX);
+      });
       return v;
     };
     const f = $('#fReq');
+    const visBox = $('#r-vis');
+    const syncTierDel = () => {
+      const ths = $$('thead .pk-t', visBox);
+      ths.forEach(th => {
+        const boxEl = $('.pk-th', th);
+        let del = $('[data-del-tier]', th);
+        if (ths.length > 1 && !del) boxEl.insertAdjacentHTML('beforeend', '<button type="button" class="pk-del" data-del-tier aria-label="' + esc(T('Remove')) + '">&times;</button>');
+        else if (ths.length <= 1 && del) del.remove();
+      });
+    };
+    $('#r-add-row').addEventListener('click', () => {
+      const cols = $$('thead .pk-t', visBox).map(() => false);
+      $('tbody', visBox).insertAdjacentHTML('beforeend', visRowHtml('', T('eg. Social media post'), cols, null));
+      draw();
+    });
+    $('#r-add-tier').addEventListener('click', () => {
+      const thLast = $('thead tr th:last-child', visBox);
+      thLast.insertAdjacentHTML('beforebegin', '<th scope="col" class="pk-t"><div class="pk-th">' + comboHtml('pk-tier', TIER_OPTS, '', T('eg. In-Kind or Gold'), T('Package tier')) + '</div></th>');
+      const valLast = $('.pk-val-row td:last-child', visBox);
+      valLast.insertAdjacentHTML('beforebegin', '<td></td>');
+      $$('tbody tr:not(.pk-val-row)', visBox).forEach(tr => {
+        tr.lastElementChild.insertAdjacentHTML('beforebegin', visCellHtml(false));
+      });
+      syncTierDel();
+      draw();
+    });
+    visBox.addEventListener('change', ev => {
+      const sel = ev.target.closest('.pk-combo select');
+      if (!sel) return;
+      const inp = $('input', sel.closest('.pk-combo'));
+      if (inp && sel.value === OTHER_VAL) {
+        sel.hidden = true;
+        inp.hidden = false;
+        inp.focus();
+      }
+      draw();
+    });
+    visBox.addEventListener('focusout', ev => {
+      const inp = ev.target.closest('.pk-combo input');
+      if (!inp || inp.value.trim()) return;
+      const sel = $('select', inp.closest('.pk-combo'));
+      if (sel) {
+        inp.hidden = true;
+        sel.value = '';
+        sel.hidden = false;
+      }
+      draw();
+    });
+    visBox.addEventListener('click', ev => {
+      const delTier = ev.target.closest('[data-del-tier]');
+      if (delTier) {
+        const th = delTier.closest('th');
+        const idx = [...th.parentNode.children].indexOf(th);
+        th.remove();
+        $$('tbody tr', visBox).forEach(tr => { if (tr.children[idx]) tr.children[idx].remove(); });
+        syncTierDel();
+        draw();
+        return;
+      }
+      const delRow = ev.target.closest('.pk-del');
+      if (delRow) {
+        delRow.closest('tr').remove();
+        draw();
+      }
+    });
     // Brand photos: the ones already saved (keep), and new ones picked in this form (added). Each has a Remove button.
     const keep = ex ? imgsOf(ex).slice() : [];
     let added = [];

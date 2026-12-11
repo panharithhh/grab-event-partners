@@ -116,10 +116,10 @@ button,input,select,textarea{font:inherit;color:inherit}
 /* ---------- forms ---------- */
 .f{display:grid;gap:6px;margin-bottom:18px}
 .f label,legend{font-weight:600;font-size:14px;color:var(--ink)}
-.f input,.f select,.f textarea,.qact input,.qact textarea,.set input,.wt,td input{width:100%;min-height:48px;padding:11px 14px;border:1px solid var(--fill);border-radius:12px;background:var(--fill);font-size:16px;line-height:1.4;transition:border-color .12s var(--ease),background-color .12s var(--ease),box-shadow .12s var(--ease)}
-.f input:hover,.f select:hover,.f textarea:hover,.qact input:hover,.qact textarea:hover,.set input:hover,td input:hover{border-color:var(--line)}
-.f input:focus,.f select:focus,.f textarea:focus,.qact input:focus,.qact textarea:focus,.set input:focus,.wt:focus,td input:focus,.chatf textarea:focus{outline:none;background:var(--paper);border-color:var(--g);box-shadow:0 0 0 3px rgba(0,177,79,.18)}
-.f select{appearance:none;-webkit-appearance:none;padding-right:42px;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%236E6E6E' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 16px center;background-size:12px 8px}
+.f input,.f select,.f textarea,.qact input,.qact textarea,.set input,.wt,td input,th input,.packs select{width:100%;min-height:48px;padding:11px 14px;border:1px solid var(--fill);border-radius:12px;background:var(--fill);font-size:16px;line-height:1.4;transition:border-color .12s var(--ease),background-color .12s var(--ease),box-shadow .12s var(--ease)}
+.f input:hover,.f select:hover,.f textarea:hover,.qact input:hover,.qact textarea:hover,.set input:hover,td input:hover,th input:hover,.packs select:hover{border-color:var(--line)}
+.f input:focus,.f select:focus,.f textarea:focus,.qact input:focus,.qact textarea:focus,.set input:focus,.wt:focus,td input:focus,th input:focus,.packs select:focus,.chatf textarea:focus{outline:none;background:var(--paper);border-color:var(--g);box-shadow:0 0 0 3px rgba(0,177,79,.18)}
+.f select,.packs select{appearance:none;-webkit-appearance:none;padding-right:42px;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%236E6E6E' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 16px center;background-size:12px 8px}
 .f input[type=file]{padding:9px;border:1px dashed var(--grey);background:var(--paper);font-size:14px;color:var(--mute)}
 .f input[type=file]::file-selector-button{margin-right:12px;padding:7px 16px;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--ink);font-weight:600;cursor:pointer}
 .f textarea{min-height:104px;resize:vertical}
@@ -367,7 +367,24 @@ th:last-child,td:last-child{padding-right:0}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 td input{width:7em;min-height:40px;padding:6px 10px;font-size:15px;text-align:right}
 tfoot td{font-weight:700;border-bottom:0}
-@media(max-width:640px){.stack thead{display:none}.stack tr{display:grid;padding-block:12px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 0;border:0;text-align:right}.stack td::before{content:attr(data-l);flex:none;max-width:48%;font-weight:600;color:var(--mute);text-align:left}.stack td:empty{display:none}.stack tfoot tr{border-bottom:0}.stack tfoot td:first-child{display:none}}
+.packs{margin-bottom:10px}
+.packs th,.packs td{padding:8px 6px;vertical-align:middle}
+.packs th:first-child,.packs td:first-child{padding-left:0;min-width:190px}
+.packs th:last-child,.packs td:last-child{padding-right:0;width:32px;text-align:center}
+.packs th.pk-t{min-width:160px}
+.packs .pk-th{display:flex;align-items:center;gap:6px}
+.packs input[type=text]{width:100%;min-height:48px;padding:11px 14px;font-size:16px;text-align:left}
+.packs .pk-combo{display:grid;gap:6px;width:100%}
+.packs .pk-th .pk-combo{flex:1}
+.packs .pk-th select{font-weight:600;color:var(--ink)}
+.packs .pk-val-lbl{font-size:13px;font-weight:600;color:var(--mute)}
+.packs .pk-c{text-align:center}
+.packs .vis-cell{width:20px;height:20px;min-height:0;padding:0;margin:0;border:0;background:transparent;accent-color:var(--g);cursor:pointer}
+.packs .vis-cell:focus{box-shadow:none;outline:2px solid var(--g);outline-offset:2px}
+.packs .pk-del{width:28px;height:28px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--mute);font-size:18px;line-height:1;cursor:pointer}
+.packs .pk-del:hover{background:var(--fill);color:var(--red)}
+.pk-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+@media(max-width:640px){.stack thead{display:none}.stack tr{display:grid;padding-block:12px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px 0;border:0;text-align:right}.stack td::before{content:attr(data-l);flex:none;max-width:48%;font-weight:600;color:var(--mute);text-align:left}.stack td:empty{display:none}.stack tfoot tr{border-bottom:0}.stack tfoot td:first-child{display:none}.packs th:first-child,.packs td:first-child{min-width:0}}
 
 /* ---------- results and rules ---------- */
 .insight{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;margin-bottom:32px}
