@@ -98,7 +98,13 @@ button,input,select,textarea{font:inherit;color:inherit}
 .tabs a{flex:none;display:flex;align-items:center;gap:8px;min-height:52px;color:var(--mute);font-weight:600;font-size:15px;text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px;transition:color .12s var(--ease)}
 .tabs a:hover{color:var(--ink)}
 .tabs a.on{color:var(--ink);border-bottom-color:var(--g)}
-@media(max-width:640px){.tabs nav{gap:20px}.tabs a{font-size:14px}.tabs #refresh{width:40px;padding:0}.tabs #refresh .lbl{display:none}}
+.secnav{display:flex;align-items:center;gap:6px;padding:8px 0 10px;border-top:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.secnav::-webkit-scrollbar{display:none}
+.secnav button{flex:none;display:inline-flex;align-items:center;gap:7px;padding:5px 10px 5px 6px;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--ink2);font:inherit;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer;-webkit-tap-highlight-color:transparent;outline:none}
+.secnav button:hover,.secnav button:active{color:var(--g800);border-color:var(--g);background:var(--g50)}
+.secnav button:focus-visible{outline:2px solid var(--g);outline-offset:2px}
+.secnav button span{flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--g);color:#fff;font-size:11px;font-weight:700}
+@media(max-width:640px){.tabs nav{gap:20px}.tabs a{font-size:14px}.tabs #refresh{width:40px;padding:0}.tabs #refresh .lbl{display:none}.secnav button{font-size:12px;padding:4px 9px 4px 5px}}
 .sec-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin-bottom:18px;min-height:36px}
 .sec-head .meta{margin:0;max-width:68ch}
 .sec-head .acts{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
@@ -136,9 +142,9 @@ legend{padding:0;margin-bottom:8px}
 .ck{display:flex;align-items:center;gap:12px;min-height:48px;padding:10px 14px;margin-bottom:8px;border:1px solid var(--line);border-radius:12px;font-size:15px;line-height:1.35;cursor:pointer}
 .ck:has(input:checked){border-color:var(--g);background:var(--g50)}
 .ck input{width:20px;height:20px;margin:0;flex:none;accent-color:var(--g)}
-/* Tick boxes and round choices keep their own small shape: no box styles, no glow, no hover change. */
-.f input[type=radio],.f input[type=checkbox],.f input[type=radio]:hover,.f input[type=checkbox]:hover,.f input[type=radio]:focus,.f input[type=checkbox]:focus{width:20px;height:20px;min-height:0;padding:0;margin:0;flex:none;border:0;border-radius:0;background:none;box-shadow:none;transition:none;accent-color:var(--g)}
-.f input[type=radio]:focus-visible,.f input[type=checkbox]:focus-visible{outline:2px solid var(--g);outline-offset:2px}
+/* Tick boxes and round choices keep their own small shape: no box styles, no glow, no hover change, no black click flash. */
+input[type=radio],input[type=checkbox],.f input[type=radio],.f input[type=checkbox],.f input[type=radio]:hover,.f input[type=checkbox]:hover,.f input[type=radio]:focus,.f input[type=checkbox]:focus,.f input[type=radio]:active,.f input[type=checkbox]:active{width:20px;height:20px;min-height:0;padding:0;margin:0;flex:none;border:0;border-radius:0;background:none;box-shadow:none;transition:none;accent-color:var(--g);-webkit-tap-highlight-color:transparent;outline:none}
+input[type=radio]:focus-visible,input[type=checkbox]:focus-visible{outline:2px solid var(--g);outline-offset:2px}
 .ckgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}
 @media (min-width:720px){.ckgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .err{color:var(--red);font-size:14px;font-weight:600;min-height:1.3em;margin:4px 0 8px}
@@ -235,12 +241,12 @@ details.more summary:hover{color:var(--g)}
 .pdf-prefill{margin-bottom:24px;padding:16px 18px;border-radius:14px;background:var(--g50);border:1px solid var(--line)}
 .pdf-prefill .row-gap{display:flex;align-items:center;gap:10px;margin-top:6px;flex-wrap:wrap}
 #fReq{counter-reset:sec}
-.formsec{padding:28px 0 10px;border-top:1px solid var(--line)}
+.formsec{padding:28px 0 10px;border-top:1px solid var(--line);scroll-margin-top:116px}
 .formsec:first-child{padding-top:0;border-top:0}
 .formsec h2{display:flex;align-items:center;gap:12px;margin-bottom:18px;font-size:19px}
 .formsec h2::before{counter-increment:sec;content:counter(sec);flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--g);color:#fff;font-size:13px;font-weight:700;letter-spacing:0}
 .formsec>.meta{margin:-8px 0 14px}
-.live{position:sticky;top:24px;display:grid;gap:16px}
+.live{position:sticky;top:116px;display:grid;gap:16px}
 .live-checks{padding:18px 20px;border-radius:16px;background:var(--cloud)}
 .live-checks h2{font-size:16px;margin-bottom:6px}
 .live .checks li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:baseline;margin:0;padding:8px 0;border-top:1px solid var(--line)}

@@ -1070,6 +1070,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
   }
 
   // While the organizer fills in the form: their ticket takes shape, and the must-pass checks update. No score and no points.
+  const FORM_SECS = ['About the event', 'Who comes to your event', 'How guests get there', 'Shared goals and expected outcomes', 'Your offer to Grab', 'Support requested from Grab'];
   function liveHtml(v, c) {
     const name = v.name ? esc(v.name) : '<span class="empty-name">' + T('Event name') + '</span>';
     return '<div class="card ticket mini" aria-hidden="true">' + stubHtml(v.event_date, v.event_date ? c.dt : null) + '<div class="tbody"><h3>' + name + '</h3><p class="meta">' + esc(v.venue || T('Venue')) + '</p></div></div>' +
@@ -1421,13 +1422,13 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     const noteBox = (i, label, ph) => '<div class="f"><label for="r-n' + i + '">' + label + '</label><textarea id="r-n' + i + '" class="short" maxlength="' + NOTE_MAX + '" placeholder="' + esc(ph) + '">' + esc(i === 3 ? parsedBrand.note : (d[QS[i][3]] || '')) + '</textarea></div>';
     app.innerHTML = `
 <div class="form-page"><section class="band head"><div class="wrap head-grid"><div><h1>${ex ? T('Edit your request') : T('Ask Grab to support your event')}</h1><p class="sub">${sub}</p></div><div class="head-actions"><a class="btn" href="#">${T('Cancel')}</a></div></div></section>
-${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), true)}
+${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), true).replace('</div></div>', '</div><nav class="wrap secnav" id="secnav" aria-label="' + esc(T('Sections')) + '">' + FORM_SECS.map((s, i) => '<button type="button" data-jump="sec-' + (i + 1) + '"><span>' + (i + 1) + '</span>' + esc(T(s)) + '</button>').join('') + '</nav></div>')}
 <section class="band"><div class="wrap formgrid">
   <form id="fReq" novalidate>
     <div class="pdf-prefill">
       <div class="f"><label for="r-doc">${T('Start from a proposal PDF (optional)')}</label><input id="r-doc" type="file" accept="application/pdf,.pdf"><div class="row-gap"><button class="btn small" id="r-scan" type="button" hidden>${T('Scan PDF to fill form')}</button><span class="hint" id="r-scan-msg"></span></div><span class="hint">${d.doc_name ? T('Attached: {f}. Choose a new file to replace it.', { f: esc(d.doc_name) }) : T('Upload your proposal PDF to auto-fill this form and attach it to your request. Up to 10 MB.')}</span></div>
     </div>
-    <div class="formsec"><h2>${T('About the event')}</h2>
+    <div class="formsec" id="sec-1"><h2>${T('About the event')}</h2>
       <p class="reqnote">${T('Fields with * must be filled in.')}</p>
       <div class="f"><label for="r-name" class="req">${T('Event name')}</label><input id="r-name" maxlength="140" placeholder="${esc(T('For example: Phnom Penh Tech Fair 2027'))}" value="${esc(d.name)}"></div>
       <div class="two">
@@ -1449,7 +1450,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), 
       </div>
       <div class="f"><label for="r-s-proof">${T('Proof of ticket sales or registrations (optional)')}</label><input id="r-s-proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"><span class="hint">${d.attend_proof_name ? T('Attached: {f}. Choose a file to replace it.', { f: esc(d.attend_proof_name) }) : T('A photo or PDF, 10 MB or smaller.')}</span></div>
     </div>
-    <div class="formsec">${secHead(0)}
+    <div class="formsec" id="sec-2">${secHead(0)}
       <fieldset class="f" id="r-aud"><legend class="req">${T('Who is your event mainly for?')}</legend><span class="hint above">${T('Tick all that apply. For a broad audience, choose "General public / mixed audience".')}</span><div class="ckgrid">${AUDG.map((o, i) => box('aud', i, o, audGroups(d))).join('')}</div></fieldset>
       <div class="two">
         <div class="f"><label for="r-main">${T('Which group makes up the largest share of your guests? (optional)')}</label><select id="r-main"></select></div>
@@ -1461,7 +1462,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), 
       </div>
       ${noteBox(0, T('Anything else about your guests? (optional)'), T('For example: a university club with 3,000 members.'))}
     </div>
-    <div class="formsec">${secHead(1)}
+    <div class="formsec" id="sec-3">${secHead(1)}
       <fieldset class="f" id="r-travel"><legend class="req">${T('How do you expect guests to travel?')}</legend><span class="hint above">${T('Tick all that apply.')}</span><div class="ckgrid">${TRAVEL.map((o, i) => box('travel', i, o, d.travel_modes)).join('')}</div></fieldset>
       <div class="f"><label for="r-park" class="req">${T('What is parking availability like?')}</label><select id="r-park">${opt('', T('Choose'), d.parking == null ? '' : d.parking)}${PARK.map(o => opt(o[1], T(o[0]), d.parking == null ? '' : d.parking)).join('')}</select></div>
       <div class="f flow" data-flow="arrival"><label for="r-arrival" class="req">${T('When do you expect most guests to arrive?')}</label><select id="r-arrival">${opt('', T('Choose'), (d.arrival || {}).mode ?? '')}${FLOW.map(o => opt(o[1], T(o[0]), (d.arrival || {}).mode ?? '')).join('')}</select>
@@ -1481,18 +1482,18 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), 
       </div></div>
       ${noteBox(1, T('Anything else about how guests get there? (optional)'), T('For example: no bus stop nearby, or guests go home after midnight.'))}
     </div>
-    <div class="formsec"><h2>${T('Shared goals and expected outcomes')}</h2>
+    <div class="formsec" id="sec-4"><h2>${T('Shared goals and expected outcomes')}</h2>
       <fieldset class="f" id="r-shared-f"><legend class="req">${T('How would this partnership benefit both your event and Grab?')}</legend>
         <div id="r-shared">${OH.shared}</div>
         <button type="button" class="btn small" data-add-shared>${T('+ Add another shared benefit')}</button>
       </fieldset>
     </div>
-    <div class="formsec"><h2>${T('Your offer to Grab')}</h2>
+    <div class="formsec" id="sec-5"><h2>${T('Your offer to Grab')}</h2>
       <p class="hint above">${T('Create one or more packages describing what Grab receives in exchange for in-kind support.')}</p>
       <div id="r-packs">${OH.packs}</div>
       <button type="button" class="btn small" data-add-pack>${T('+ Add another package')}</button>
     </div>
-    <div class="formsec"><h2>${T('Support requested from Grab')}</h2>
+    <div class="formsec" id="sec-6"><h2>${T('Support requested from Grab')}</h2>
       <p class="hint above">${T('Tell Grab what in-kind support you need for each package. Grab reviews every request, so nothing here is approved yet.')}</p>
       <div id="r-support">${OH.support}</div>
     </div>
@@ -1660,6 +1661,11 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), 
     const draw = () => { const v = read(); $('#live').innerHTML = liveHtml(v, calc(v)); };
     f.addEventListener('input', draw);
     f.addEventListener('change', draw);
+    $('#secnav').addEventListener('click', ev => {
+      const b = ev.target.closest('[data-jump]');
+      const t = b && $('#' + b.dataset.jump);
+      if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
     draw();
     // An empty select, date or time shows its hint in grey, like a placeholder.
     const grey = () => $$('select, input[type=date], input[type=time]', f).forEach(e => e.classList.toggle('unset', e.value === ''));
