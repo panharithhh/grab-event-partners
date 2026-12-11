@@ -30,6 +30,7 @@ export const TEXT = {
     linkFailed: "The link could not be made. Try again in a minute.",
     logout: "You are signed out of Event Partner. Tap the account to open, or add another account.",
     addAccount: "Add another account",
+    signedOut: "You are signed out of Event Partner. Tap Open Event Partner to sign in, sign up, or add another account.\n\nSend /link to open your account again.",
     haveAccount: "I already have an account",
     failed: "That did not work. Try again in a minute.",
     other: "ភាសាខ្មែរ",
@@ -57,6 +58,7 @@ export const TEXT = {
     linkFailed: "មិនអាចបង្កើតតំណបានទេ។ សូមព្យាយាមម្តងទៀតក្នុងរយៈពេលមួយនាទី។",
     logout: "អ្នកបានចាកចេញពី Event Partner ហើយ។ ចុចលើគណនីដែលអ្នកចង់បើក ឬបន្ថែមគណនីផ្សេង។",
     addAccount: "បន្ថែមគណនីផ្សេង",
+    signedOut: "អ្នកបានចាកចេញពី Event Partner ហើយ។ ចុច បើក Event Partner ដើម្បីចូលគណនី បង្កើតគណនី ឬបន្ថែមគណនីផ្សេង។\n\nផ្ញើ /link ដើម្បីបើកគណនីរបស់អ្នកម្តងទៀត។",
     haveAccount: "ខ្ញុំមានគណនីរួចហើយ",
     failed: "មិនបានសម្រេចទេ។ សូមព្យាយាមម្តងទៀតក្នុងរយៈពេលមួយនាទី។",
     other: "English",
@@ -189,6 +191,15 @@ export function pickMessage(lang: Lang, accounts: Account[], app = "", bind = ""
     reply_markup: { inline_keyboard: [...accounts.map((a) => [{ text: `${a.name} (${t.role[a.kind]})`, callback_data: pickData(lang, a.kind) }]),
       ...(app && bind ? [[{ text: t.addAccount, url: bindUrl(app, lang, bind) }]] : []),
       [{ text: t.other, callback_data: switchData(other, "logout") }]] },
+  };
+}
+// After /logout: one button that opens the website signed out. Whatever account the person signs in to, or makes,
+// is linked to this Telegram (a bind code).
+export function signedOut(app: string, lang: Lang, bind: string) {
+  const t = TEXT[lang], other: Lang = lang === "en" ? "km" : "en";
+  return {
+    text: t.signedOut,
+    reply_markup: { inline_keyboard: [...(bind ? [[{ text: t.linkButton, url: bindUrl(app, lang, bind) }]] : []), [{ text: t.other, callback_data: switchData(other, "logout") }]] },
   };
 }
 export function help(app: string, lang: Lang) {

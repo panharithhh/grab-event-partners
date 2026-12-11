@@ -1,6 +1,6 @@
 // Run with: deno test supabase/functions/tg-bot/text_test.ts
 import {
-  codeIn, COMMANDS, COMMANDS_KM, DESCRIPTION, help, joinUrl, linkMessage, onceCode, onceUrl, openData, pickData, pickMessage, readAction,
+  codeIn, COMMANDS, COMMANDS_KM, DESCRIPTION, help, joinUrl, linkMessage, onceCode, onceUrl, openData, pickData, pickMessage, readAction, signedOut,
   readMessage, readSwitch, SHORT_DESCRIPTION, staffSite, switchData, TEXT, welcomeNew,
 } from "./text.ts";
 
@@ -132,4 +132,13 @@ Deno.test("Add another account opens the website with a bind code", () => {
   const w = welcomeNew("https://ep.example", "km", "J".repeat(43), "", "B".repeat(43));
   eq(w.reply_markup.inline_keyboard.flat().some((b: any) => b.url === "https://ep.example/?bind=" + "B".repeat(43) + "&lang=km" && b.text === TEXT.km.haveAccount), true, "welcome: I already have an account");
   eq(codeIn("https://ep.example/?bind=abc", "bind"), "abc", "the language button keeps the bind code");
+});
+
+Deno.test("/logout sends one button that opens the website", () => {
+  const m = signedOut("https://ep.example", "en", "B".repeat(43));
+  const k = m.reply_markup.inline_keyboard;
+  eq(k.length, 2, "one open button and the language button");
+  eq((k[0][0] as any).url, "https://ep.example/?bind=" + "B".repeat(43), "open button signs out and links");
+  eq(k[0][0].text, "Open Event Partner", "button name");
+  eq(signedOut("https://ep.example", "km", "B".repeat(43)).reply_markup.inline_keyboard[0][0].text, TEXT.km.linkButton, "Khmer button");
 });

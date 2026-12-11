@@ -5,8 +5,8 @@
 //   /khmer   the same in Khmer. Telegram commands can only use English letters, so this is the Khmer /start.
 //            A t.me/<bot>?start=km link also starts in Khmer.
 //   /link    a new button that opens Event Partner, signed in.
-//   /logout  signs this Telegram out, so the person can switch account. /jenh is the Khmer one. The bot then shows
-//            the accounts linked to this Telegram, one button each.
+//   /logout  signs this Telegram out, so the person can switch account. /jenh is the Khmer one. The bot then sends
+//            one button that opens the website signed out: the account the person signs in to there is linked here.
 //   /help    what the bot does
 //   /start c_<code>  the Connect Telegram link from the website: links this Telegram to that account, so the bot
 //            sends an alert for each new message (the notify function).
@@ -23,7 +23,7 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import {
   type Account, COMMANDS, COMMANDS_KM, DESCRIPTION, help, type Kind, type Lang, LINK_MINUTES, linkMessage, onceCode, pickMessage,
-  readAction, readMessage, readSwitch, SHORT_DESCRIPTION, TEXT, welcomeNew, codeIn,
+  readAction, readMessage, readSwitch, SHORT_DESCRIPTION, signedOut, TEXT, welcomeNew, codeIn,
 } from "./text.ts";
 
 const TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
@@ -197,8 +197,9 @@ async function connectChat(chat: number, lang: Lang, code: string) {
   await say(chat, { text: TEXT[lang].connected(name) });
 }
 
-// /logout: this Telegram is signed out. Its accounts stay linked, so Event Partner messages still arrive, and the
-// person taps the account to open next. Unused links stop working.
+// /logout: this Telegram is signed out. Its accounts stay linked, so Event Partner alerts still arrive. The button
+// opens the website signed out, to sign in to any account (it is then linked here). /link opens the account again.
+// Unused links stop working.
 async function logOut(chat: number, from: From, lang: Lang) {
   const { list } = await accountsOf(chat);
   if (!list.length) return await openFor(chat, from, lang, "welcome");
@@ -208,7 +209,7 @@ async function logOut(chat: number, from: From, lang: Lang) {
     return await say(chat, { text: TEXT[lang].failed });
   }
   await admin.from("login_links").delete().in("user_id", list.map((a) => a.id)).is("used_at", null);
-  await say(chat, pickMessage(lang, list, APP, (await bindCode(chat)) ?? ""), true);
+  await say(chat, signedOut(APP, lang, (await bindCode(chat)) ?? ""), true);
 }
 
 // The first link button in a message, for the language button that keeps the same link.
@@ -252,7 +253,7 @@ async function onButton(q: any) {
     const code = codeIn(firstUrl(msg), "join");
     if (!code) return await answer(q, TEXT[sw.lang].oldButton);
     body = welcomeNew(APP, sw.lang, code, "", bindIn(msg));
-  } else if (sw.kind === "logout") body = pickMessage(sw.lang, (await accountsOf(chat)).list, APP, bindIn(msg));
+  } else if (sw.kind === "logout") body = signedOut(APP, sw.lang, bindIn(msg));
   else body = help(APP, sw.lang);
   await edit(msg, body);
   await answer(q);

@@ -1,9 +1,10 @@
 // Tells the other side of a chat when someone sends a message:
 // the organizer when Grab writes, and every Grab staff member when the organizer writes.
-// People linked to Telegram get a message from the bot, in English and Khmer, with a button that opens the chat on the
-// website, signed in. Telegram opens it in its own browser. The button is a one-time link: it works once, within
+// People linked to Telegram get an alert from the bot, in English and Khmer: who wrote and about which event, but not
+// the message itself. Its button opens the chat on the website, signed in. Telegram opens it in its own browser.
+// The button is a one-time link: it works once, within
 // 15 minutes (public.login_links keeps only a hash of it). After that, /link in the bot gives a new one.
-// Everyone else gets an email.
+// Everyone else gets an email, also without the message itself.
 // The app calls it right after it saves a message. JWT verification stays on.
 //
 // Telegram uses TELEGRAM_BOT_TOKEN, the same secret as the tg-bot function.
@@ -66,7 +67,7 @@ Deno.serve(async (req: Request) => {
     // Grab asked for details: the button opens the request form, to edit it and send it again.
     const ask = m.kind === "info";
     if (org?.tg_chat_id) {
-      telegramSent += await telegram(org.tg_chat_id, headFor(m, r.name), m.body, await linkTo(admin, r.organizer_id, site, (ask ? "edit/" : "messages/") + r.id),
+      telegramSent += await telegram(org.tg_chat_id, aboutLine("Grab", r.name), await linkTo(admin, r.organizer_id, site, (ask ? "edit/" : "messages/") + r.id),
         ask ? "Edit and send again / កែ ហើយផ្ញើម្តងទៀត" : undefined);
     }
     else if (org?.email) emailTo.push(org.email);
@@ -75,8 +76,7 @@ Deno.serve(async (req: Request) => {
     const { data: staff } = await admin.from("staff").select("user_id, tg_user_id").is("disabled_at", null);
     for (const s of staff ?? []) {
       if (s.tg_user_id) {
-        const author = `<b>${esc(sender)}</b>`, event = `<b>${esc(r.name)}</b>`;
-        telegramSent += await telegram(s.tg_user_id, `${author} wrote about ${event}:\n${author} បានសរសេរអំពី ${event}៖`, m.body, await linkTo(admin, s.user_id, site, "grab/messages/" + r.id));
+        telegramSent += await telegram(s.tg_user_id, aboutLine(sender, r.name), await linkTo(admin, s.user_id, site, "grab/messages/" + r.id));
       } else {
         const { data } = await admin.auth.admin.getUserById(s.user_id);
         if (data?.user?.email) emailTo.push(data.user.email);
@@ -95,10 +95,10 @@ Deno.serve(async (req: Request) => {
       const link = app + (m.kind === "info" ? "/#edit/" : m.from_staff ? "/#messages/" : "/#grab/messages/") + r.id;
       const open = m.kind === "info" ? "Edit and send again" : "Open the chat";
       const subject = `New message from ${sender} about ${r.name}`;
-      const text = `${sender} wrote about ${r.name}:\n\n${m.body}\n\n${open}: ${link}`;
+      // Like Telegram, the email does not show the message itself.
+      const text = `You have a new message in Event Partner from ${sender}, about ${r.name}.\n\n${open}: ${link}`;
       const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#1C1C1C">` +
-        `<p><b>${esc(sender)}</b> wrote about <b>${esc(r.name)}</b>:</p>` +
-        `<p style="margin:0 0 16px;padding:10px 14px;background:#F6F7F8;border-left:3px solid #00B14F;border-radius:6px">${esc(m.body).replace(/\n/g, "<br>")}</p>` +
+        `<p>You have a new message in Event Partner from <b>${esc(sender)}</b>, about <b>${esc(r.name)}</b>.</p>` +
         `<p><a href="${esc(link)}" style="display:inline-block;background:#00B14F;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:bold">${open}</a></p></div>`;
       email = await send(emailTo, subject, text, html);
     }
@@ -107,13 +107,10 @@ Deno.serve(async (req: Request) => {
   return reply({ sent: !!(telegramSent || email.sent), telegram: telegramSent, email });
 });
 
-// The first lines of the bot's message to an organizer, in English and Khmer: what Grab decided, or that Grab wrote.
-function headFor(m: { kind: string | null }, event: string) {
-  const name = `<b>${esc(event)}</b>`;
-  return m.kind === "approve" ? `Grab approved ${name}.\nGrab បានអនុម័ត ${name}។`
-    : m.kind === "decline" ? `Grab declined ${name}.\nGrab បានបដិសេធ ${name}។`
-    : m.kind === "info" ? `Grab needs more details about ${name}.\nGrab ត្រូវការព័ត៌មានបន្ថែមអំពី ${name}។`
-    : `New message from Grab about ${name}:\nសារថ្មីពី Grab អំពី ${name}៖`;
+// Who wrote and which event, in English and Khmer. The message itself is not shown in Telegram: it opens on the website.
+function aboutLine(from: string, event: string) {
+  const f = `<b>${esc(from)}</b>`, e = `<b>${esc(event)}</b>`;
+  return `From ${f}, about ${e}.\nពី ${f} អំពី ${e}។`;
 }
 
 // A one-time link that opens this page of the website, signed in to the account. Only one works at a time: the older
@@ -134,12 +131,10 @@ async function linkTo(admin: ReturnType<typeof createClient>, userId: string, si
 
 // The alert on top of every message from the bot, in English and Khmer.
 const ALERT = "🔔 <b>You have a new message in Event Partner.</b>\n🔔 <b>អ្នកមានសារថ្មីក្នុង Event Partner។</b>";
-// A long message (an approval with its terms) shows its start. The button opens the whole message.
-const preview = (s: string) => (s.length > 300 ? s.slice(0, 300).trimEnd() + "…" : s);
 
 // One message from the bot, with a button that opens the chat (or the request form). Telegram does not let anyone forward or save it,
 // because the button signs in. Returns 1 when Telegram took it.
-async function telegram(chat: number, head: string, body: string, url: string, button = "Open the chat / បើកការជជែក") {
+async function telegram(chat: number, head: string, url: string, button = "Open the chat / បើកការជជែក") {
   const token = Deno.env.get("TELEGRAM_BOT_TOKEN");
   if (!token) return 0;
   try {
@@ -147,7 +142,7 @@ async function telegram(chat: number, head: string, body: string, url: string, b
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        chat_id: chat, parse_mode: "HTML", text: `${ALERT}\n\n${head}\n\n${esc(preview(body))}`, link_preview_options: { is_disabled: true }, protect_content: true,
+        chat_id: chat, parse_mode: "HTML", text: `${ALERT}\n\n${head}`, link_preview_options: { is_disabled: true }, protect_content: true,
         reply_markup: { inline_keyboard: [[{ text: button, url }]] },
       }),
     });
