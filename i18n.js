@@ -773,7 +773,7 @@ window.EP_KM = {
   "Describe a shared benefit or expected outcome.": "សូមពិពណ៌នាអត្ថប្រយោជន៍រួម ឬលទ្ធផលដែលរំពឹងទុក។",
   "Remove shared benefit {n}": "លុបអត្ថប្រយោជន៍រួមទី {n}",
   "What percentage of attendees do you estimate will use Grab to travel to the event?": "តើអ្នកប៉ាន់ស្មានថាអ្នកចូលរួមប៉ុន្មានភាគរយនឹងប្រើ Grab ដើម្បីធ្វើដំណើរមកព្រឹត្តិការណ៍?",
-  "An estimate of attendee usage, not a confirmed number of incremental rides.": "នេះជាការប៉ាន់ស្មានការប្រើប្រាស់របស់អ្នកចូលរួម មិនមែនជាចំនួនការធ្វើដំណើរបន្ថែមដែលបានបញ្ជាក់ទេ។",
+  "An estimate of attendee usage, not a confirmed number for Grab usage.": "នេះជាការប៉ាន់ស្មានការប្រើប្រាស់របស់អ្នកចូលរួម មិនមែនជាចំនួនការប្រើប្រាស់ Grab ដែលបានបញ្ជាក់ទេ។",
   "Upload placement images or mockups (optional)": "បង្ហោះរូបភាពទីតាំង ឬគំរូ (មិនចាំបាច់)",
   "Up to 4 images, 5 MB each. They upload when you send the request.": "រហូតដល់ 4 រូប ទំហំ 5 MB ក្នុងមួយរូប។ រូបភាពនឹងត្រូវបង្ហោះពេលអ្នកផ្ញើសំណើ។",
   "{n} waiting to upload.": "{n} កំពុងរង់ចាំបង្ហោះ។",

@@ -1270,7 +1270,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
   function benefitHtml(p, k, label, prompt) {
     const id = 'pk-' + p.id + '-b-' + k, b = p.ben[k] || {}, path = 'packs.' + p.id + '.ben.' + k;
     let more = '';
-    if (b.on && k === 'usage') more = fe(id + '-pct', T('What percentage of attendees do you estimate will use Grab to travel to the event?'), unitIn(id + '-pct', path + '.pct', b.pct, '%', false), { req: true, hint: T('An estimate of attendee usage, not a confirmed number of incremental rides.') });
+    if (b.on && k === 'usage') more = fe(id + '-pct', T('What percentage of attendees do you estimate will use Grab to travel to the event?'), unitIn(id + '-pct', path + '.pct', b.pct, '%', false), { req: true, hint: T('An estimate of attendee usage, not a confirmed number for Grab usage.') });
     else if (b.on) {
       more = fe(id + '-text', T(prompt), area(id + '-text', path + '.text', b.text), { req: true });
       if (k === 'logo') {
