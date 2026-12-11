@@ -693,7 +693,7 @@ window.EP_KM = {
   "Departure time": "ម៉ោងចាកចេញ",
   "Starts as the event end time. You can change it.": "ចាប់ផ្តើមដោយម៉ោងបញ្ចប់ព្រឹត្តិការណ៍។ អ្នកអាចប្តូរបាន។",
   "Is there a good pickup and drop-off area?": "តើមានកន្លែងឡើង និងចុះដ៏សមរម្យដែរឬទេ?",
-  "A place where cars can stop safely to let guests in and out.": "កន្លែងដែលរថយន្តអាចឈប់ដោយសុវត្ថិភាព ដើម្បីឱ្យភ្ញៀវឡើង និងចុះ។",
+  "A place where Grab cars and tuk-tuks can stop safely to let guests in and out.": "កន្លែងដែលរថយន្ត និងតុកតុក Grab អាចឈប់ដោយសុវត្ថិភាព ដើម្បីឱ្យភ្ញៀវឡើង និងចុះ។",
   "Map pin link (optional)": "តំណទីតាំងលើផែនទី (មិនចាំបាច់)",
   "Venue plan (optional)": "ប្លង់ទីតាំង (មិនចាំបាច់)",
   "Tick how guests will travel.": "សូមធីករបៀបដែលភ្ញៀវនឹងធ្វើដំណើរ។",
