@@ -744,7 +744,10 @@ window.EP_KM = {
   "Unlink": "ផ្តាច់",
   "Unlinking": "កំពុងផ្តាច់",
   "That did not work. Try again in a minute.": "មិនបានសម្រេចទេ។ សូមព្យាយាមម្តងទៀតក្នុងរយៈពេលមួយនាទី។",
-  "Telegram is unlinked.": "Telegram ត្រូវបានផ្តាច់ហើយ។"
+  "Telegram is unlinked.": "Telegram ត្រូវបានផ្តាច់ហើយ។",
+  "New organizer?": "អ្នករៀបចំថ្មី?",
+  "Sign up through the Event Partner Telegram bot. It sends you a link that opens the sign-up form.": "សូមចុះឈ្មោះតាមរយៈបូត Telegram របស់ Event Partner។ បូតនឹងផ្ញើតំណដែលបើកទម្រង់ចុះឈ្មោះមកអ្នក។",
+  "Sign up in Telegram": "ចុះឈ្មោះក្នុង Telegram"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

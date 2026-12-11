@@ -851,8 +851,17 @@
     // A sample ticket shows what organizers get: their event, where it stands, and the steps ahead.
     const sample = '<div class="card ticket sample" data-tone="warn" aria-hidden="true">' + stubHtml(inDays(42), 42) + '<div class="tbody"><div class="req-top"><h3>' + T('Your event') + '</h3><span class="chip warn">' + T('In Grab review') + '</span></div>' +
       timeline({ step: 2 }) + '</div></div>';
-    const tab = S.authTab === 'in' ? 'in' : 'up';
+    // Sign up opens only from the bot's one-time link (a bind code waits in this tab). The website on its own shows
+    // the log-in form, and a button to the bot for someone new.
+    const canUp = !!bindWaiting();
+    const tab = canUp && S.authTab !== 'in' ? 'up' : 'in';
     const dead = S.onceBad === 'used' || S.onceBad === 'join';
+    const signinForm = `<form id="fSi" class="up" novalidate>
+      <div class="f"><label for="si-email" class="req">${T('Email')}</label><input id="si-email" type="email" autocomplete="email" required></div>
+      <div class="f"><label for="si-pw" class="req">${T('Password')}</label><input id="si-pw" type="password" autocomplete="current-password" required></div>
+      <p class="err" id="si-err" role="alert"></p>
+      <button class="btn main big" type="submit">${T('Log in')}</button>
+    </form>`;
     app.innerHTML = `
 <section class="band hero"><div class="wrap hero-grid">
   <div class="hero-copy">
@@ -867,7 +876,7 @@
       <li><span>${T('<b>Share your QR code</b> so your guests ride with a discount.')}</span></li>
     </ol>
   </div>
-  ${dead ? `<div class="card auth"><div class="join dead">${badHtml()}<a class="btn main big" id="newLink" href="${esc(S.bot ? botUrl() : '#')}" rel="noopener">${T('Get a new link in Telegram')}</a><p class="small">${T('The new link opens your account. Each link works once, for 15 minutes.')}</p></div></div>` : `<div class="card auth"><div class="join">${bindWaiting() ? '<p class="bindnote">' + T('Sign in or create an account. It will be connected to your Telegram.') + '</p>' : ''}
+  ${dead ? `<div class="card auth"><div class="join dead">${badHtml()}<a class="btn main big" id="newLink" href="${esc(S.bot ? botUrl() : '#')}" rel="noopener">${T('Get a new link in Telegram')}</a><p class="small">${T('The new link opens your account. Each link works once, for 15 minutes.')}</p></div></div>` : (canUp ? `<div class="card auth"><div class="join">${bindWaiting() ? '<p class="bindnote">' + T('Sign in or create an account. It will be connected to your Telegram.') + '</p>' : ''}
     ${badHtml()}
     <div class="authtabs" role="tablist"><button type="button" role="tab" data-authtab="up" aria-selected="${tab === 'up'}">${T('Sign up')}</button><button type="button" role="tab" data-authtab="in" aria-selected="${tab === 'in'}">${T('Log in')}</button></div>
     <div class="authpane" data-pane="up"${tab === 'up' ? '' : ' hidden'}>
@@ -882,20 +891,27 @@
     </form>
     </div>
     <div class="authpane" data-pane="in"${tab === 'in' ? '' : ' hidden'}>
-    <form id="fSi" class="up" novalidate>
-      <div class="f"><label for="si-email" class="req">${T('Email')}</label><input id="si-email" type="email" autocomplete="email" required></div>
-      <div class="f"><label for="si-pw" class="req">${T('Password')}</label><input id="si-pw" type="password" autocomplete="current-password" required></div>
-      <p class="err" id="si-err" role="alert"></p>
-      <button class="btn main big" type="submit">${T('Log in')}</button>
-    </form>
+    ${signinForm}
     <p class="small">${T('Organizers, Grab staff and the Event Partner team sign in here. Use Telegram? Send {cmd} to the bot.', cmd)}</p>
     </div>
-  </div></div>`}
+  </div></div>` : `<div class="card auth"><div class="join">
+    ${badHtml()}
+    <h2 class="auth-h">${T('Log in')}</h2>
+    ${signinForm}
+    <p class="small">${T('Organizers, Grab staff and the Event Partner team sign in here. Use Telegram? Send {cmd} to the bot.', cmd)}</p>
+    <div class="newhere"><p><b>${T('New organizer?')}</b> ${T('Sign up through the Event Partner Telegram bot. It sends you a link that opens the sign-up form.')}</p>
+      <a class="btn big" id="tgSignup" href="${esc(S.bot ? botUrl() : '#')}" target="_blank" rel="noopener">${T('Sign up in Telegram')}</a></div>
+  </div></div>`)}
 </div></section>`;
     // A used or old link from the bot: the page shows only that, and the way to a new link. No sign-up or log-in
-    // form here, so a forwarded link leads nowhere. Opening the website on its own still shows them.
+    // form here, so a forwarded link leads nowhere. The website on its own shows only the log-in form.
     if (dead) {
       if (!S.bot) loadBot().then(() => { const a = $('#newLink'); if (a && S.bot) a.href = botUrl(); });
+      return;
+    }
+    wireSignin($('#fSi'), $('#si-err'), 'si');
+    if (!canUp) {
+      if (!S.bot) loadBot().then(() => { const a = $('#tgSignup'); if (a && S.bot) a.href = botUrl(); });
       return;
     }
     // The Sign up and Sign in tabs show one form at a time.
@@ -905,13 +921,12 @@
       $$('[data-pane]').forEach(x => { x.hidden = x.dataset.pane !== S.authTab; });
       const first = $('[data-pane="' + S.authTab + '"] input'); if (first) first.focus();
     }));
-    wireSignin($('#fSi'), $('#si-err'), 'si');
     // Sign-up: the portal function makes the account, then the browser signs in with the password.
     const f = $('#fUp'), err = $('#up-err');
     f.addEventListener('submit', async ev => {
       ev.preventDefault();
       const v = id => $('#' + id).value.trim();
-      const body = { action: 'signup', org_name: v('up-org'), contact_name: v('up-name'), phone: v('up-phone'), email: v('up-email').toLowerCase(), password: $('#up-pw').value };
+      const body = { action: 'signup', code: bindWaiting(), org_name: v('up-org'), contact_name: v('up-name'), phone: v('up-phone'), email: v('up-email').toLowerCase(), password: $('#up-pw').value };
       const bad = body.org_name.length < 2 ? ['up-org', T('Enter your organization name.')]
         : body.contact_name.length < 2 ? ['up-name', T('Enter your name.')]
         : !/^\+?[\d\s\-().]{6,20}$/.test(body.phone) ? ['up-phone', T('Enter a phone number, for example 012 345 678.')]
@@ -926,14 +941,20 @@
       const state = res && res.state;
       if (state !== 'ok') {
         busy(btn, false);
-        err.textContent = state === 'taken' ? T('This email already has an account. Sign in instead.') : state === 'bad' ? T('Check the details and try again.') : T('Event Partner could not make your account. Try again in a minute.');
+        err.textContent = state === 'taken' ? T('This email already has an account. Sign in instead.') : state === 'bad' ? T('Check the details and try again.')
+          : state === 'nolink' ? T('This sign-up link no longer works. Each link works once, for 15 minutes. Send {cmd} to the bot for a new one.', { cmd: '/link' })
+          : T('Event Partner could not make your account. Try again in a minute.');
         return;
       }
+      // The new account is already linked to the Telegram that sent the link, so the link is done.
+      try { sessionStorage.removeItem(BIND_KEY); } catch (e) { /* nothing to clear */ }
+      dropBind();
       const { data, error } = await sb.auth.signInWithPassword({ email: body.email, password: body.password });
       const user = data && (data.user || (data.session && data.session.user));
       if (error || !user) { busy(btn, false); err.textContent = T('Your account is ready. Sign in with your email and password.'); return; }
       keepMark(user.id);
-      boot();
+      await boot();
+      if (res.linked) toast(T('Telegram is connected to this account. The bot will tell you about new messages.'));
     });
   }
 

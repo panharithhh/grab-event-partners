@@ -25,6 +25,8 @@ exports.botJoin = function botJoin(db, tg) {
 
 // A fake of supabase/functions/portal. A link works once, before it expires. A sign-up link is used up only when
 // the account is made.
+// The bot's Open Event Partner link (?bind=): 43 characters. In the tests, a B and then B letters or digits.
+const BIND_RE = /^B[B0-9]{42}$/;
 exports.portalFake = function portalFake(db) {
   return function portal(body, uid) {
     if (body.action === 'exchange') {
@@ -52,14 +54,16 @@ exports.portalFake = function portalFake(db) {
     }
     if (body.action === 'bind') {
       if (!uid) return { state: 'signin' };
-      if (body.code !== 'B'.repeat(43)) return { state: 'invalid' };
+      db.usedBind = db.usedBind || {};
+      if (!BIND_RE.test(body.code || '') || db.usedBind[body.code]) return { state: 'invalid' };
+      db.usedBind[body.code] = true;
       const st = db.staff.find(x => x.user_id === uid), o = db.organizers.find(x => x.id === uid);
       if (st) st.tg_user_id = 777; else if (o) o.tg_chat_id = 777; else return { state: 'invalid' };
       return { state: 'ok', kind: st ? 'staff' : 'organizer' };
     }
     if (body.action === 'openbind') {
-      db.openedBind = db.openedBind || {};
-      if (body.code !== 'B'.repeat(43) || db.openedBind[body.code]) return { state: 'invalid' };
+      db.openedBind = db.openedBind || {}; db.usedBind = db.usedBind || {};
+      if (!BIND_RE.test(body.code || '') || db.openedBind[body.code] || db.usedBind[body.code]) return { state: 'invalid' };
       db.openedBind[body.code] = true;
       return { state: 'ok' };
     }
@@ -77,15 +81,21 @@ exports.portalFake = function portalFake(db) {
       return { state: 'ok', code };
     }
     if (body.action === 'signup') {
+      // Sign-up needs the bot's link, opened in this browser and not used yet. The new account is linked to that Telegram.
+      db.openedBind = db.openedBind || {}; db.usedBind = db.usedBind || {};
+      const code = String(body.code || '');
+      if (!BIND_RE.test(code) || !db.openedBind[code] || db.usedBind[code]) return { state: 'nolink' };
       const org = String(body.org_name || '').trim(), contact = String(body.contact_name || '').trim(), phone = String(body.phone || '').trim();
       const email = String(body.email || '').trim().toLowerCase(), password = String(body.password || '');
       if (org.length < 2 || contact.length < 2 || !/^\+?[\d\s\-().]{6,20}$/.test(phone)) return { state: 'bad' };
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8) return { state: 'bad' };
       if (db.users.some(u => u.email === email)) return { state: 'taken' };
+      db.usedBind[code] = true;
       const id = crypto.randomUUID();
       db.users.push({ id, email, password });
-      db.organizers.push({ id, email, org_name: org, contact_name: contact, phone, telegram: '', tg_chat_id: null, verified: false, created_at: new Date().toISOString() });
-      return { state: 'ok' };
+      db.organizers.forEach(o => { if (o.tg_chat_id === 777) o.tg_chat_id = null; });
+      db.organizers.push({ id, email, org_name: org, contact_name: contact, phone, telegram: '', tg_chat_id: 777, verified: false, created_at: new Date().toISOString() });
+      return { state: 'ok', linked: true };
     }
     return { error: 'Unknown action.' };
   };

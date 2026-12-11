@@ -111,7 +111,12 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   check('Khmer: title translated', txt(d, 'h1') === KM['Ask Grab to support your event'], txt(d, 'h1'));
   check('Khmer: choice saved', w.localStorage.getItem('ep-lang') === 'km');
   check('Khmer: button state', d.querySelector('#lang [data-lang=km]').getAttribute('aria-pressed') === 'true');
-  let left = leftovers(d, allow()); check('Khmer first page has no English left', !left.length && !!d.querySelector('.join .authtabs'), left.join(' '));
+  let left = leftovers(d, allow()); check('Khmer first page has no English left', !left.length && !!d.querySelector('.join #fSi') && !!d.getElementById('tgSignup'), left.join(' '));
+  w.close();
+  // The bot's Open Event Partner link in Khmer: the Sign up and Log in tabs.
+  ({ w, d, errors } = openWith(SITE + '?bind=' + 'B'.repeat(42) + '9&lang=km', db));
+  await sleep(150);
+  left = leftovers(d, allow()); check('Khmer sign-up page from the bot link has no English left', !left.length && !!d.querySelector('.join .authtabs') && !!d.getElementById('fUp'), left.join(' '));
   w.close();
   // A one-time link from the Khmer bot opens the page in Khmer. This one was used before.
   ({ w, d, errors } = openWith(SITE + '?once=used-code-0123456789abcdefgh&lang=km', db));
@@ -196,7 +201,7 @@ const clickLang = async (w, l) => { w.document.querySelector('#lang [data-lang="
   left = leftovers(d, allow()); check('Khmer history has no English left', !left.length, left.join(' '));
   d.getElementById('signout').click(); await sleep(200);
   check('Khmer: sign-out dialog', w.__dlg && w.__dlg.t === KM['Sign out?'] && w.__dlg.ok === KM['Sign out'], JSON.stringify(w.__dlg));
-  left = leftovers(d, allow()); check('Khmer first page after a sign-out has no English left', !left.length && !!d.querySelector('.join .authtabs'), left.join(' '));
+  left = leftovers(d, allow()); check('Khmer first page after a sign-out has no English left', !left.length && !!d.querySelector('.join #fSi'), left.join(' '));
   check('no script errors (Khmer staff)', errors.length === 0, errors.join(' | '));
   w.close();
 

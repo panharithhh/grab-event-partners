@@ -3,7 +3,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 const fs = require('fs');
 const crypto = require('crypto');
 const qrlib = require('qrcode-generator');
-const { botLink, botJoin } = require('./functions-fake');
+const { botLink, botJoin, portalFake } = require('./functions-fake');
 const { makeFake } = require('./fake-supabase');
 const ROOT = require('path').join(__dirname, '..') + '/';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -82,29 +82,43 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   // In a normal browser, organizers are sent to the Telegram bot, and Grab staff sign in on the website.
   let { w, d, errors } = open(SITE, db);
   await sleep(80);
-  const botA = d.querySelector('.join a[href^="https://t.me/"]');
-  check('the first page has the organizer sign-up form', txt(d, 'h1') === 'Ask Grab to support your event' && !!d.getElementById('fUp') && !d.querySelector('[data-pane="up"]').hidden);
-  check('the sign-up form has no Telegram line', !botA);
-  check('the first page has Sign up and Sign in tabs, Sign up open', [...d.querySelectorAll('.authtabs [role=tab]')].map(b => b.textContent + ':' + b.getAttribute('aria-selected')).join() === 'Sign up:true,Log in:false' && d.querySelector('[data-pane="in"]').hidden);
+  check('the website on its own shows only the log-in form, and sign-up goes through the Telegram bot', txt(d, 'h1') === 'Ask Grab to support your event' && !d.getElementById('fUp') && !d.querySelector('.authtabs') && !!d.getElementById('fSi') && (d.getElementById('tgSignup') || {}).href === 'https://t.me/EventPartnerBot', (d.getElementById('tgSignup') || {}).href);
+  check('a sign-up without the bot link is refused by the server', portalFake(db)({ action: 'signup', org_name: 'No Link Club', contact_name: 'Dara', phone: '012 333 444', email: 'nolink@example.com', password: 'no-link-2027' }).state === 'nolink' && !db.users.some(u => u.email === 'nolink@example.com'));
+  w.close();
+  // The bot's Open Event Partner link (?bind=): Sign up and Log in tabs, Sign up open.
+  const B1 = 'B'.repeat(42) + '1', B2 = 'B'.repeat(42) + '2';
+  ({ w, d, errors } = open(SITE + '?bind=' + B1, db)); await sleep(150);
+  check('the bot link opens Sign up and Log in tabs, Sign up open', [...d.querySelectorAll('.authtabs [role=tab]')].map(b => b.textContent + ':' + b.getAttribute('aria-selected')).join() === 'Sign up:true,Log in:false' && d.querySelector('[data-pane="in"]').hidden && !!d.getElementById('fUp'));
   d.querySelector('[data-authtab="in"]').click(); await sleep(10);
-  check('the Sign in tab shows the sign-in form and hides the sign-up form', !d.querySelector('[data-pane="in"]').hidden && d.querySelector('[data-pane="up"]').hidden && !!d.getElementById('fSi') && d.querySelector('[data-authtab="in"]').getAttribute('aria-selected') === 'true');
+  check('the Log in tab shows the log-in form and hides the sign-up form', !d.querySelector('[data-pane="in"]').hidden && d.querySelector('[data-pane="up"]').hidden && !!d.getElementById('fSi') && d.querySelector('[data-authtab="in"]').getAttribute('aria-selected') === 'true');
   d.querySelector('[data-authtab="up"]').click(); await sleep(10);
-  // Sign-up: a missing detail is named, then the account is made and opens.
+  // Sign-up: a missing detail is named, then the account is made, linked to the Telegram, and opens.
   const up = (o, n, ph, e, pw) => { setv(d, 'up-org', o); setv(d, 'up-name', n); setv(d, 'up-phone', ph); setv(d, 'up-email', e); setv(d, 'up-pw', pw); submit(w, d.getElementById('fUp')); };
   up('Web Club', 'Dara', '012 333 444', 'webclub@example.com', 'short'); await sleep(60);
   check('sign-up asks for a longer password', txt(d, '#up-err') === 'Use at least 8 characters for the password.' && !db.users.some(u => u.email === 'webclub@example.com'), txt(d, '#up-err'));
-  up('Web Club', 'Dara', '012 333 444', 'WebClub@example.com', 'web-club-2027'); await sleep(250);
+  up('Web Club', 'Dara', '012 333 444', 'WebClub@example.com', 'web-club-2027'); await sleep(300);
   const webOrg = db.organizers.find(o => o.email === 'webclub@example.com');
-  check('sign-up makes the organizer account', !!webOrg && webOrg.org_name === 'Web Club' && webOrg.phone === '012 333 444' && !webOrg.verified);
-  check('sign-up opens the organizer home, signed in', txt(d, '#who').includes('Web Club') && !d.getElementById('fUp'), txt(d, '#who'));
+  check('sign-up makes the organizer account, linked to the Telegram', !!webOrg && webOrg.org_name === 'Web Club' && webOrg.phone === '012 333 444' && !webOrg.verified && webOrg.tg_chat_id === 777);
+  check('sign-up opens the organizer home, signed in, and says Telegram is connected', txt(d, '#who').includes('Web Club') && !d.getElementById('fUp') && txt(d, '#toast').startsWith('Telegram is connected to this account') && !/bind=/.test(w.location.href), txt(d, '#toast'));
   d.getElementById('signout').click(); await sleep(150);
+  check('after sign-out the first page shows only the log-in form', !!d.getElementById('fSi') && !d.getElementById('fUp') && !d.querySelector('.authtabs'));
+  setv(d, 'si-email', 'webclub@example.com'); setv(d, 'si-pw', 'wrong-pass'); submit(w, d.getElementById('fSi')); await sleep(200);
+  check('the log-in form says when the password is wrong', txt(d, '#si-err') === 'The email or password is not right.', txt(d, '#si-err'));
+  setv(d, 'si-pw', 'web-club-2027'); submit(w, d.getElementById('fSi')); await sleep(250);
+  check('the organizer logs in again on the website', txt(d, '#who').includes('Web Club'), txt(d, '#who'));
+  d.getElementById('signout').click(); await sleep(150);
+  w.close();
+  ({ w, d, errors } = open(SITE + '?bind=' + B1, db)); await sleep(150);
+  check('the bot link does not open a second time', !d.getElementById('fUp') && !d.getElementById('fSi') && !!d.getElementById('newLink'));
+  w.close();
+  // A second link: the email already has an account, so sign-up says to log in, and the link still works for that.
+  ({ w, d, errors } = open(SITE + '?bind=' + B2, db)); await sleep(150);
   up('Web Club 2', 'Dara', '012 333 444', 'webclub@example.com', 'web-club-2027'); await sleep(200);
   check('sign-up with a used email says to sign in', txt(d, '#up-err') === 'This email already has an account. Sign in instead.' && db.organizers.filter(o => o.email === 'webclub@example.com').length === 1, txt(d, '#up-err'));
-  check('after sign-out the first page opens on the Sign in tab', !d.querySelector('[data-pane="in"]').hidden);
-  setv(d, 'si-email', 'webclub@example.com'); setv(d, 'si-pw', 'wrong-pass'); submit(w, d.getElementById('fSi')); await sleep(200);
-  check('the Sign in tab says when the password is wrong', txt(d, '#si-err') === 'The email or password is not right.', txt(d, '#si-err'));
-  setv(d, 'si-pw', 'web-club-2027'); submit(w, d.getElementById('fSi')); await sleep(250);
-  check('the organizer signs in again from the Sign in tab', txt(d, '#who').includes('Web Club'), txt(d, '#who'));
+  d.querySelector('[data-authtab="in"]').click(); await sleep(10);
+  webOrg.tg_chat_id = null;
+  setv(d, 'si-email', 'webclub@example.com'); setv(d, 'si-pw', 'web-club-2027'); submit(w, d.getElementById('fSi')); await sleep(400);
+  check('logging in with the link links that account to the Telegram', webOrg.tg_chat_id === 777 && txt(d, '#toast').startsWith('Telegram is connected to this account'), txt(d, '#toast'));
   d.getElementById('signout').click(); await sleep(150);
   await go(w, '#signin');
   check('#signin in a browser is the sign-in for Grab staff, the team and the demo accounts', txt(d, 'h1') === 'Sign in' && !!d.getElementById('fIn') && txt(d, '.lede').startsWith('Sign in with your email and password.'), txt(d, 'h1'));
@@ -113,7 +127,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   await go(w, '#admin');
   check('#admin shows the sign-in in a browser', !!d.getElementById('fIn') && !d.querySelector('.tabs'));
   await go(w, '#new');
-  check('a link to an organizer page shows the first page in a browser', !!d.querySelector('.join .authtabs') && !d.getElementById('fIn') && !d.querySelector('.tabs'));
+  check('a link to an organizer page shows the first page in a browser', !!d.querySelector('.join #fSi') && !d.getElementById('fIn') && !d.querySelector('.tabs'));
   check('no script errors outside Telegram', errors.length === 0, errors.join(' || '));
   w.close();
   db.presetSession = { id: crypto.randomUUID(), user: { id: db.staff[0].user_id, email: 'reviewer@example.com' } };
@@ -126,7 +140,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   d.getElementById('signout').click(); await sleep(150);
   ({ w, d, errors } = open(SITE + '?p=an-old-browser-link', db));
   await sleep(80);
-  check('an old session that this browser did not mark does not open the app', !!d.querySelector('.join .authtabs') && !d.querySelector('.tabs') && txt(d, '#who') === '', txt(d, 'h1'));
+  check('an old session that this browser did not mark does not open the app', !!d.querySelector('.join #fSi') && !d.querySelector('.tabs') && txt(d, '#who') === '', txt(d, 'h1'));
   w.close();
   db.presetSession = { id: crypto.randomUUID(), user: { id: db.staff[0].user_id, email: 'reviewer@example.com' } };
   ({ w, d, errors } = open(SITE + '#grab/queue', db));
@@ -145,7 +159,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   await go(w, '#grab/organizers');
   check('the whole app works in that browser', !!d.querySelector('.tabs a[aria-current="page"][href="#grab/organizers"]'));
   d.getElementById('signout').click(); await sleep(120);
-  check('Sign out in a browser goes back to the first page', !!d.querySelector('.join .authtabs') && txt(d, '#who') === '' && !d.querySelector('.tabs') && w.localStorage.getItem('ep-once') === null, txt(d, 'h1'));
+  check('Sign out in a browser goes back to the first page', !!d.querySelector('.join #fSi') && txt(d, '#who') === '' && !d.querySelector('.tabs') && w.localStorage.getItem('ep-once') === null, txt(d, 'h1'));
   check('no script errors with a one-time link', errors.length === 0, errors.join(' || '));
   w.close();
   ({ w, d, errors } = open(SITE + '?once=' + LINK, db));
@@ -273,7 +287,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('the bar has a Sign out button', !!d.getElementById('signout') && txt(d, '#signout') === 'Sign out');
   check('organizers cannot see the history', !(db.activity || []).length || !d.querySelector('.alog'));
   d.getElementById('signout').click(); await sleep(150);
-  check('Sign out tells an organizer how to come back', w.__dlg && w.__dlg.b === 'To open Event Partner again, send /link to the Telegram bot.' && !!d.querySelector('.join .authtabs'), JSON.stringify(w.__dlg));
+  check('Sign out tells an organizer how to come back', w.__dlg && w.__dlg.b === 'To open Event Partner again, send /link to the Telegram bot.' && !!d.querySelector('.join #fSi'), JSON.stringify(w.__dlg));
   check('no script errors in the organizer flow', errors.length === 0, errors.join(' || '));
   w.close();
 
@@ -564,7 +578,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   await signIn(w, d, 'demo-staff@example.com', 'staff123');
   check('the demo staff account signs in in a browser', txt(d, 'h1') === 'Partnership review' && txt(d, '#who').includes('Demo reviewer'), txt(d, 'h1'));
   d.getElementById('signout').click(); await sleep(150);
-  check('Sign out from a demo account goes back to the first page', !!d.querySelector('.join .authtabs') && txt(d, '#who') === '', txt(d, 'h1'));
+  check('Sign out from a demo account goes back to the first page', !!d.querySelector('.join #fSi') && txt(d, '#who') === '', txt(d, 'h1'));
   await go(w, '#signin');
   await signIn(w, d, 'demo-org@example.com', '12345');
   check('the demo organizer account signs in in a browser', txt(d, 'h1') === 'Demo Events' && txt(d, '#who').includes('Organizer'), txt(d, 'h1'));
@@ -585,7 +599,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('after sign-in, the bookmarked staff page opens', !!d.querySelector('.tabs a[aria-current="page"][href="#grab/organizers"]'));
   check('the browser remembers the staff sign-in', w.localStorage.getItem('ep-once') === db.staff[0].user_id);
   d.getElementById('signout').click(); await sleep(150);
-  check('Sign out on the website tells staff how to come back', w.__dlg && w.__dlg.b === 'You can sign in again with your email and password.' && !!d.querySelector('.authtabs [data-authtab="in"][aria-selected="true"]'), JSON.stringify(w.__dlg));
+  check('Sign out on the website tells staff how to come back', w.__dlg && w.__dlg.b === 'You can sign in again with your email and password.' && !!d.getElementById('fSi') && !d.getElementById('fUp'), JSON.stringify(w.__dlg));
   check('no script errors for Grab staff on the website', errors.length === 0, errors.join(' || '));
   w.close();
   db.presetSession = { id: crypto.randomUUID(), user: { id: db.staff[0].user_id, email: 'reviewer@example.com' } };

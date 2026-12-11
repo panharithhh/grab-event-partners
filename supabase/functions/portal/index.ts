@@ -7,7 +7,9 @@
 //   register   a new organizer sends the sign-up link with their organization, contact name and phone.
 //              The account is made, linked to their Telegram, and signed in.
 //   signup     a new organizer signs up on the website with their organization, contact name, phone, email and
-//              password. The account is made and the browser then signs in with the password. No Telegram needed.
+//              password, and the code of the bot's Open Event Partner link (?bind=), opened in that browser. The
+//              link is used up, the account is made and linked to that Telegram, and the browser then signs in with
+//              the password. Without a good link: { state: "nolink" }. Sign-up only happens through the bot.
 //   connect    a signed-in person asks for a one-time code to link their Telegram (t.me/<bot>?start=c_<code>).
 //              The bot then sends them an alert for each new message.
 //   bind       the bot's "Add another account" link (?bind=<code>): once the person signs in or signs up on the
@@ -152,21 +154,63 @@ async function register(b: Record<string, unknown>) {
   return token(id);
 }
 
-// Sign-up on the website. The email is confirmed at once, so the organizer can sign in right away.
-// The new-user trigger makes the organizer row from the details. Answers { state: "ok" | "bad" | "taken" | "error" }.
+// Sign-up on the website, only with the bot's link. The email is confirmed at once, so the organizer can sign in right
+// away. The new-user trigger makes the organizer row from the details.
+// Answers { state: "ok", linked: true } or { state: "nolink" | "bad" | "taken" | "error" }.
 async function signup(b: Record<string, unknown>) {
   const org = clean(b.org_name, 120), name = clean(b.contact_name, 120), phone = clean(b.phone, 40);
   const email = clean(b.email, 200).toLowerCase(), password = String(b.password ?? "");
+  const code = String(b.code ?? "");
+  if (!goodCode(code)) return { state: "nolink" };
   if (org.length < 2 || name.length < 2 || !/^\+?[\d\s\-().]{6,20}$/.test(phone)) return { state: "bad" };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || password.length > 72) return { state: "bad" };
+  // One update takes the link: it must be opened, unused and new enough. Two sign-ups can't both use it.
+  const hash = await sha256(code), now = new Date().toISOString();
+  const { data: rows, error: le } = await admin.from("login_links").update({ used_at: now })
+    .eq("code_hash", hash).eq("purpose", "bind").is("used_at", null).not("opened_at", "is", null).gt("expires_at", now).select("tg_id");
+  if (le) throw le;
+  const tg = Number(rows?.[0]?.tg_id);
+  if (!tg) return { state: "nolink" };
   const { data, error } = await admin.auth.admin.createUser({
     email, password, email_confirm: true,
     user_metadata: { account_type: "organizer", org_name: org, contact_name: name, phone },
   });
-  if (data?.user?.id) return { state: "ok" };
-  if (/already|exists|registered/i.test(error?.message ?? "")) return { state: "taken" };
-  console.error("signup", error);
-  return { state: "error" };
+  const id = data?.user?.id;
+  if (!id) {
+    // No account was made: the link works again, for example to log in to the account that has this email.
+    await admin.from("login_links").update({ used_at: null }).eq("code_hash", hash);
+    if (/already|exists|registered/i.test(error?.message ?? "")) return { state: "taken" };
+    console.error("signup", error);
+    return { state: "error" };
+  }
+  // The new account is linked to the Telegram that sent the link. One Telegram links to one organizer account.
+  await admin.from("organizers").update({ tg_chat_id: null }).eq("tg_chat_id", tg).neq("id", id);
+  const { error: e } = await admin.from("organizers").update({ tg_chat_id: tg }).eq("id", id);
+  if (e) {
+    console.error("signup link", e);
+    return { state: "ok", linked: false };
+  }
+  await admin.from("tg_signin").upsert({ tg_id: tg, account: "organizer", updated_at: now });
+  await connectedMessage(tg, org);
+  return { state: "ok", linked: true };
+}
+
+// The bot says in Telegram that the account is connected.
+async function connectedMessage(tg: number, name: string) {
+  const token = Deno.env.get("TELEGRAM_BOT_TOKEN");
+  if (!token) return;
+  try {
+    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: tg, parse_mode: "HTML",
+        text: `✅ Telegram is connected to <b>${esc(name)}</b>. Send /link to open it, and the bot will tell you about new messages.\n` +
+          `✅ Telegram បានភ្ជាប់ជាមួយ <b>${esc(name)}</b> ហើយ។ ផ្ញើ /link ដើម្បីបើកវា ហើយបូតនឹងប្រាប់អ្នកពេលមានសារថ្មី។`,
+      }),
+    });
+  } catch (e) {
+    console.error("connected message", e);
+  }
 }
 
 // A one-time code that links the caller's Telegram to their account. It works once, within 15 minutes.
@@ -220,21 +264,7 @@ async function bind(req: Request, code: string) {
     name = o.org_name;
   }
   await admin.from("tg_signin").upsert({ tg_id: tg, account: kind, updated_at: now });
-  const token = Deno.env.get("TELEGRAM_BOT_TOKEN");
-  if (token) {
-    try {
-      await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: tg, parse_mode: "HTML",
-          text: `✅ Telegram is connected to <b>${esc(name)}</b>. Send /link to open it, and the bot will tell you about new messages.\n` +
-            `✅ Telegram បានភ្ជាប់ជាមួយ <b>${esc(name)}</b> ហើយ។ ផ្ញើ /link ដើម្បីបើកវា ហើយបូតនឹងប្រាប់អ្នកពេលមានសារថ្មី។`,
-        }),
-      });
-    } catch (e) {
-      console.error("bind message", e);
-    }
-  }
+  await connectedMessage(tg, name);
   return { state: "ok", kind, name };
 }
 
