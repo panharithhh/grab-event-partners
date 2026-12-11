@@ -12,6 +12,8 @@
 //   RESEND_API_KEY  (resend.com; without your own domain it only delivers to your own email)
 //   or BREVO_API_KEY (brevo.com; send to anyone after you verify the sender email)
 // Optional: MAIL_FROM, for example "Event Partner <you@example.com>", and APP_URL for the link.
+// The sender address only sends alerts: the email says not to reply, and to answer in the chat. Optional:
+// MAIL_REPLY_TO, the team's contact email: the email names it for other questions, and replies go there.
 // Without an email key no email goes out, and the chat still works.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -96,10 +98,13 @@ Deno.serve(async (req: Request) => {
       const open = m.kind === "info" ? "Edit and send again" : "Open the chat";
       const subject = `New message from ${sender} about ${r.name}`;
       // Like Telegram, the email does not show the message itself.
-      const text = `You have a new message in Event Partner from ${sender}, about ${r.name}.\n\n${open}: ${link}`;
+      const contact = (Deno.env.get("MAIL_REPLY_TO") || "").trim();
+      const foot = "This email is sent automatically. Do not reply to it: answer in the chat in Event Partner." + (contact ? ` Other questions: ${contact}.` : "");
+      const text = `You have a new message in Event Partner from ${sender}, about ${r.name}.\n\n${open}: ${link}\n\n${foot}`;
       const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#1C1C1C">` +
         `<p>You have a new message in Event Partner from <b>${esc(sender)}</b>, about <b>${esc(r.name)}</b>.</p>` +
-        `<p><a href="${esc(link)}" style="display:inline-block;background:#00B14F;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:bold">${open}</a></p></div>`;
+        `<p><a href="${esc(link)}" style="display:inline-block;background:#00B14F;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:bold">${open}</a></p>` +
+        `<p style="margin-top:24px;font-size:13px;color:#6B6B6B">${esc(foot)}</p></div>`;
       email = await send(emailTo, subject, text, html);
     }
   }
@@ -159,12 +164,13 @@ async function send(to: string[], subject: string, text: string, html: string) {
   const resend = Deno.env.get("RESEND_API_KEY");
   const brevo = Deno.env.get("BREVO_API_KEY");
   const from = Deno.env.get("MAIL_FROM") || "Event Partner <onboarding@resend.dev>";
+  const replyTo = (Deno.env.get("MAIL_REPLY_TO") || "").trim();
   try {
     if (resend) {
       const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { Authorization: `Bearer ${resend}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ from, to, subject, text, html }),
+        body: JSON.stringify({ from, to, subject, text, html, ...(replyTo ? { reply_to: replyTo } : {}) }),
       });
       return res.ok ? { sent: true } : { sent: false, reason: `resend ${res.status}: ${(await res.text()).slice(0, 200)}` };
     }
@@ -174,7 +180,7 @@ async function send(to: string[], subject: string, text: string, html: string) {
       const res = await fetch("https://api.brevo.com/v3/smtp/email", {
         method: "POST",
         headers: { "api-key": brevo, "Content-Type": "application/json", accept: "application/json" },
-        body: JSON.stringify({ sender: senderObj, to: to.map((email) => ({ email })), subject, textContent: text, htmlContent: html }),
+        body: JSON.stringify({ sender: senderObj, to: to.map((email) => ({ email })), subject, textContent: text, htmlContent: html, ...(replyTo ? { replyTo: { email: replyTo } } : {}) }),
       });
       return res.ok ? { sent: true } : { sent: false, reason: `brevo ${res.status}: ${(await res.text()).slice(0, 200)}` };
     }
