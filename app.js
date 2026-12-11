@@ -383,7 +383,7 @@
     const edit = m.kind === 'info' && S.role === 'organizer' && r && r.status === 'info' ? '<a class="btn small" href="#edit/' + esc(r.id) + '">' + T('Edit and send again') + '</a>' : '';
     const ev = r ? '<span class="bev">' + esc(r.name) + '</span>' : '';
     // An approval carries its terms, folded.
-    const terms = m.kind === 'approve' && r && r.status === 'approved' ? '<details class="bterms"><summary>' + T('Terms and conditions') + '</summary>' + termsHtml(r, r.approved_amount) + '</details>' : '';
+    const terms = m.kind === 'approve' && r && r.status === 'approved' ? '<details class="bterms"><summary>' + T('Terms and conditions') + '</summary>' + termsHtml(r, r.approved_amount) + (S.role === 'organizer' ? agreeBoxHtml(r) : '') + '</details>' : '';
     return '<div class="bub' + (mine ? ' me' : '') + (m.kind ? ' dec' : '') + '">' + ev + kindTag(m) + '<p>' + esc(noteOf(m.body)) + '</p>' + terms + edit + '<span class="bmeta">' + who + esc(hhmm(m.created_at)) + '</span></div>';
   }
   function bubblesHtml(ms) {
@@ -970,10 +970,15 @@
       benefits: chosen ? chosen.benefits : null
     };
   }
+  function agreeBoxHtml(r) {
+    if (!r || r.status !== 'approved') return '';
+    if (agreedOf(r)) return '<p class="agree-done"><span class="chip ok">' + T('Agreement confirmed') + '</span></p>';
+    return '<div class="agree-box"><label class="ck"><input type="checkbox" data-agree-ck="' + esc(r.id) + '"> ' + T('I have read and agree to the terms and conditions.') + '</label><button class="btn main small" type="button" data-agree="' + esc(r.id) + '" disabled>' + T('Confirm agreement') + '</button></div>';
+  }
   function levelHtml(r) {
     if (r.status === 'approved') {
       const ag = agreedOf(r);
-      const box = ag ? '' : '<div class="agree-box"><label class="ck"><input type="checkbox" data-agree-ck="' + esc(r.id) + '"> ' + T('I have read and agree to the terms and conditions.') + '</label><button class="btn main small" type="button" data-agree="' + esc(r.id) + '" disabled>' + T('Confirm agreement') + '</button></div>';
+      const box = ag ? '' : agreeBoxHtml(r);
       return '<div class="level"><p><b>' + T('Approved: up to {m} in support.', { m: money(r.approved_amount) }) + '</b>' + (ag ? ' <span class="chip ok">' + T('Agreement confirmed') + '</span>' : '') + '</p></div>' +
         '<details class="more"' + (ag ? '' : ' open') + '><summary>' + T('Terms and conditions') + '</summary>' + termsHtml(r, r.approved_amount) + box + '</details>';
     }
