@@ -4,7 +4,8 @@
 // the message itself. Its button opens the chat on the website, signed in. Telegram opens it in its own browser.
 // The button is a one-time link: it works once, within
 // 15 minutes (public.login_links keeps only a hash of it). After that, /link in the bot gives a new one.
-// Everyone else gets an email. An organizer's email does not show the message; Grab staff's email does.
+// Email is the main alert: everyone gets one, linked to Telegram or not. Telegram is an extra.
+// An organizer's email does not show the message; Grab staff's email does.
 // The app calls it right after it saves a message. JWT verification stays on.
 //
 // Telegram uses TELEGRAM_BOT_TOKEN, the same secret as the tg-bot function.
@@ -62,7 +63,7 @@ Deno.serve(async (req: Request) => {
   const site = /^https:\/\//.test(app) ? app : "https://grab-event-partners.onrender.com";
   const sender = m.from_staff ? "Grab" : (org?.org_name || "The organizer");
 
-  // People linked to Telegram get every message there. Everyone else gets an email.
+  // Everyone gets an email. People linked to Telegram also get the alert there.
   let telegramSent = 0;
   const emailTo: string[] = [];
   if (m.from_staff) {
@@ -72,17 +73,16 @@ Deno.serve(async (req: Request) => {
       telegramSent += await telegram(org.tg_chat_id, aboutLine("Grab", r.name), await linkTo(admin, r.organizer_id, site, (ask ? "edit/" : "messages/") + r.id),
         ask ? "Edit and send again / កែ ហើយផ្ញើម្តងទៀត" : undefined);
     }
-    else if (org?.email) emailTo.push(org.email);
+    if (org?.email) emailTo.push(org.email);
   } else {
     // A Grab account that an admin turned off gets nothing.
     const { data: staff } = await admin.from("staff").select("user_id, tg_user_id").is("disabled_at", null);
     for (const s of staff ?? []) {
       if (s.tg_user_id) {
         telegramSent += await telegram(s.tg_user_id, aboutLine(sender, r.name), await linkTo(admin, s.user_id, site, "grab/messages/" + r.id));
-      } else {
-        const { data } = await admin.auth.admin.getUserById(s.user_id);
-        if (data?.user?.email) emailTo.push(data.user.email);
       }
+      const { data } = await admin.auth.admin.getUserById(s.user_id);
+      if (data?.user?.email) emailTo.push(data.user.email);
     }
   }
 
