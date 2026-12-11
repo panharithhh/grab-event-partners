@@ -435,6 +435,8 @@ tfoot td{font-weight:700;border-bottom:0}
 .insight .card.over b{color:var(--red)}
 .budget{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:32px 44px;align-items:start}
 .budget h3{margin:0 0 6px;font-size:17px}
+.budget h3+.scroll,.budget h3+.empty{margin-bottom:32px}
+.budget .scroll:last-child{margin-bottom:0}
 .budget .insight{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .budget .insight .card{padding:18px 18px 16px;font-size:14px;color:var(--ink2)}
 .budget .insight .card b{font-size:clamp(22px,2.4vw,30px);color:var(--ink)}
