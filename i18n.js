@@ -668,7 +668,31 @@ window.EP_KM = {
   "Largest group": "ក្រុមធំជាងគេ",
   "Share of the largest group": "ចំណែកនៃក្រុមធំជាងគេ",
   "Which group makes up the largest share of your guests?": "តើក្រុមណាជាភ្ញៀវភាគច្រើនជាងគេ?",
-  "About what share of your guests is this group?": "តើក្រុមនេះមានប្រហែលប៉ុន្មានភាគរយនៃភ្ញៀវ?"
+  "About what share of your guests is this group?": "តើក្រុមនេះមានប្រហែលប៉ុន្មានភាគរយនៃភ្ញៀវ?",
+  "Tickets sold or people registered so far": "សំបុត្រដែលបានលក់ ឬអ្នកចុះឈ្មោះរហូតមកដល់ពេលនេះ",
+  "A past event like this one": "ព្រឹត្តិការណ៍មុនដែលស្រដៀងគ្នា",
+  "A list of invited guests": "បញ្ជីភ្ញៀវដែលបានអញ្ជើញ",
+  "Only the people we plan to reach": "តែមនុស្សដែលយើងគ្រោងនឹងផ្សព្វផ្សាយទៅដល់",
+  "{n} tickets sold or registered, counted on {d}": "លក់ ឬចុះឈ្មោះបាន {n} រាប់នៅថ្ងៃ {d}",
+  "Past event: {e} on {d}. {n} people came.": "ព្រឹត្តិការណ៍មុន៖ {e} នៅថ្ងៃ {d}។ មានមនុស្ស {n} នាក់បានមក។",
+  "{i} people invited, {c} said yes so far": "បានអញ្ជើញ {i} នាក់ ហើយ {c} នាក់បានយល់ព្រមរហូតមកដល់ពេលនេះ",
+  "Reason: {w}": "មូលហេតុ៖ {w}",
+  "How they know the number": "របៀបដែលពួកគេដឹងចំនួន",
+  "How do you know how many people will come?": "តើអ្នកដឹងដោយរបៀបណាថាមានមនុស្សប៉ុន្មាននាក់នឹងមក?",
+  "Tickets sold or people registered": "សំបុត្រដែលបានលក់ ឬអ្នកចុះឈ្មោះ",
+  "Counted on": "រាប់នៅថ្ងៃ",
+  "Screenshot of ticket sales or registrations (optional)": "រូបថតអេក្រង់នៃការលក់សំបុត្រ ឬការចុះឈ្មោះ (មិនចាំបាច់)",
+  "Attached: {f}. Choose a file to replace it.": "បានភ្ជាប់៖ {f}។ ជ្រើសឯកសារដើម្បីជំនួស។",
+  "A photo or PDF, 10 MB or smaller.": "រូបថត ឬ PDF ទំហំមិនលើស 10 MB។",
+  "Name of the past event": "ឈ្មោះព្រឹត្តិការណ៍មុន",
+  "Date of the past event": "កាលបរិច្ឆេទនៃព្រឹត្តិការណ៍មុន",
+  "People who came": "ចំនួនមនុស្សដែលបានមក",
+  "People invited": "ចំនួនមនុស្សដែលបានអញ្ជើញ",
+  "People who said yes so far": "ចំនួនមនុស្សដែលបានយល់ព្រមរហូតមកដល់ពេលនេះ",
+  "Why do you expect this many people?": "ហេតុអ្វីបានជាអ្នករំពឹងថាមានមនុស្សច្រើនប៉ុណ្ណេះ?",
+  "For example: we posted on 3 university pages with 20,000 followers.": "ឧទាហរណ៍៖ យើងបានបង្ហោះលើទំព័រសាកលវិទ្យាល័យចំនួន 3 ដែលមានអ្នកតាមដាន 20,000 នាក់។",
+  "The screenshot must be a photo or PDF, 10 MB or smaller.": "រូបថតអេក្រង់ត្រូវតែជារូបថត ឬ PDF ទំហំមិនលើស 10 MB។",
+  "Open screenshot": "បើករូបថតអេក្រង់"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

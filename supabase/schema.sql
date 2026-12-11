@@ -697,3 +697,9 @@ alter table public.requests add column if not exists travel_modes smallint[] not
 -- Largest group of guests: a position in AUDG (0 to 7), 8 mixed, 9 not sure yet. main_share: SHARE in app.js. Not scored.
 alter table public.requests add column if not exists main_group smallint check (main_group between 0 and 9);
 alter table public.requests add column if not exists main_share smallint check (main_share between 0 and 4);
+-- How the organizer knows the number of guests (SRC in app.js), the numbers for that answer, and an optional
+-- ticket-sales screenshot in the organizer's private docs folder. Not scored.
+alter table public.requests add column if not exists attend_source smallint check (attend_source between 0 and 3);
+alter table public.requests add column if not exists attend_info jsonb not null default '{}'::jsonb check (jsonb_typeof(attend_info) = 'object' and pg_column_size(attend_info) <= 2000);
+alter table public.requests add column if not exists attend_proof text check (attend_proof is null or char_length(attend_proof) <= 300);
+alter table public.requests add column if not exists attend_proof_name text check (attend_proof_name is null or char_length(attend_proof_name) <= 200);

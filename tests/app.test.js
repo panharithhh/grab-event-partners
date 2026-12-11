@@ -239,7 +239,12 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   bens[4].value = 'VIP booth';
   d.querySelectorAll('#r-vis tbody tr:not(.pk-val-row)')[4].querySelectorAll('.vis-cell')[1].checked = true;
   d.querySelector('#r-shots [data-unkeep="1"]').click(); await sleep(10);
+  check('evidence boxes stay hidden until a source is chosen', d.querySelectorAll('.srcbox:not([hidden])').length === 0);
+  setv(d, 'r-src', '2'); d.getElementById('r-src').dispatchEvent(new w.Event('change', { bubbles: true }));
+  check('choosing the guest list shows its two number boxes', !d.querySelector('.srcbox[data-src="2"]').hidden && d.querySelector('.srcbox[data-src="0"]').hidden);
+  setv(d, 'r-s-inv', '2000'); setv(d, 'r-s-conf', '650');
   setv(d, 'r-booth', '120'); submit(w, d.getElementById('fReq')); await sleep(150);
+  check('the guest list numbers are saved', (() => { const x = db.requests.find(r => r.id === mine.id); return x.attend_source === 2 && x.attend_info.invited === 2000 && x.attend_info.confirmed === 650; })(), JSON.stringify(db.requests.find(r => r.id === mine.id).attend_info));
   check('edit saves', db.requests.find(r => r.id === mine.id).booth_fee === 120 && txt(d, '#toast').startsWith('Saved'), txt(d, '#toast'));
   check('package tiers and custom benefit serialize to brand_note', db.requests.find(r => r.id === mine.id).brand_note.includes('Packages: In-Kind ($300) | Diamond ($1500)') && db.requests.find(r => r.id === mine.id).brand_note.includes('* VIP booth: Diamond'), db.requests.find(r => r.id === mine.id).brand_note);
   db.requests.find(r => r.id === mine.id).status = 'info';

@@ -124,6 +124,17 @@
   // Optional audience details. Not scored. Empty means not answered.
   const INTL = [[N('Expats'), 0], [N('International visitors'), 1], [N('Both'), 2], [N('Neither'), 3], [N('Not sure'), 4]];
   const MINORS = [[N('Yes'), 0], [N('No'), 1], [N('Not sure'), 2]];
+  // How the organizer knows the number of guests. Each answer shows its own boxes. Not scored.
+  const SRC = [[N('Tickets sold or people registered so far'), 0], [N('A past event like this one'), 1], [N('A list of invited guests'), 2], [N('Only the people we plan to reach'), 3]];
+  function attendText(r) {
+    const a = r.attend_info && typeof r.attend_info === 'object' ? r.attend_info : {}, s = r.attend_source;
+    if (s == null) return '';
+    const n = v => (v == null || v === '' ? '?' : fmt(v));
+    if (+s === 0) return T('{n} tickets sold or registered, counted on {d}', { n: n(a.count), d: a.date ? fdate(a.date) : '?' });
+    if (+s === 1) return T('Past event: {e} on {d}. {n} people came.', { e: a.prev_name || '?', d: a.prev_date ? fdate(a.prev_date) : '?', n: n(a.prev_count) });
+    if (+s === 2) return T('{i} people invited, {c} said yes so far', { i: n(a.invited), c: n(a.confirmed) });
+    return T('Reason: {w}', { w: a.why || '?' });
+  }
   // The largest group: one of AUDG (0 to 7), or 8 mixed, or 9 not sure yet. Then about how much of the crowd it is.
   const MAIN_MIXED = 8, MAIN_UNSURE = 9;
   const SHARE = [[N('Less than 25%'), 0], [N('25 to 49%'), 1], [N('50 to 74%'), 2], [N('75 to 100%'), 3], [N('Not sure yet'), 4]];
@@ -1023,7 +1034,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     ['name', N('Event name'), v => v], ['event_type', N('Event type'), v => (TYPES[v] ? T(TYPES[v]) : '')], ['event_date', N('Event date'), v => (v ? fdate(v) : '')], ['end_date', N('End date'), v => (v ? fdate(v) : '')], ['city', N('City'), cityName],
     ['ends', N('Event ends'), v => optLabel(END, v)], ['venue', N('Venue'), v => v], ['people', N('People expected'), v => fmt(v)],
     ['rival_sponsor', N('Does another ride app sponsor this event?'), yesNo],
-    ['audience_groups', N('Who attends'), audText], ['main_group', N('Largest group'), mainText], ['main_share', N('Share of the largest group'), v => optLabel(SHARE, v)], ['intl', N('Expats or international visitors'), v => optLabel(INTL, v)], ['minors', N('Guests under 18'), v => optLabel(MINORS, v)], ['age_groups', N('Ages'), ageText], ['travel_modes', N('How guests get there'), travelText], ['parking', N('Parking'), v => optLabel(PARK, v)],
+    ['audience_groups', N('Who attends'), audText], ['attend_source', N('How they know the number'), v => optLabel(SRC, v)], ['main_group', N('Largest group'), mainText], ['main_share', N('Share of the largest group'), v => optLabel(SHARE, v)], ['intl', N('Expats or international visitors'), v => optLabel(INTL, v)], ['minors', N('Guests under 18'), v => optLabel(MINORS, v)], ['age_groups', N('Ages'), ageText], ['travel_modes', N('How guests get there'), travelText], ['parking', N('Parking'), v => optLabel(PARK, v)],
     ['visibility', N('Brand visibility'), v => (v || []).map(i => (VIS[i] ? T(VIS[i][0]) : '')).filter(Boolean).join(', ')],
     ['ask_rides', N('Ride discounts for your guests'), yesNo], ['ask_app', N('Promotion of your event in the Grab app'), yesNo], ['booth_fee', N('Booth fee for Grab to pay ($)'), v => money(v)],
     ['est_reach', N('People who will see Grab (optional)'), v => (v == null ? '' : fmt(v))], ['est_rides', N('Grab rides you expect (optional)'), v => (v == null ? '' : fmt(v))],
@@ -1099,7 +1110,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
   function renderForm(id) {
     const ex = id ? S.reqs.find(r => r.id === id) : null;
     if (id && (!ex || ex.status !== 'info')) { toast(T('This request can no longer be edited.'), true); location.hash = ''; return; }
-    const d = ex || { name: '', event_type: 0, event_date: inDays(42), end_date: '', city: '', venue: '', in_area: true, rival_sponsor: false, people: 1000, audience_groups: [1], main_group: null, main_share: null, intl: null, minors: null, age_groups: [0], travel_modes: [], under25: 4, parking: 2, ends: 1, proof: 4, visibility: [0], ask_rides: true, booth_fee: 0, ask_app: false, proof_link: '', notes: '' };
+    const d = ex || { name: '', event_type: 0, event_date: inDays(42), end_date: '', city: '', venue: '', in_area: true, rival_sponsor: false, people: 1000, audience_groups: [1], attend_source: null, attend_info: {}, main_group: null, main_share: null, intl: null, minors: null, age_groups: [0], travel_modes: [], under25: 4, parking: 2, ends: 1, proof: 4, visibility: [0], ask_rides: true, booth_fee: 0, ask_app: false, proof_link: '', notes: '' };
     const parsedBrand = parseBrandNote(d.brand_note, d.visibility);
     const sub = ex && ex.status === 'info' && ex.decision_note ? T('Grab asked: {q}', { q: esc(ex.decision_note) }) : T('Takes about five minutes.');
     // One form section per scored question: its title and an optional free-text box. Organizers never see the points.
@@ -1124,6 +1135,21 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
         <div class="f"><label for="r-people">${T('People expected')}</label><input id="r-people" type="number" min="1" step="50" inputmode="numeric" value="${esc(d.people)}"></div>
         <div class="f"><label for="r-rival">${T('Does another ride app sponsor this event?')}</label><select id="r-rival">${opt(0, T('No'), d.rival_sponsor ? 1 : 0)}${opt(1, T('Yes'), d.rival_sponsor ? 1 : 0)}</select></div>
       </div>
+      <div class="f"><label for="r-src">${T('How do you know how many people will come?')}</label><select id="r-src">${opt('', T('Choose'), d.attend_source == null ? '' : d.attend_source)}${SRC.map(o => opt(o[1], T(o[0]), d.attend_source == null ? '' : d.attend_source)).join('')}</select></div>
+      <div class="srcbox" data-src="0" hidden><div class="two">
+        <div class="f"><label for="r-s-count">${T('Tickets sold or people registered')}</label><input id="r-s-count" type="number" min="0" inputmode="numeric" value="${esc((d.attend_info || {}).count ?? '')}"></div>
+        <div class="f"><label for="r-s-date">${T('Counted on')}</label><input id="r-s-date" type="date" value="${esc((d.attend_info || {}).date || '')}"></div>
+      </div>
+        <div class="f"><label for="r-s-proof">${T('Screenshot of ticket sales or registrations (optional)')}</label><input id="r-s-proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"><span class="hint">${d.attend_proof_name ? T('Attached: {f}. Choose a file to replace it.', { f: esc(d.attend_proof_name) }) : T('A photo or PDF, 10 MB or smaller.')}</span></div></div>
+      <div class="srcbox" data-src="1" hidden><div class="f"><label for="r-s-pname">${T('Name of the past event')}</label><input id="r-s-pname" maxlength="160" value="${esc((d.attend_info || {}).prev_name || '')}"></div><div class="two">
+        <div class="f"><label for="r-s-pdate">${T('Date of the past event')}</label><input id="r-s-pdate" type="date" value="${esc((d.attend_info || {}).prev_date || '')}"></div>
+        <div class="f"><label for="r-s-pcount">${T('People who came')}</label><input id="r-s-pcount" type="number" min="0" inputmode="numeric" value="${esc((d.attend_info || {}).prev_count ?? '')}"></div>
+      </div></div>
+      <div class="srcbox" data-src="2" hidden><div class="two">
+        <div class="f"><label for="r-s-inv">${T('People invited')}</label><input id="r-s-inv" type="number" min="0" inputmode="numeric" value="${esc((d.attend_info || {}).invited ?? '')}"></div>
+        <div class="f"><label for="r-s-conf">${T('People who said yes so far')}</label><input id="r-s-conf" type="number" min="0" inputmode="numeric" value="${esc((d.attend_info || {}).confirmed ?? '')}"></div>
+      </div></div>
+      <div class="srcbox" data-src="3" hidden><div class="f"><label for="r-s-why">${T('Why do you expect this many people?')}</label><textarea id="r-s-why" class="short" maxlength="500" placeholder="${esc(T('For example: we posted on 3 university pages with 20,000 followers.'))}">${esc((d.attend_info || {}).why || '')}</textarea></div></div>
     </div>
     <div class="formsec">${secHead(0)}
       <fieldset class="f" id="r-aud"><legend>${T('Who is your event mainly for?')}</legend><span class="hint above">${T('Tick all that apply. For a broad audience, choose "General public / mixed audience".')}</span><div class="ckgrid">${AUDG.map((o, i) => box('aud', i, o, audGroups(d))).join('')}</div></fieldset>
@@ -1196,13 +1222,24 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       });
       return { vis, note: lines.join('\n') };
     };
+    // How they know the number: save only the boxes of the chosen answer.
+    const nOrNull = id => (val(id) === '' ? null : Math.max(0, Math.round(+val(id) || 0)));
+    const srcInfo = () => {
+      const s = val('r-src');
+      if (s === '0') return { count: nOrNull('r-s-count'), date: val('r-s-date') || null };
+      if (s === '1') return { prev_name: val('r-s-pname').trim().slice(0, 160), prev_date: val('r-s-pdate') || null, prev_count: nOrNull('r-s-pcount') };
+      if (s === '2') return { invited: nOrNull('r-s-inv'), confirmed: nOrNull('r-s-conf') };
+      if (s === '3') return { why: val('r-s-why').trim().slice(0, 500) };
+      return {};
+    };
     const read = () => {
       const vt = readVis();
       const v = {
         created_at: ex ? ex.created_at : null,
         name: val('r-name').trim(), event_type: +val('r-type'), event_date: val('r-date'), end_date: val('r-end') || null, city: val('r-city'), venue: val('r-venue').trim(),
         people: Math.max(0, Math.round(+val('r-people') || 0)), in_area: val('r-city') ? val('r-city') !== OTHER_CITY : !!(ex && ex.in_area), rival_sponsor: val('r-rival') === '1',
-        audience_groups: $$('#r-aud input:checked').map(c => +c.value), main_group: val('r-main') === '' ? null : +val('r-main'),
+        audience_groups: $$('#r-aud input:checked').map(c => +c.value), attend_source: val('r-src') === '' ? null : +val('r-src'), attend_info: srcInfo(),
+        main_group: val('r-main') === '' ? null : +val('r-main'),
         main_share: val('r-main') === '' || +val('r-main') >= MAIN_MIXED || val('r-share') === '' ? null : +val('r-share'),
         intl: val('r-intl') === '' ? null : +val('r-intl'), minors: val('r-minors') === '' ? null : +val('r-minors'), age_groups: $$('#r-ages input:checked').map(c => +c.value),
         travel_modes: $$('#r-travel input:checked').map(c => +c.value), parking: +val('r-park'), ends: +val('r-ends'), proof: ex ? num(ex.proof) : 0,
@@ -1231,6 +1268,9 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       });
     };
     // The largest-group list shows only the groups ticked above, plus Mixed and Not sure yet. The share shows after a group.
+    const syncSrc = () => $$('.srcbox', f).forEach(b => { b.hidden = b.dataset.src !== val('r-src'); });
+    syncSrc();
+    $('#r-src').addEventListener('change', syncSrc);
     const syncMain = () => {
       const sel = $('#r-main'), cur = sel.options.length ? sel.value : (d.main_group == null ? '' : String(d.main_group));
       const ticked = $$('#r-aud input:checked').map(c => +c.value);
@@ -1324,6 +1364,8 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       const file = $('#r-doc').files && $('#r-doc').files[0];
       if (file && !/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { err.textContent = T('The file must be a PDF.'); $('#r-doc').focus(); return; }
       if (file && file.size > 10 * 1024 * 1024) { err.textContent = T('The PDF must be 10 MB or smaller.'); $('#r-doc').focus(); return; }
+      const proofFile = v.attend_source === 0 && $('#r-s-proof').files && $('#r-s-proof').files[0];
+      if (proofFile && (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(proofFile.type) || proofFile.size > 10 * 1024 * 1024)) { err.textContent = T('The screenshot must be a photo or PDF, 10 MB or smaller.'); $('#r-s-proof').focus(); return; }
       err.textContent = '';
       const row = Object.assign({}, v);
       delete row.created_at;
@@ -1335,6 +1377,14 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
           const up = await sb.storage.from('docs').upload(path, file, { contentType: 'application/pdf', upsert: false });
           if (up.error) throw up.error;
           row.doc_path = path; row.doc_name = file.name.slice(0, 200);
+        }
+        // The ticket-sales screenshot goes into the same private folder.
+        if (proofFile) {
+          const ext = proofFile.type === 'application/pdf' ? 'pdf' : proofFile.type.split('/')[1].replace('jpeg', 'jpg');
+          const path = S.user.id + '/' + (crypto.randomUUID ? crypto.randomUUID() : Date.now()) + '.' + ext;
+          const up = await sb.storage.from('docs').upload(path, proofFile, { contentType: proofFile.type, upsert: false });
+          if (up.error) throw up.error;
+          row.attend_proof = path; row.attend_proof_name = proofFile.name.slice(0, 200);
         }
         // New brand photos go into the same private folder.
         const paths = keep.slice();
@@ -1431,6 +1481,7 @@ ${tabBar(TABS.map(t => '<a href="#grab/' + t + '" class="' + (t === tab ? 'on' :
       resent(r) ? [T('Grab asked'), esc(r.decision_note || '')] : null,
       resent(r) ? [T('What changed'), changeLines(r).length ? '<ul class="chg">' + changeLines(r).map(l => '<li>' + esc(l) + '</li>').join('') + '</ul>' : T('Nothing changed. The organizer sent it again as it was.')] : null,
       r.doc_path ? [T('Document'), docBtn(r)] : null,
+      r.attend_source != null && SRC[r.attend_source] ? [T('How they know the number'), esc(T(SRC[r.attend_source][0])) + '<br>' + esc(attendText(r)) + (r.attend_source === 0 && r.attend_proof ? ' <button class="btn small" type="button" data-doc="' + esc(r.attend_proof) + '">' + T('Open screenshot') + '</button>' : '')] : null,
       imgsOf(r).length ? [T('Brand photos'), shotsHtml(imgsOf(r))] : null
     ];
     const more = [
