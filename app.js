@@ -314,6 +314,8 @@
   }
   const unreadOf = oid => { const seen = String(seenMap()[oid] || ''); return threadOf(oid).filter(m => (!S.user || m.sender_id !== S.user.id) && String(m.created_at) > seen).length; };
   const unreadChats = () => chatList().filter(oid => unreadOf(oid) > 0).length;
+  // Approvals sent before the terms had their own box carry the terms as text after the message: show only the message.
+  const noteOf = s => { const t = String(s || ''), p = t.split('\n\n'); return p.length >= 3 && /^(Terms: |លក្ខខណ្ឌ៖ )/.test(p[p.length - 1]) ? p.slice(0, -2).join('\n\n') : t; };
   // A message that carries a Grab decision shows the decision on top.
   function kindTag(m) {
     if (!m.kind) return '';
@@ -329,7 +331,9 @@
     // Grab asked for details: the organizer gets a button to edit the request and send it again.
     const edit = m.kind === 'info' && S.role === 'organizer' && r && r.status === 'info' ? '<a class="btn small" href="#edit/' + esc(r.id) + '">' + T('Edit and send again') + '</a>' : '';
     const ev = r ? '<span class="bev">' + esc(r.name) + '</span>' : '';
-    return '<div class="bub' + (mine ? ' me' : '') + (m.kind ? ' dec' : '') + '">' + ev + kindTag(m) + '<p>' + esc(m.body) + '</p>' + edit + '<span class="bmeta">' + who + esc(hhmm(m.created_at)) + '</span></div>';
+    // An approval carries its terms, folded.
+    const terms = m.kind === 'approve' && r && r.status === 'approved' ? '<details class="bterms"><summary>' + T('Terms and conditions') + '</summary>' + termsHtml(r, r.approved_amount) + '</details>' : '';
+    return '<div class="bub' + (mine ? ' me' : '') + (m.kind ? ' dec' : '') + '">' + ev + kindTag(m) + '<p>' + esc(noteOf(m.body)) + '</p>' + terms + edit + '<span class="bmeta">' + who + esc(hhmm(m.created_at)) + '</span></div>';
   }
   function bubblesHtml(ms) {
     if (!ms.length) return '<p class="none meta">' + T('No messages yet.') + '</p>';
@@ -339,7 +343,7 @@
   function chatItem(oid, on) {
     const ms = threadOf(oid), last = ms[ms.length - 1], n = unreadOf(oid), name = chatName(oid);
     const lr = last && reqOf(last.request_id);
-    const snip = last ? (S.user && last.sender_id === S.user.id ? T('You') + ': ' : '') + (lr ? lr.name + ': ' : '') + last.body : T('No messages yet.');
+    const snip = last ? (S.user && last.sender_id === S.user.id ? T('You') + ': ' : '') + (lr ? lr.name + ': ' : '') + noteOf(last.body) : T('No messages yet.');
     return '<a class="tg-item' + (on ? ' on' : '') + '" href="' + chatHref(oid) + '"' + (on ? ' aria-current="true"' : '') + '><span class="tg-av" aria-hidden="true">' + esc(initial(name)) + '</span>' +
       '<span class="tg-main"><span class="tg-top"><b class="tg-name">' + esc(name) + '</b>' + (last ? '<time>' + esc(isToday(last.created_at) ? hhmm(last.created_at) : shortDay(last.created_at)) + '</time>' : '') + '</span>' +
       '<span class="tg-bot"><span class="tg-snip">' + esc(snip) + '</span>' + (n ? '<span class="tg-badge" aria-label="' + esc(T('New message')) + '">' + n + '</span>' : '') + '</span></span></a>';
@@ -855,11 +859,8 @@
   function levelHtml(r, c) {
     const line = num(S.rules.review_line);
     if (r.status === 'approved') {
-      const R = S.rules, items = [];
-      if (r.ask_rides) items.push(T('Ride discounts: up to {off} off each ride, {n} rides per guest, to and from the venue on the event day.', { off: '$' + num(R.max_off).toFixed(2), n: num(R.rides_per_rider) }));
-      if (num(r.booth_fee) > 0) items.push(T('Booth: Grab pays the booth fee, up to {m}.', { m: money(r.booth_fee) }));
-      if (r.ask_app) items.push(T('Promotion of your event in the Grab app.'));
-      return '<div class="level"><p><b>' + T('Approved: up to {m} in support.', { m: money(r.approved_amount) }) + '</b></p>' + (items.length ? '<ul class="pkg">' + items.map(i => '<li>' + esc(i) + '</li>').join('') + '</ul>' : '') + '</div>';
+      return '<div class="level"><p><b>' + T('Approved: up to {m} in support.', { m: money(r.approved_amount) }) + '</b></p></div>' +
+        '<details class="more"><summary>' + T('Terms and conditions') + '</summary>' + termsHtml(r, r.approved_amount) + '</details>';
     }
     if (r.status === 'declined') return '<p class="level">' + T("Grab can't fund this event this time. Your free kit below still works.") + '</p>';
     if (c.fi >= 0) return '<p class="level">' + T('This request did not pass one check: <b>{c}</b>. You still get the free kit: a ride link, a QR code and a poster. You can also buy ride vouchers for your guests.', { c: esc(T(SHORT[c.fi])) }) + '</p>';
@@ -887,7 +888,7 @@
     return '<article class="card req ticket" data-tone="' + sg.tone + '">' + stubHtml(r.event_date, c.dt) + '<div class="tbody">' +
       '<div class="req-top"><div><h3>' + esc(r.name) + '</h3><p class="meta">' + esc(r.venue || T('Venue not given')) + '</p></div><span class="chip ' + sg.tone + '">' + esc(sg.label) + '</span></div>' +
       timeline(sg, r.created_at) +
-      (r.decision_note ? '<p class="msg"><b>' + T('Message from Grab:') + '</b> ' + esc(r.decision_note) + '</p>' : '') +
+      (r.decision_note ? '<p class="msg"><b>' + T('Message from Grab:') + '</b> ' + esc(noteOf(r.decision_note)) + '</p>' : '') +
       levelHtml(r, c) + resultsHtml(r) +
       (r.doc_path ? '<div class="doc"><span>' + T('Attached: {f}', { f: esc(r.doc_name) }) + '</span><button class="btn small" type="button" data-doc="' + esc(r.doc_path) + '">' + T('Open PDF') + '</button></div>' : '') +
       (imgsOf(r).length ? shotsHtml(imgsOf(r)) : '') +
@@ -1222,19 +1223,29 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
   // The suggestion on each card. For now it is fixed text made from the score and the budget, not a model.
   // act: what to do. text: why. ask: the message for "ask for details or suggest".
   const ACT = { approve: () => T('Approve'), info: () => T('Ask for details'), decline: () => T('Decline') };
-  // The agreement sent with an approval: the facts of the event, then the terms. Plain text, one fact per line.
-  const agreement = (r, amount) => [
-    T('Event: {v}', { v: r.name }),
-    T('Date: {v}', { v: fdate(r.event_date) }),
-    T('Venue: {v}', { v: r.venue || T('Venue not given') }),
-    T('Organizer: {v}', { v: orgOf(r.organizer_id).org_name || '' }),
-    T('People expected: {v}', { v: fmt(r.people) }),
-    T('Grab support: up to {m}, as {v}', { m: money(amount), v: asks(r) }),
-    (r.visibility || []).length ? T('Grab gets: {v}', { v: joinList(r.visibility.map(i => VIS[i] ? T(VIS[i][0]) : '').filter(Boolean)) }) : ''
-  ].filter(Boolean).join('\n');
-  // The message, then the agreement. A long message is cut so the agreement always fits in 1,000 characters.
-  const approvalText = (note, r, amount) => { const tail = '\n\n' + agreement(r, amount) + '\n\n' + terms(); return note.slice(0, Math.max(0, 1000 - tail.length)).trim() + tail.slice(0, 1000); };
-  const terms = () => T('Terms: 1. Use the support only for this event. 2. Send your event results in Event Partner within 7 days after the event. 3. Tell Grab before you change the date, venue or size of the event. Grab can stop the support if the event changes.');
+  // The terms that come with an approval, drawn as a pass: the amount, the event, what Grab gives and what Grab gets,
+  // then the terms. Staff see it in the Approve pop-up. Organizers see it under their approved request and in the
+  // chat. It is drawn from the request, in the reader's language, so it is not part of the message text.
+  const TERMS = [N('Grab gives this support in kind, not as cash.'), N('Use the support only for this event.'), N('Give Grab everything in the Grab gets list.'),
+    N('Tell Grab before you change the date, venue or size of the event. If the event changes, Grab can stop the support.'),
+    N('Within 7 days after the event, send your results in the Event Partner chat: guests, Grab rides and photos.')];
+  function termsHtml(r, amount) {
+    const R = S.rules, org = orgOf(r.organizer_id).org_name || (S.me && S.me.id === r.organizer_id ? S.me.org_name : '') || '';
+    const gives = [];
+    if (r.ask_rides) gives.push(T('Ride discounts: up to {off} off each ride, {n} rides per guest, to and from the venue on the event day.', { off: '$' + num(R.max_off).toFixed(2), n: num(R.rides_per_rider) }));
+    if (num(r.booth_fee) > 0) gives.push(T('Booth: Grab pays the booth fee, up to {m}.', { m: money(r.booth_fee) }));
+    if (r.ask_app) gives.push(T('Promotion of your event in the Grab app.'));
+    const gets = (r.visibility || []).map(i => (VIS[i] ? T(VIS[i][0]) : '')).filter(Boolean);
+    if (r.brand_note) gets.push(r.brand_note);
+    const list = a => '<ul>' + a.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>';
+    const fact = (k, v) => '<div><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>';
+    return '<div class="deal"><div class="pass">' +
+      '<div class="pass-top"><div class="pass-ev"><span class="pass-k">' + T('Grab support') + '</span><b>' + esc(r.name) + '</b>' + (org ? '<span>' + esc(org) + '</span>' : '') + '</div>' +
+      '<div class="pass-amt"><span>' + T('up to') + '</span><b class="num">' + money(amount) + '</b></div></div>' +
+      '<div class="pass-body"><dl class="pass-facts">' + fact(T('Date'), fdate(r.event_date)) + fact(T('Venue'), r.venue || T('Venue not given')) + fact(T('People expected'), fmt(r.people)) + '</dl>' +
+      '<div class="pass-x">' + (gives.length ? '<div><h5>' + T('Grab gives') + '</h5>' + list(gives) + '</div>' : '') + (gets.length ? '<div><h5>' + T('Grab gets') + '</h5>' + list(gets) + '</div>' : '') + '</div></div></div>' +
+      '<ol class="tlist">' + TERMS.filter((t, i) => i !== 2 || gets.length).map(t => '<li>' + T(t) + '</li>').join('') + '</ol></div>';
+  }
   function aiPick(x) {
     const s = x.c.score, left = money(x.sugg);
     const ask = x.st === 'part' ? T('Thank you for your request. Grab can support up to {m} this month. Please lower your ask to {m} and send your request again.', { m: left })
@@ -1252,43 +1263,33 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
     let d = $('#decide');
     if (!d) { d = document.createElement('dialog'); d.id = 'decide'; d.className = 'decide'; d.setAttribute('aria-labelledby', 'decT'); document.body.appendChild(d); }
     const GO = { approve: org.verified ? T('Approve') : T('Verify and approve'), info: T('Send to the organizer'), decline: T('Decline') };
-    const WHY = { approve: T('Why approve? Only Grab sees this.'), info: T('Why ask? Only Grab sees this. Optional.'), decline: T('Why decline? Only Grab sees this.') };
-    const MSG = { approve: T('Message to the organizer'), info: T('Message to the organizer'), decline: T('Message to the organizer. Optional.') };
+    const TITLE = { approve: T('Approve {e}', { e: esc(r.name) }), info: T('Ask for details about {e}', { e: esc(r.name) }), decline: T('Decline {e}', { e: esc(r.name) }) };
+    const WHY = { approve: T('Why approve?'), info: T('Why ask? (optional)'), decline: T('Why decline?') };
+    const left = Math.max(0, num(S.rules.budget) - spentThisMonth());
     d.innerHTML = `<form novalidate>
-<p class="dk dk-${act}">${ACT[act]()}</p>
-<h2 id="decT">${esc(r.name)}</h2>
-<label data-for="approve">${T('Amount to approve ($)')}<input type="number" min="0" step="10" name="amount" value="${Math.round(x.sugg || 0)}"></label>
-<label><span data-why></span><textarea name="reason" maxlength="500"></textarea></label>
-<label><span data-msg></span><textarea name="note" maxlength="600"></textarea></label>
-<p class="meta" data-for="info">${T('The organizer gets a button to edit request {c} and send it again.', { c: esc(r.code || '') })}</p>
-<div class="terms" data-for="approve"><b>${T('Terms and conditions')}</b><p class="agree"></p><p>${terms()}</p><span class="meta">${T('Sent with the approval.')}</span></div>
+<div class="dhead"><h2 id="decT">${TITLE[act]}</h2><p class="meta">${T('{org}, {date} ({when}), {people} expected', { org: esc(org.org_name || ''), date: esc(fdate(r.event_date)), when: when(x.c.dt), people: fmt(r.people) })}</p></div>
+${act === 'approve' ? `<div class="f" data-for="approve"><label for="d-amount">${T('Amount to approve ($)')}</label><input id="d-amount" type="number" min="0" step="10" name="amount" value="${Math.round(x.sugg || 0)}"><span class="hint">${T('Asks for {c}. {l} is left this month.', { c: money(x.c.cost), l: money(left) })}</span></div>` : ''}
+<div class="f"><label for="d-reason">${WHY[act]}</label><textarea id="d-reason" name="reason" maxlength="500"></textarea><span class="hint">${T('Only Grab staff see this.')}</span></div>
+<div class="f"><label for="d-note">${act === 'decline' ? T('Message to the organizer (optional)') : T('Message to the organizer')}</label><textarea id="d-note" name="note" maxlength="600"></textarea>${act === 'info' ? '<span class="hint" data-for="info">' + T('The organizer gets a button to edit request {c} and send it again.', { c: esc(r.code || '') }) + '</span>' : ''}</div>
+${act === 'approve' ? `<section class="dterms" data-for="approve"><div><h3>${T('Terms and conditions')}</h3><p class="meta">${T('The organizer gets these terms with your message.')}</p></div><div data-terms></div></section>` : ''}
 <p class="err" role="alert"></p>
-<div class="row-end"><button class="btn" type="button" data-cancel>${T('Cancel')}</button><button class="btn main" type="submit" data-go></button></div>
+<div class="row-end"><button class="btn" type="button" data-cancel>${T('Cancel')}</button><button class="btn ${act === 'decline' ? 'danger' : 'main'}" type="submit" data-go>${GO[act]}</button></div>
 </form>`;
     const f = $('form', d), el = f.elements, err = $('.err', f);
+    const amt = () => (el.amount ? Math.max(0, Math.round(+el.amount.value || 0)) : 0);
     let typed = false;
-    const draft = a => a === 'approve' ? defaultNote('approve', Math.max(0, Math.round(+el.amount.value || 0)), r) : a === 'info' ? p.ask : '';
-    const show = () => {
-      const a = act;
-      $$('[data-for]', f).forEach(n => { n.hidden = n.dataset.for !== a; });
-      $('[data-why]', f).textContent = WHY[a]; $('[data-msg]', f).textContent = MSG[a];
-      el.note.placeholder = a === 'decline' ? defaultNote('decline') : '';
-      $('[data-go]', f).textContent = GO[a];
-      $('[data-go]', f).className = 'btn ' + (a === 'decline' ? 'danger' : 'main');
-      if (!typed) el.note.value = draft(a);
-      err.textContent = '';
-    };
+    el.note.value = act === 'approve' ? defaultNote('approve', amt(), r) : act === 'info' ? p.ask : '';
+    if (act === 'decline') el.note.placeholder = defaultNote('decline');
     el.note.addEventListener('input', () => { typed = true; });
-    // The event's facts in the terms box follow the amount.
-    const agreeBox = () => { const box = $('.agree', f); if (box) box.textContent = agreement(r, Math.max(0, Math.round(+el.amount.value || 0))); };
-    el.amount.addEventListener('input', () => { if (!typed && act === 'approve') el.note.value = draft('approve'); agreeBox(); });
-    agreeBox();
+    // The terms follow the amount, and so does the message until staff change it.
+    const termsBox = () => { const box = $('[data-terms]', f); if (box) box.innerHTML = termsHtml(r, amt()); };
+    if (el.amount) el.amount.addEventListener('input', () => { if (!typed) el.note.value = defaultNote('approve', amt(), r); termsBox(); });
+    termsBox();
     const shut = () => { if (d.open) { if (d.close) d.close(); else d.open = false; } };
     $('[data-cancel]', f).addEventListener('click', shut);
-    show();
     f.addEventListener('submit', async ev => {
       ev.preventDefault();
-      const amount = Math.max(0, Math.round(+el.amount.value || 0)), note = el.note.value.trim(), reason = el.reason.value.trim();
+      const amount = amt(), note = el.note.value.trim(), reason = el.reason.value.trim();
       if (act === 'approve' && !(amount > 0)) { err.textContent = T('Enter the amount to approve.'); el.amount.focus(); return; }
       if (act !== 'info' && reason.length < 3) { err.textContent = T('Write a short reason for this decision.'); el.reason.focus(); return; }
       if (act === 'info' && !note) { err.textContent = T('Write which details you need.'); el.note.focus(); return; }
@@ -1296,7 +1297,7 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
       btns.forEach(b => { b.disabled = true; });
       try {
         if (act === 'approve' && !org.verified) await q(sb.from('organizers').update({ verified: true }).eq('id', r.organizer_id).select().single());
-        const patch = act === 'approve' ? { status: 'approved', approved_amount: amount, decision_note: approvalText(note || defaultNote('approve', amount, r), r, amount) }
+        const patch = act === 'approve' ? { status: 'approved', approved_amount: amount, decision_note: note || defaultNote('approve', amount, r) }
           : act === 'decline' ? { status: 'declined', approved_amount: null, decision_note: note || defaultNote('decline') }
           : { status: 'info', decision_note: note };
         await q(sb.from('requests').update(patch).eq('id', r.id).select().single());
@@ -1327,7 +1328,7 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
       '<span class="chip ' + pill[0] + '">' + esc(pill[1]) + '</span>' +
       (f ? '' : '<span class="track" aria-hidden="true"><span class="fill' + (c.score < line ? ' low' : '') + '" style="width:' + c.score + '%"></span><span class="thr" style="left:' + line + '%"></span></span>') +
       '</span><span class="sc">' + (f ? '<span class="small">' + T('No score') + '</span>' : c.score) + '</span></button>' +
-      '<div class="det" id="d-' + id + '"' + (o ? '' : ' hidden') + '>' + scoreHtml(c) + kvHtml([[T('Asks for'), esc(asks(r))], [T('Cost estimate'), money(c.cost)]].concat(noteRows(r), [r.doc_path ? [T('Document'), docBtn(r)] : null, imgsOf(r).length ? [T('Brand photos'), shotsHtml(imgsOf(r))] : null, reasonOf(r.id) ? [T('Why this decision'), esc(reasonOf(r.id))] : null, r.decision_note ? [T('Message from Grab'), esc(r.decision_note)] : null])) + '</div></li>';
+      '<div class="det" id="d-' + id + '"' + (o ? '' : ' hidden') + '>' + scoreHtml(c) + kvHtml([[T('Asks for'), esc(asks(r))], [T('Cost estimate'), money(c.cost)]].concat(noteRows(r), [r.doc_path ? [T('Document'), docBtn(r)] : null, imgsOf(r).length ? [T('Brand photos'), shotsHtml(imgsOf(r))] : null, reasonOf(r.id) ? [T('Why this decision'), esc(reasonOf(r.id))] : null, r.decision_note ? [T('Message from Grab'), esc(noteOf(r.decision_note))] : null])) + '</div></li>';
   }
   function tabAll(el, rk) {
     const line = num(S.rules.review_line), mark = '<li class="div" aria-hidden="true">' + T('Review line: score {l}', { l: line }) + '</li>';

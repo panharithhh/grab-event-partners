@@ -199,9 +199,6 @@ legend{padding:0;margin-bottom:8px}
 .msg{margin-top:18px;padding:12px 16px;border-radius:12px;background:var(--cloud);border-left:3px solid var(--g);font-size:15px}
 .level{margin-top:18px;font-size:15px;color:var(--ink2)}
 .level b{color:var(--ink)}
-.pkg{margin:8px 0 0;padding-left:20px}
-.pkg li{margin-bottom:4px}
-.pkg li::marker{color:var(--g)}
 .res{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:18px}
 .res>div{padding:12px 14px;border-radius:12px;background:var(--cloud)}
 .res b{display:block;font-family:var(--disp);font-stretch:125%;font-weight:800;font-size:24px;letter-spacing:-.02em;line-height:1.15}
@@ -281,37 +278,82 @@ details.more summary:hover{color:var(--g)}
 .qcard .stub span{margin-top:4px;font-size:13px;font-weight:600}
 .qbody{padding:22px 8px 22px 28px}
 .qbody h3{font-size:20px;margin-bottom:4px}
-.qact{position:sticky;top:68px;display:grid;gap:12px;margin:14px 14px 14px 0;padding:18px;border-radius:14px;background:var(--cloud)}
-/* The suggestion: a coloured edge says which choice (green approve, amber ask, red decline). */
-.ai{display:grid;gap:4px;padding:12px 14px;border-left:4px solid var(--g);border-radius:10px;background:var(--paper)}
-.ai-info{border-left-color:#E8A100}.ai-decline{border-left-color:var(--red)}
+.qact{position:sticky;top:68px;display:grid;gap:14px;margin:14px 14px 14px 0;padding:18px;border-radius:16px;background:var(--cloud)}
+/* The suggestion: plain text on the panel. The button it picks is filled. */
+.ai{display:grid;gap:4px;padding:0 2px}
 .ai-k{font-size:13px;font-weight:600;color:var(--mute)}
-.ai b{font-size:16px}.ai-approve b{color:var(--g700)}.ai-info b{color:var(--amber)}.ai-decline b{color:var(--red)}
-.ai p{font-size:14px;color:var(--ink2)}
-/* The decision pop-up */
-dialog.decide{width:min(560px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);overflow:auto;padding:24px}
-.decide form{display:grid;gap:14px}
-.decide label{display:grid;gap:6px;font-size:14px;font-weight:600}
-.decide input[type=number],.decide textarea{width:100%;min-height:48px;padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:var(--paper);font-size:16px}
-.decide textarea{min-height:84px;font-size:15px;resize:vertical}
-.decide textarea[name=note]{min-height:132px}
-.decide [hidden]{display:none!important}
-.decide input[type=number]:focus,.decide textarea:focus{outline:none;border-color:var(--g);box-shadow:0 0 0 3px rgba(0,177,79,.18)}
-/* The three decisions on each card. The colour says which one; "AI pick" marks the suggestion. */
+.ai p{font-size:15px;line-height:1.5;color:var(--ink)}
+/* The three decisions on each card: standard buttons. The suggested one takes its status colour, like the chips:
+   solid green for approve, amber for ask, red for decline. "AI pick" marks it. */
 .acts{display:grid;gap:8px}
-.act{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:8px 16px;border:2px solid currentColor;border-radius:999px;background:var(--paper);font-size:16px;font-weight:700;cursor:pointer;transition:background .15s var(--ease)}
-.act-approve{color:var(--g700)}.act-info{color:var(--amber)}.act-decline{color:var(--red)}
-.act-approve:hover{background:var(--g50)}.act-info:hover{background:var(--amberbg)}.act-decline:hover{background:var(--redbg)}
+.act{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:8px 16px;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--ink);font-size:15px;font-weight:600;line-height:1.2;cursor:pointer;transition:background-color .12s var(--ease),border-color .12s var(--ease),color .12s var(--ease)}
+.act:hover{background:var(--paper);border-color:var(--grey)}
+.act-decline{color:var(--red)}
+.act-decline:hover{background:var(--redbg);border-color:var(--redbg)}
+.act.pick{font-weight:700}
 .act.pick.act-approve{background:var(--g);border-color:var(--g);color:#fff}
-.act.pick.act-info{background:#E8A100;border-color:#E8A100;color:var(--ink)}
-.act.pick.act-decline{background:var(--red);border-color:var(--red);color:#fff}
-.act em{padding:1px 8px;border-radius:999px;background:rgba(255,255,255,.9);color:var(--ink);font-size:12px;font-style:normal;font-weight:600}
-.dk{font-size:14px;font-weight:700}.dk-approve{color:var(--g700)}.dk-info{color:var(--amber)}.dk-decline{color:var(--red)}
-.decide h2{margin-top:-8px}
-.terms{display:grid;gap:6px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;font-size:14px}
-.terms p{color:var(--ink2)}
-.terms .agree{white-space:pre-line;padding-bottom:8px;border-bottom:1px solid var(--line);color:var(--ink)}
-.decide .row-end{margin-top:4px}
+.act.pick.act-approve:hover{background:var(--g600);border-color:var(--g600)}
+.act.pick.act-info{background:var(--amberbg);border-color:#EBCB7A;color:var(--amber)}
+.act.pick.act-info:hover{border-color:var(--amber)}
+.act.pick.act-decline{background:var(--redbg);border-color:#F0B4AF;color:var(--red)}
+.act.pick.act-decline:hover{border-color:var(--red)}
+.act em{padding:2px 8px;border-radius:999px;background:var(--paper);color:inherit;font-size:12px;font-style:normal;font-weight:700;line-height:1.35}
+.act.pick.act-approve em{color:var(--g800)}
+/* The decision pop-up: the same fields as every form. */
+dialog.decide{width:min(600px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);overflow:auto;padding:28px}
+.decide form{display:grid;gap:20px}
+.decide p{margin-top:0}
+.decide .f{margin:0}
+.dhead{display:grid;gap:4px}
+.dhead h2{font-size:22px;line-height:1.25;text-wrap:balance}
+.decide .f textarea{min-height:88px;resize:vertical}
+.decide .f textarea[name=note]{min-height:120px}
+.dterms{display:grid;gap:14px;padding-top:20px;border-top:1px solid var(--line)}
+.dterms h3{font-size:17px}
+.decide .err:empty{display:none}
+.decide .row-end{margin-top:0}
+@media(max-width:480px){dialog.decide{padding:22px 18px}.dhead h2{font-size:20px}}
+/* The terms of an approval, as a pass: the amount on top, a tear line, the event and what each side gives, then the
+   numbered terms. --notch is the colour behind the pass, for the two bites in the tear line. */
+.deal{display:grid;gap:16px;container-type:inline-size}
+.pass{--notch:var(--paper);position:relative;border:1px solid var(--line);border-radius:16px;background:var(--paper)}
+.pass-top{position:relative;display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding:16px 18px 18px;border-bottom:2px dashed rgba(28,28,28,.16);border-radius:15px 15px 0 0;background:var(--g50)}
+.pass-top::before,.pass-top::after{content:"";position:absolute;z-index:1;bottom:-12px;width:22px;height:22px;border-radius:50%;background:var(--notch);border:1px solid var(--line)}
+.pass-top::before{left:-12px;clip-path:inset(-2px -2px -2px 11px)}
+.pass-top::after{right:-12px;clip-path:inset(-2px 11px -2px -2px)}
+.pass-ev{display:grid;gap:2px}
+.pass-k{font-size:13px;font-weight:600;color:var(--g800)}
+.pass-ev b{font-size:17px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
+.pass-ev span:last-child:not(.pass-k){font-size:14px;color:var(--ink2)}
+.pass-amt{display:grid;justify-items:end;flex:none;text-align:right}
+.pass-amt span{font-size:12px;font-weight:600;color:var(--g800)}
+.pass-amt b{font-size:32px;color:var(--g800)}
+.pass-body{display:grid;gap:18px;padding:18px}
+.pass-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:12px 18px;margin:0}
+.pass-facts div{display:grid;gap:2px;align-content:start}
+.pass-facts dt{font-size:12px;font-weight:600;color:var(--mute)}
+.pass-facts dd{margin:0;font-size:14px;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.pass-x{display:grid;gap:16px}
+.pass-x:empty{display:none}
+.pass-x h5{margin:0 0 6px;font-size:13px;font-weight:700;color:var(--ink)}
+.pass-x ul{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.pass-x li{position:relative;padding-left:16px;font-size:14px;line-height:1.45;color:var(--ink2)}
+.pass-x li::before{content:"";position:absolute;left:3px;top:.62em;width:5px;height:5px;border-radius:50%;background:var(--ink2)}
+@container (min-width:460px){.pass-x{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.pass-x>div:only-child{grid-column:1/-1}}
+.tlist{margin:0;padding:0 2px;list-style:none;counter-reset:t;display:grid;gap:10px}
+.tlist li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px;align-items:baseline;counter-increment:t;font-size:14px;line-height:1.5;color:var(--ink2)}
+.tlist li::before{content:counter(t);display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--fill);color:var(--ink);font-size:12px;font-weight:700;transform:translateY(-1px)}
+html[lang=km] .tlist li::before{content:counter(t,khmer)}
+@container (max-width:340px){.pass-top{flex-direction:column;align-items:flex-start;gap:10px}.pass-amt{justify-items:start;text-align:left}.pass-amt b{font-size:28px}}
+/* In the chat the terms are folded under the message. */
+.bterms{margin-top:10px;padding-top:6px;border-top:1px solid var(--line2)}
+.bterms summary{display:flex;align-items:center;gap:8px;min-height:36px;font-size:14px;font-weight:600;color:var(--ink);cursor:pointer;list-style:none}
+.bterms summary::-webkit-details-marker{display:none}
+.bterms summary::after{content:"";width:6px;height:6px;margin-left:2px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:translateY(-2px) rotate(45deg);transition:transform .15s var(--ease)}
+.bterms[open] summary::after{transform:translateY(1px) rotate(225deg)}
+.bterms[open] summary{margin-bottom:10px}
+.bub.me .pass{--notch:#DDF5E6}
+.card.req details.more .deal{margin:6px 0 8px}
 .bub .btn.small{margin-top:8px}
 .qcard .more h4{margin:20px 0 6px}
 .bars4{margin:10px 0 6px;padding:14px 16px;border-radius:12px;background:var(--cloud)}
