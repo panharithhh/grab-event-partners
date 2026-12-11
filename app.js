@@ -125,7 +125,7 @@
     N('Ratanak Kiri'), N('Serei Saophoan'), N('Stung Treng'), N('Takeo')];
   const OTHER_CITY = 'other';
   const cityName = c => (!c ? '' : c === OTHER_CITY ? T('Another city') : T(c));
-  const PARK = [[N('Easy and free'), 0], [N('Limited'), 2], [N('Very hard or none'), 3]];
+  const PARK = [[N('Easy and free'), 0], [N('Some parking, but not much'), 2], [N('Very hard, or no parking'), 3]];
   const END = [[N('Before 6 pm'), 0], [N('6 to 9 pm'), 1], [N('After 9 pm'), 2]];
   const VIS = [[N('Booth on the main walking path'), 2], [N('Stage slot or mention'), 1], [N('Grab logo on posters and tickets'), 1], [N('Grab pickup point at the venue'), 1]];
   // The label of a scored answer, from its points.
@@ -1079,7 +1079,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     const parsedBrand = parseBrandNote(d.brand_note, d.visibility);
     const sub = ex && ex.status === 'info' && ex.decision_note ? T('Grab asked: {q}', { q: esc(ex.decision_note) }) : T('Takes about five minutes.');
     // One form section per scored question: its title and an optional free-text box. Organizers never see the points.
-    const secHead = i => '<h2>' + T(QS[i][0]) + '</h2>';
+    const secHead = i => '<h2>' + [T('Who comes to your event'), T('How guests get there')][i] + '</h2>';
     const noteBox = (i, label, ph) => '<div class="f"><label for="r-n' + i + '">' + label + '</label><textarea id="r-n' + i + '" class="short" maxlength="' + NOTE_MAX + '" placeholder="' + esc(ph) + '">' + esc(i === 3 ? parsedBrand.note : (d[QS[i][3]] || '')) + '</textarea></div>';
     app.innerHTML = `
 <div class="form-page"><section class="band head"><div class="wrap head-grid"><div><h1>${ex ? T('Edit your request') : T('Ask Grab to support your event')}</h1><p class="sub">${sub}</p></div><div class="head-actions"><a class="btn" href="#">${T('Cancel')}</a></div></div></section>
@@ -1102,16 +1102,16 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       </div>
     </div>
     <div class="formsec">${secHead(0)}
-      <div class="f"><label for="r-aud">${T('Who attends')}</label><select id="r-aud">${AUD.map(o => opt(o[1], T(o[0]), d.audience)).join('')}</select></div>
+      <div class="f"><label for="r-aud">${T('Who are most of your guests?')}</label><select id="r-aud">${AUD.map(o => opt(o[1], T(o[0]), d.audience)).join('')}</select></div>
       <div class="f"><label for="r-u25">${T('How many of your guests are under 25 years old?')}</label><span class="hint above">${T('Your best guess, from past events or ticket sales. People under 25 use Grab the most.')}</span><select id="r-u25">${YNG.map(o => opt(o[1], T(o[0]), d.under25)).join('')}</select></div>
-      ${noteBox(0, T('More about your audience (optional)'), T('For example, a university club with 3,000 members.'))}
+      ${noteBox(0, T('Anything else about your guests? (optional)'), T('For example: a university club with 3,000 members.'))}
     </div>
     <div class="formsec">${secHead(1)}
       <div class="two">
-        <div class="f"><label for="r-park">${T('Parking')}</label><select id="r-park">${PARK.map(o => opt(o[1], T(o[0]), d.parking)).join('')}</select></div>
-        <div class="f"><label for="r-ends">${T('Event ends')}</label><select id="r-ends">${END.map(o => opt(o[1], T(o[0]), d.ends)).join('')}</select></div>
+        <div class="f"><label for="r-park">${T('Is it easy to park near the venue?')}</label><select id="r-park">${PARK.map(o => opt(o[1], T(o[0]), d.parking)).join('')}</select></div>
+        <div class="f"><label for="r-ends">${T('What time does the event end?')}</label><select id="r-ends">${END.map(o => opt(o[1], T(o[0]), d.ends)).join('')}</select></div>
       </div>
-      ${noteBox(1, T('More about how guests travel (optional)'), T('For example, no bus stop nearby, or guests leave after midnight.'))}
+      ${noteBox(1, T('Anything else about how guests get there? (optional)'), T('For example: no bus stop nearby, or guests go home after midnight.'))}
     </div>
     <div class="formsec"><h2>${T('What Grab gets')}</h2>
       <h3 class="sub">${T('Brand visibility')}</h3>

@@ -33,8 +33,6 @@ window.EP_KM = {
   "Families who drive together": "គ្រួសារដែលបើកបរមកជាមួយគ្នា",
   "Car owners or drivers": "ម្ចាស់រថយន្ត ឬអ្នកបើកបរ",
   "Easy and free": "ងាយស្រួល និងឥតគិតថ្លៃ",
-  "Limited": "មានកំណត់",
-  "Very hard or none": "ពិបាកខ្លាំង ឬគ្មាន",
   "Before 6 pm": "មុនម៉ោង 6 ល្ងាច",
   "6 to 9 pm": "ម៉ោង 6 ល្ងាច ដល់ 9 យប់",
   "After 9 pm": "ក្រោយម៉ោង 9 យប់",
@@ -53,10 +51,6 @@ window.EP_KM = {
   "Brand visibility": "ការបង្ហាញម៉ាកយីហោ",
   "Booth on the main path, stage slot, logo and a pickup point": "ស្តង់នៅផ្លូវសំខាន់ ពេលវេលាលើឆាក ស្លាកសញ្ញា និងចំណុចទទួលភ្ញៀវ",
   "The sponsor package and the site map.": "កញ្ចប់ឧបត្ថម្ភ និងប្លង់ទីតាំង។",
-  "More about your audience (optional)": "ព័ត៌មានបន្ថែមអំពីអ្នកចូលរួម (មិនចាំបាច់)",
-  "For example, a university club with 3,000 members.": "ឧទាហរណ៍៖ ក្លឹបសាកលវិទ្យាល័យដែលមានសមាជិក 3,000 នាក់។",
-  "More about how guests travel (optional)": "ព័ត៌មានបន្ថែមអំពីរបៀបដែលភ្ញៀវធ្វើដំណើរ (មិនចាំបាច់)",
-  "For example, no bus stop nearby, or guests leave after midnight.": "ឧទាហរណ៍៖ គ្មានចំណតឡានក្រុងនៅជិត ឬភ្ញៀវចាកចេញក្រោយពាក់កណ្តាលអធ្រាត្រ។",
   "short notice": "ផ្ញើមកយឺតពេក",
   "outside the service area": "នៅក្រៅតំបន់សេវាកម្ម",
   "rival ride app sponsor": "មានកម្មវិធីជិះគូប្រជែងឧបត្ថម្ភ",
@@ -631,7 +625,18 @@ window.EP_KM = {
   "Grab asked for details. These come back to the top when the organizer sends them again.": "Grab បានសុំព័ត៌មានបន្ថែម។ សំណើទាំងនេះនឹងត្រឡប់មកខាងលើវិញ នៅពេលអ្នករៀបចំផ្ញើវាម្តងទៀត។",
   "Ride costs": "ថ្លៃជិះ",
   "Set how much Grab gives each month. The Event Partner team sets the ride costs in the scoring rules.": "កំណត់ថវិកាដែល Grab ផ្តល់ជូនជារៀងរាល់ខែ។ ក្រុម Event Partner កំណត់ថ្លៃជិះនៅក្នុងច្បាប់ដាក់ពិន្ទុ។",
-  "The monthly budget is set in the <a href=\"#grab/budget\">Budget</a> tab.": "ថវិកាប្រចាំខែត្រូវបានកំណត់នៅផ្ទាំង <a href=\"#grab/budget\">ថវិកា</a>។"
+  "The monthly budget is set in the <a href=\"#grab/budget\">Budget</a> tab.": "ថវិកាប្រចាំខែត្រូវបានកំណត់នៅផ្ទាំង <a href=\"#grab/budget\">ថវិកា</a>។",
+  "Who comes to your event": "អ្នកណាខ្លះមកព្រឹត្តិការណ៍របស់អ្នក",
+  "How guests get there": "ភ្ញៀវធ្វើដំណើរមកដោយរបៀបណា",
+  "Who are most of your guests?": "ភ្ញៀវភាគច្រើនរបស់អ្នកជានរណា?",
+  "Anything else about your guests? (optional)": "មានអ្វីផ្សេងទៀតអំពីភ្ញៀវរបស់អ្នកទេ? (មិនចាំបាច់)",
+  "For example: a university club with 3,000 members.": "ឧទាហរណ៍៖ ក្លឹបសាកលវិទ្យាល័យដែលមានសមាជិក 3,000 នាក់។",
+  "Is it easy to park near the venue?": "តើងាយស្រួលចតរថយន្តនៅជិតទីកន្លែងដែរឬទេ?",
+  "What time does the event end?": "ព្រឹត្តិការណ៍បញ្ចប់នៅម៉ោងប៉ុន្មាន?",
+  "Anything else about how guests get there? (optional)": "មានអ្វីផ្សេងទៀតអំពីរបៀបដែលភ្ញៀវធ្វើដំណើរមកទេ? (មិនចាំបាច់)",
+  "For example: no bus stop nearby, or guests go home after midnight.": "ឧទាហរណ៍៖ គ្មានចំណតឡានក្រុងនៅជិត ឬភ្ញៀវត្រឡប់ទៅផ្ទះក្រោយពាក់កណ្តាលអធ្រាត្រ។",
+  "Some parking, but not much": "មានកន្លែងចតខ្លះ ប៉ុន្តែមិនច្រើន",
+  "Very hard, or no parking": "ពិបាកខ្លាំង ឬគ្មានកន្លែងចត"
 };
 
 /* Day and month names for dates, Sunday first and January first. */
