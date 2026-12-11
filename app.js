@@ -1431,7 +1431,7 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
       '<div class="pass-top"><div class="pass-ev"><span class="pass-k">' + T('Grab support') + '</span><b>' + esc(r.name) + '</b>' + (org ? '<span>' + esc(org) + '</span>' : '') + '</div>' +
       '<div class="pass-amt"><span>' + T('up to') + '</span><b class="num">' + money(amount) + '</b></div></div>' +
       '<div class="pass-body"><dl class="pass-facts">' + facts.map(x => fact(x[0], x[1], x[2])).join('') + '</dl>' +
-      '<div class="pass-x">' + (gives.length ? '<div><h5>' + T('Grab gives') + '</h5>' + list(gives) + '</div>' : '') + (gets.length ? '<div><h5>' + T('Grab gets') + '</h5>' + list(gets) + '</div>' : '') + '</div></div></div>' +
+      '<div class="pass-x">' + (gets.length ? '<div><h5>' + T('Grab gets') + '</h5>' + list(gets) + '</div>' : '') + (gives.length ? '<div><h5>' + T('Grab gives') + '</h5>' + list(gives) + '</div>' : '') + '</div></div></div>' +
       '<ol class="tlist">' + TERMS.filter((t, i) => i !== 2 || gets.length).map(t => '<li>' + T(t) + '</li>').join('') + '</ol></div>';
   }
   function aiPick(x) {
