@@ -628,7 +628,9 @@ window.EP_KM = {
   "The end date must be on or after the event date.": "ថ្ងៃបញ្ចប់ត្រូវតែនៅថ្ងៃ ឬក្រោយថ្ងៃព្រឹត្តិការណ៍។",
   "Choose the city.": "សូមជ្រើសរើសទីក្រុង។",
   "End date": "ថ្ងៃបញ្ចប់",
-  "to": "ដល់"
+  "to": "ដល់",
+  "Get a new link in Telegram": "យកតំណថ្មីក្នុង Telegram",
+  "The new link opens your account. Each link works once, for 15 minutes.": "តំណថ្មីនឹងបើកគណនីរបស់អ្នក។ តំណនីមួយៗប្រើបានតែម្តង ក្នុងរយៈពេល 15 នាទី។"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

@@ -148,6 +148,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   ({ w, d, errors } = open(SITE + '?once=' + LINK, db));
   await sleep(150);
   check('a one-time link works only once', !d.querySelector('.tabs') && (txt(d, '.once-bad') || '').startsWith('This sign-in link no longer works.'), txt(d, '.once-bad'));
+  check('a used sign-in link shows only the notice and a new-link button, no forms', !d.getElementById('fUp') && !d.getElementById('fSi') && !d.querySelector('.authtabs') && txt(d, '#newLink') === 'Get a new link in Telegram');
   w.close();
   ({ w, d, errors } = open(SITE + '?once=' + OLD_LINK, db));
   await sleep(150);
@@ -468,6 +469,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   ({ w, d, errors } = open(joinLink, db));
   await sleep(150);
   check('a sign-up link works only once', !d.getElementById('fJoin') && (txt(d, '.once-bad') || '').startsWith('This sign-up link no longer works.'), txt(d, '.once-bad'));
+  check('a used sign-up link shows only the notice and a new-link button, no forms', !d.getElementById('fUp') && !d.getElementById('fSi') && !d.querySelector('.authtabs') && txt(d, '#newLink') === 'Get a new link in Telegram');
   w.close();
 
   // An organizer who joined through the bot opens the app from a chat button.

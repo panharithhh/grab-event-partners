@@ -777,6 +777,7 @@
     const sample = '<div class="card ticket sample" data-tone="warn" aria-hidden="true">' + stubHtml(inDays(42), 42) + '<div class="tbody"><div class="req-top"><h3>' + T('Your event') + '</h3><span class="chip warn">' + T('In Grab review') + '</span></div>' +
       timeline({ step: 2 }) + '</div></div>';
     const tab = S.authTab === 'in' ? 'in' : 'up';
+    const dead = S.onceBad === 'used' || S.onceBad === 'join';
     app.innerHTML = `
 <section class="band hero"><div class="wrap hero-grid">
   <div class="hero-copy">
@@ -792,7 +793,7 @@
     </ol>
     <p class="note">${T('Grab supports events in kind, never with cash. Event Partner is not an official Grab service.')}</p>
   </div>
-  <div class="card auth"><div class="join">${bindWaiting() ? '<p class="bindnote">' + T('Sign in or create an account. It will be connected to your Telegram.') + '</p>' : ''}
+  ${dead ? `<div class="card auth"><div class="join dead">${badHtml()}<a class="btn main big" id="newLink" href="${esc(S.bot ? botUrl() : '#')}" rel="noopener">${T('Get a new link in Telegram')}</a><p class="small">${T('The new link opens your account. Each link works once, for 15 minutes.')}</p></div></div>` : `<div class="card auth"><div class="join">${bindWaiting() ? '<p class="bindnote">' + T('Sign in or create an account. It will be connected to your Telegram.') + '</p>' : ''}
     ${badHtml()}
     <div class="authtabs" role="tablist"><button type="button" role="tab" data-authtab="up" aria-selected="${tab === 'up'}">${T('Sign up')}</button><button type="button" role="tab" data-authtab="in" aria-selected="${tab === 'in'}">${T('Log in')}</button></div>
     <div class="authpane" data-pane="up"${tab === 'up' ? '' : ' hidden'}>
@@ -816,8 +817,14 @@
     </form>
     <p class="small">${T('Organizers, Grab staff and the Event Partner team sign in here. Use Telegram? Send {cmd} to the bot.', cmd)}</p>
     </div>
-  </div></div>
+  </div></div>`}
 </div></section>`;
+    // A used or old link from the bot: the page shows only that, and the way to a new link. No sign-up or log-in
+    // form here, so a forwarded link leads nowhere. Opening the website on its own still shows them.
+    if (dead) {
+      if (!S.bot) loadBot().then(() => { const a = $('#newLink'); if (a && S.bot) a.href = botUrl(); });
+      return;
+    }
     // The Sign up and Sign in tabs show one form at a time.
     $$('[data-authtab]').forEach(b => b.addEventListener('click', () => {
       S.authTab = b.dataset.authtab;
