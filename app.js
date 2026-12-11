@@ -1013,8 +1013,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
   const changesOf = (before, after) => CHANGES.filter(c => c[0] in after && !same(before[c[0]], after[c[0]])).map(c => [c[0], before[c[0]] == null ? null : before[c[0]], after[c[0]]]);
   const changeLines = r => (Array.isArray(r.changes) ? r.changes : []).map(x => { const c = CHANGES.find(y => y[0] === x[0]); return c ? T(c[1]) + ': ' + (c[2](x[1]) || '-') + ' → ' + (c[2](x[2]) || '-') : ''; }).filter(Boolean);
   const resent = r => r.status === 'submitted' && !!r.resent_at;
-  const TIER_OPTS = [N('In-Kind'), N('Gold'), N('Silver'), N('Regular')];
-  const OTHER_VAL = '__other__';
+  // Each organizer names its own tiers: one organizer's "Gold" is not another's. The name is typed, with a price.
   function parseBrandNote(raw, vis) {
     const text = String(raw || '').trim();
     const lines = text ? text.split(/\r?\n/) : [];
@@ -1054,22 +1053,14 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
   // The price of one tier, in dollars: what the organizer asks for that package.
   const amtCellHtml = v => '<td class="pk-c" data-l="' + esc(T('Price ($)')) + '"><input type="number" class="pk-amt" min="0" step="10" inputmode="numeric" placeholder="0" aria-label="' + esc(T('Price ($)')) + '" value="' + esc(String(v || '').replace(/[^0-9.]/g, '')) + '"></td>';
   const visCellHtml = (checked, tierLabel) => '<td class="pk-c" data-l="' + esc(tierLabel || T('Package tier')) + '"><input type="checkbox" class="vis-cell"' + (checked ? ' checked' : '') + ' aria-label="' + esc(T('Included')) + '"></td>';
-  function comboHtml(cls, opts, cur, ph, aria) {
-    const isPreset = !cur || opts.includes(cur);
-    const selVal = isPreset ? cur : OTHER_VAL;
-    return '<div class="pk-combo"><select class="' + cls + '-sel" aria-label="' + esc(aria) + '"' + (isPreset ? '' : ' hidden') + '>' +
-      opt('', ph, selVal) +
-      opts.map(o => opt(o, T(o), selVal)).join('') +
-      opt(OTHER_VAL, T('Custom...'), selVal) +
-      '</select><input type="text" class="' + cls + '" maxlength="40" placeholder="' + esc(T('Type tier name')) + '" aria-label="' + esc(aria) + '" value="' + esc(isPreset ? '' : cur) + '"' + (isPreset ? ' hidden' : '') + '></div>';
-  }
+  const tierNameHtml = v => '<input type="text" class="pk-tier" maxlength="40" placeholder="' + esc(T('Tier name')) + '" aria-label="' + esc(T('Tier name')) + '" value="' + esc(v || '') + '">';
   const visRowHtml = (label, ph, cols, stdIdx) => '<tr' + (stdIdx != null ? ' data-std="' + stdIdx + '"' : '') + '>' +
     '<td data-l="' + esc(T('Benefits')) + '"><input type="text" class="pk-ben" maxlength="120" placeholder="' + esc(ph) + '" aria-label="' + esc(T('Benefits')) + '" value="' + esc(label) + '"></td>' +
     cols.map(c => visCellHtml(c)).join('') +
     '<td><button type="button" class="pk-del" aria-label="' + esc(T('Remove')) + '">&times;</button></td></tr>';
   function visTableHtml(d) {
     const p = parseBrandNote(d.brand_note, d.visibility);
-    const ths = p.tiers.map(t => '<th scope="col" class="pk-t"><div class="pk-th">' + comboHtml('pk-tier', TIER_OPTS, t.name, T('Choose a tier'), T('Package tier')) +
+    const ths = p.tiers.map(t => '<th scope="col" class="pk-t"><div class="pk-th">' + tierNameHtml(t.name) +
       (p.tiers.length > 1 ? '<button type="button" class="pk-del" data-del-tier aria-label="' + esc(T('Remove')) + '">&times;</button>' : '') + '</div></th>').join('');
     const amtRow = '<tr class="pk-val-row pk-amt-row"><td class="pk-val-lbl" data-l="">' + T('Price ($)') + '</td>' + p.tiers.map(t => amtCellHtml(t.value)).join('') + '<td></td></tr>';
     const benHead = '<tr class="pk-val-row"><td class="pk-val-lbl" data-l="">' + T('Benefits') + '</td>' +
@@ -1152,13 +1143,9 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
   <aside class="live" id="live" aria-live="polite"></aside>
 </div></section></div>`;
     const val = k => $('#' + k).value;
-    const comboVal = boxEl => {
-      const sel = $('select', boxEl), inp = $('input', boxEl);
-      return sel && sel.value === OTHER_VAL ? (inp ? inp.value.trim() : '') : (sel ? sel.value.trim() : '');
-    };
     const readVis = () => {
       const amts = $$('#r-vis .pk-amt');
-      const tiers = $$('#r-vis thead .pk-combo').map((el, i) => { const a = amts[i] ? amts[i].value.trim() : ''; return { name: comboVal(el), value: a !== '' && +a >= 0 ? '$' + Math.round(+a) : '' }; });
+      const tiers = $$('#r-vis thead .pk-tier').map((el, i) => { const a = amts[i] ? amts[i].value.trim() : ''; return { name: el.value.trim().replace(/[|():,]/g, ' ').trim(), value: a !== '' && +a >= 0 ? '$' + Math.round(+a) : '' }; });
       const bRows = $$('#r-vis tbody tr:not(.pk-val-row)');
       const vis = [];
       bRows.forEach(tr => {
@@ -1214,7 +1201,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     });
     $('#r-add-tier').addEventListener('click', () => {
       const thLast = $('thead tr th:last-child', visBox);
-      thLast.insertAdjacentHTML('beforebegin', '<th scope="col" class="pk-t"><div class="pk-th">' + comboHtml('pk-tier', TIER_OPTS, '', T('Choose a tier'), T('Package tier')) + '</div></th>');
+      thLast.insertAdjacentHTML('beforebegin', '<th scope="col" class="pk-t"><div class="pk-th">' + tierNameHtml('') + '</div></th>');
       $$('.pk-val-row', visBox).forEach(tr => tr.lastElementChild.insertAdjacentHTML('beforebegin', tr.classList.contains('pk-amt-row') ? amtCellHtml('') : '<td></td>'));
       $$('tbody tr:not(.pk-val-row)', visBox).forEach(tr => {
         tr.lastElementChild.insertAdjacentHTML('beforebegin', visCellHtml(false));
@@ -1222,28 +1209,7 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
       syncTierDel();
       draw();
     });
-    visBox.addEventListener('change', ev => {
-      const sel = ev.target.closest('.pk-combo select');
-      if (!sel) return;
-      const inp = $('input', sel.closest('.pk-combo'));
-      if (inp && sel.value === OTHER_VAL) {
-        sel.hidden = true;
-        inp.hidden = false;
-        inp.focus();
-      }
-      draw();
-    });
-    visBox.addEventListener('focusout', ev => {
-      const inp = ev.target.closest('.pk-combo input');
-      if (!inp || inp.value.trim()) return;
-      const sel = $('select', inp.closest('.pk-combo'));
-      if (sel) {
-        inp.hidden = true;
-        sel.value = '';
-        sel.hidden = false;
-      }
-      draw();
-    });
+
     visBox.addEventListener('click', ev => {
       const delTier = ev.target.closest('[data-del-tier]');
       if (delTier) {
@@ -1470,6 +1436,14 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
   const TERMS = [N('Grab gives this support in kind, not as cash.'), N('Use the support only for this event.'), N('Give Grab everything in the Grab gets list.'),
     N('Tell Grab before you change the date, venue or size of the event. If the event changes, Grab can stop the support.'),
     N('Within 7 days after the event, send your results in the Event Partner chat: guests, Grab rides and photos.')];
+  // The organizer's sponsorship packages from the request: each tier with its name (as saved), price and benefits.
+  function packagesOf(r) {
+    const pk = parseBrandNote(r.brand_note, r.visibility);
+    const rows = pk.std.map((x, i) => ({ label: x.label || T(VIS[i][0]), cols: x.cols })).concat(pk.custom).filter(x => x.label);
+    const hasTable = /^Packages:/m.test(String(r.brand_note || ''));
+    return { pk, list: hasTable ? pk.tiers.map((t, i) => ({ key: t.name || 'Package ' + (i + 1), name: t.name || T('Package {n}', { n: i + 1 }),
+      price: num(String(t.value || '').replace(/[^0-9.]/g, '')), has: !!t.value, benefits: rows.filter(x => x.cols[i]).map(x => x.label) })) : [] };
+  }
   function termsHtml(r, amount) {
     const R = S.rules, org = orgOf(r.organizer_id).org_name || (S.me && S.me.id === r.organizer_id ? S.me.org_name : '') || '';
     const gives = [];
@@ -1477,9 +1451,10 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
     if (num(r.booth_fee) > 0) gives.push(T('Booth: Grab pays the booth fee, up to {m}.', { m: money(r.booth_fee) }));
     if (r.ask_app) gives.push(T('Promotion of your event in the Grab app.'));
     // What Grab gets: the rows of the organizer's package table that have a tick, with the tiers that include them.
-    const pk = parseBrandNote(r.brand_note, r.visibility), named = pk.tiers.some(t => t.name);
-    const gets = pk.std.map((x, i) => ({ label: x.label || T(VIS[i][0]), cols: x.cols })).concat(pk.custom).filter(x => x.label && x.cols.some(Boolean))
-      .map(x => x.label + (named ? ' (' + pk.tiers.filter((t, i) => x.cols[i]).map((t, i) => t.name || T('Package tier')).join(', ') + ')' : ''));
+    // When Grab picked one of the organizer's packages, Grab gets that package's benefits.
+    const { pk, list: packs } = packagesOf(r), chosen = r.grab_package ? packs.find(p => p.key === r.grab_package) : null, named = pk.tiers.some(t => t.name);
+    const gets = chosen ? chosen.benefits.slice() : pk.std.map((x, i) => ({ label: x.label || T(VIS[i][0]), cols: x.cols })).concat(pk.custom).filter(x => x.label && x.cols.some(Boolean))
+      .map(x => x.label + (named ? ' (' + pk.tiers.filter((t, i) => x.cols[i]).map(t => t.name || T('Package tier')).join(', ') + ')' : ''));
     if (pk.note) gets.push(pk.note);
     const list = a => '<ul>' + a.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>';
     const fact = (k, v, wide) => '<div' + (wide ? ' class="wide"' : '') + '><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>';
@@ -1489,6 +1464,7 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
     const facts = [
       [T('Event type'), TYPES[r.event_type] ? T(TYPES[r.event_type]) : ''], [T('Date'), fdate(r.event_date) + (r.end_date && r.end_date !== r.event_date ? ' ' + T('to') + ' ' + fdate(r.end_date) : '')], [T('Event ends'), pick(END, r.ends)],
       [T('City'), cityName(r.city)],
+      chosen ? [T('Sponsorship package'), chosen.name + (chosen.has ? ' (' + money(chosen.price) + ')' : ''), true] : null,
       [T('Venue'), r.venue || T('Venue not given')], [T('People expected'), fmt(r.people)], [T('Who attends'), pick(AUD, r.audience)],
       [T('Attendees under 25'), pick(YNG, r.under25)], [T('Parking'), pick(PARK, r.parking)],
       r.est_reach != null || r.est_rides != null ? [T("Organizer's estimate"), T('{a} people see Grab, {b} Grab rides', { a: r.est_reach != null ? fmt(r.est_reach) : '?', b: r.est_rides != null ? fmt(r.est_rides) : '?' }), true] : null,
@@ -1520,10 +1496,13 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
     const GO = { approve: org.verified ? T('Approve') : T('Verify and approve'), info: T('Send to the organizer'), decline: T('Decline') };
     const TITLE = { approve: T('Approve {e}', { e: esc(r.name) }), info: T('Ask for details about {e}', { e: esc(r.name) }), decline: T('Decline {e}', { e: esc(r.name) }) };
     const WHY = { approve: T('Why approve?'), info: T('Why ask? (optional)'), decline: T('Why decline?') };
-    const evMonth = monthOf(r.event_date), left = leftFor(evMonth);
+    const evMonth = monthOf(r.event_date), left = leftFor(evMonth), packs = packagesOf(r).list;
     d.innerHTML = `<form novalidate>
 <div class="dhead"><h2 id="decT">${TITLE[act]}</h2><p class="meta">${T('{org}, {date} ({when}), {people} expected', { org: esc(org.org_name || ''), date: esc(fdate(r.event_date)), when: when(x.c.dt), people: fmt(r.people) })}</p></div>
 ${act === 'approve' ? `<div class="f" data-for="approve"><label for="d-amount">${T('Amount to approve ($)')}</label><input id="d-amount" type="number" min="0" step="10" name="amount" value="${Math.round(x.sugg || 0)}"><span class="hint">${T('Asks for {c}. {l} is left for events in {month}.', { c: money(x.c.cost), l: money(left), month: esc(monthName(evMonth)) })}</span></div>` : ''}
+${act === 'approve' && packs.length ? '<fieldset class="pkpick" data-for="approve"><legend>' + T("Which of the organizer's packages does Grab take?") + '</legend>' +
+  packs.map((p, i) => '<label class="ck pk-opt"><input type="radio" name="pkg" value="' + i + '"> <span><b>' + esc(p.name) + '</b>' + (p.has ? ' <span class="num">' + money(p.price) + '</span>' : '') + (p.benefits.length ? '<small>' + esc(p.benefits.join(', ')) + '</small>' : '') + '</span></label>').join('') +
+  '<label class="ck pk-opt"><input type="radio" name="pkg" value="" checked> <span>' + T('None of these. I set the amount.') + '</span></label></fieldset>' : ''}
 <div class="f"><label for="d-reason">${WHY[act]}</label><textarea id="d-reason" name="reason" maxlength="500"></textarea><span class="hint">${T('Only Grab staff see this.')}</span></div>
 <div class="f"><label for="d-note">${act === 'decline' ? T('Message to the organizer (optional)') : T('Message to the organizer')}</label><textarea id="d-note" name="note" maxlength="600"></textarea>${act === 'info' ? '<span class="hint" data-for="info">' + T('The organizer gets a button to edit request {c} and send it again.', { c: esc(r.code || '') }) + '</span>' : ''}</div>
 ${act === 'approve' ? `<section class="dterms" data-for="approve"><div><h3>${T('Terms and conditions')}</h3><p class="meta">${T('The organizer gets these terms with your message.')}</p></div><div data-terms></div></section>` : ''}
@@ -1537,8 +1516,14 @@ ${act === 'approve' ? `<section class="dterms" data-for="approve"><div><h3>${T('
     if (act === 'decline') el.note.placeholder = defaultNote('decline');
     el.note.addEventListener('input', () => { typed = true; });
     // The terms follow the amount, and so does the message until staff change it.
-    const termsBox = () => { const box = $('[data-terms]', f); if (box) box.innerHTML = termsHtml(r, amt()); };
+    // The package Grab picks, if any: its price fills the amount, and its benefits go into the terms.
+    const pkgKey = () => { const c = $('input[name=pkg]:checked', f); return c && c.value !== '' ? packs[+c.value].key : null; };
+    const termsBox = () => { const box = $('[data-terms]', f); if (box) box.innerHTML = termsHtml(Object.assign({}, r, { grab_package: pkgKey() }), amt()); };
     if (el.amount) el.amount.addEventListener('input', () => { if (!typed) el.note.value = defaultNote('approve', amt(), r); termsBox(); });
+    $$('input[name=pkg]', f).forEach(rb => rb.addEventListener('change', () => {
+      const p = rb.value !== '' ? packs[+rb.value] : null;
+      if (p && p.has) { el.amount.value = Math.round(p.price); el.amount.dispatchEvent(new Event('input')); } else termsBox();
+    }));
     termsBox();
     const shut = () => { if (d.open) { if (d.close) d.close(); else d.open = false; } };
     $('[data-cancel]', f).addEventListener('click', shut);
@@ -1552,7 +1537,7 @@ ${act === 'approve' ? `<section class="dterms" data-for="approve"><div><h3>${T('
       btns.forEach(b => { b.disabled = true; });
       try {
         if (act === 'approve' && !org.verified) await q(sb.from('organizers').update({ verified: true }).eq('id', r.organizer_id).select().single());
-        const patch = act === 'approve' ? { status: 'approved', approved_amount: amount, decision_note: note || defaultNote('approve', amount, r) }
+        const patch = act === 'approve' ? { status: 'approved', approved_amount: amount, grab_package: pkgKey(), decision_note: note || defaultNote('approve', amount, r) }
           : act === 'decline' ? { status: 'declined', approved_amount: null, decision_note: note || defaultNote('decline') }
           : { status: 'info', decision_note: note };
         await q(sb.from('requests').update(patch).eq('id', r.id).select().single());

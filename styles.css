@@ -650,3 +650,9 @@ td .rov{font-size:16px}
 .packs .pk-amt-row td.pk-c{text-align:left;padding-right:44px}
 .packs th.pk-t{min-width:210px}
 .packs .pk-tier-sel{padding-left:12px;padding-right:32px;background-position:right 12px center}
+/* The organizer's packages in the Approve pop-up: Grab picks one. */
+.pkpick{display:grid;gap:8px;margin:0;padding:0;border:0}
+.pkpick legend{margin-bottom:8px;font-size:14px;font-weight:600}
+.pk-opt{align-items:flex-start}
+.pk-opt>span{display:grid;gap:2px}
+.pk-opt small{font-size:13px;color:var(--ink2)}

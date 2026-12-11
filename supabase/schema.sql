@@ -677,3 +677,8 @@ begin
   end if;
   return new;
 end $$;
+
+-- The organizer's package Grab took when it approved (the tier name as saved in brand_note), if any.
+alter table public.requests add column if not exists grab_package text;
+-- guard_request (live): organizers cannot set grab_package. On insert it is cleared, and an organizer's edit keeps
+-- the old value. See the migration guard_request_grab_package.

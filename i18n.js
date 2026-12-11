@@ -497,12 +497,6 @@ window.EP_KM = {
   "Sponsorship packages": "កញ្ចប់ឧបត្ថម្ភ",
   "Benefits": "អត្ថប្រយោជន៍",
   "Package tier": "កម្រិតកញ្ចប់",
-  "In-Kind": "ជាសេវាកម្ម",
-  "Gold": "មាស",
-  "Silver": "ប្រាក់",
-  "Regular": "ធម្មតា",
-  "Custom...": "ផ្សេងទៀត...",
-  "Type tier name": "វាយឈ្មោះកម្រិត",
   "eg. Booth on main path": "ឧទាហរណ៍ ស្តង់នៅផ្លូវដើរសំខាន់",
   "eg. Stage mention": "ឧទាហរណ៍ លើកឡើងលើឆាក",
   "eg. Logo on posters": "ឧទាហរណ៍ ស្លាកសញ្ញាលើផ្ទាំងផ្សព្វផ្សាយ",
@@ -642,7 +636,11 @@ window.EP_KM = {
   "Nothing approved for events in {month} yet.": "មិនទាន់មានការអនុម័តសម្រាប់ព្រឹត្តិការណ៍ក្នុងខែ{month}នៅឡើយទេ។",
   "Months ahead": "ខែខាងមុខ",
   "Price ($)": "តម្លៃ ($)",
-  "Choose a tier": "ជ្រើសរើសកម្រិត"
+  "Tier name": "ឈ្មោះកម្រិត",
+  "Package {n}": "កញ្ចប់ទី {n}",
+  "Sponsorship package": "កញ្ចប់ឧបត្ថម្ភ",
+  "Which of the organizer's packages does Grab take?": "តើ Grab យកកញ្ចប់មួយណារបស់អ្នករៀបចំ?",
+  "None of these. I set the amount.": "មិនយកកញ្ចប់ទាំងនេះទេ។ ខ្ញុំកំណត់ចំនួនទឹកប្រាក់ដោយខ្លួនឯង។"
 };
 
 /* Day and month names for dates, Sunday first and January first. */

@@ -33,6 +33,7 @@ function seed() {
   R('tech','Campus Tech Fair',0,inM2(2),'Campus Hall A',true,false,3000,5,4,3,1,5,[0,1,2],[0,1,2,3],300,false,'approved','Approved',975,null,null,null);
   R('river','Riverside Concert Night',1,inM2(12),'Riverside Park stage',true,false,6000,4,4,3,2,5,[0,2],[0,1],0,true,'submitted','',null,null,null,null);
   db.requests[db.requests.length - 1].travel_note = 'The last bus leaves before the show ends.';
+  db.requests[db.requests.length - 1].brand_note = 'Packages: Gold ($900) | Silver ($400)\n- Booth on the main walking path: Gold\n- Stage slot or mention: Gold, Silver';
   Object.assign(db.requests[db.requests.length - 1], { doc_path: 'org/concert-plan.pdf', doc_name: 'Concert plan.pdf' });
   R('eng','English Speech Final',0,inM2(5),'Youth Center',true,false,1200,5,5,2,0,4,[1,2],[1,3],0,false,'info','Please share your registration list.',null,null,null,null);
   R('market','City Food and Craft Market',4,inM2(8),'Old market square',true,false,5000,3,2,2,1,1,[0,2,3],[1,2],150,false,'submitted','',null,null,null,null);
@@ -194,7 +195,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   const heads = [...d.querySelectorAll('#fReq .formsec h2')].map(x => x.textContent);
   check('form has the questions, with brand visibility and measurable value under What Grab gets, and no points', heads.slice(1, 5).join(' | ') === 'Who comes to your event | How guests get there | What you give Grab | What you need from Grab' && [...d.querySelectorAll('#fReq h3.sub')].map(h => h.textContent).join() === 'Where people will see Grab,How many people Grab can reach' && !d.getElementById('r-proof') && !d.getElementById('r-plink') && !!d.getElementById('r-reach') && !!d.getElementById('r-erides') && !/points|\+\d/.test(d.getElementById('fReq').textContent), heads.join(' | '));
   setv(d, 'r-n3', 'A Grab photo booth at the entrance.');
-  check('sponsorship package table has Sponsorship packages header, Benefits row, tier dropdown, and plain benefit inputs', !d.querySelector('#r-vis legend') && d.querySelector('#r-vis thead th').textContent === 'Sponsorship packages' && [...d.querySelectorAll('#r-vis .pk-val-lbl')].map(x => x.textContent).join() === 'Price ($),Benefits' && d.querySelector('#r-vis .pk-tier-sel option').textContent === 'Choose a tier' && !!d.querySelector('#r-vis .pk-tier-sel') && !d.querySelector('#r-vis .pk-ben-sel') && !!d.getElementById('r-ask') && !d.getElementById('fReq').textContent.includes('Grab supports events in kind. It does not give cash.'), d.querySelector('#r-vis thead th').textContent);
+  check('sponsorship package table has Sponsorship packages header, Benefits row, tier dropdown, and plain benefit inputs', !d.querySelector('#r-vis legend') && d.querySelector('#r-vis thead th').textContent === 'Sponsorship packages' && [...d.querySelectorAll('#r-vis .pk-val-lbl')].map(x => x.textContent).join() === 'Price ($),Benefits' && d.querySelector('#r-vis input.pk-tier').placeholder === 'Tier name' && !d.querySelector('#r-vis select') && !d.querySelector('#r-vis .pk-ben-sel') && !!d.getElementById('r-ask') && !d.getElementById('fReq').textContent.includes('Grab supports events in kind. It does not give cash.'), d.querySelector('#r-vis thead th').textContent);
   setv(d, 'r-reach', '2500'); setv(d, 'r-erides', '300');
   Object.defineProperty(d.getElementById('r-doc'), 'files', { value: [new w.File(['%PDF-1.4'], 'film-night-plan.pdf', { type: 'application/pdf' })] });
   // Brand photos: up to 4, images only.
@@ -224,11 +225,8 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   await sleep(60);
   check('edit shows the saved photos', d.querySelectorAll('#r-shots .shotx').length === 2 && !!d.querySelector('#r-shots img').getAttribute('src'));
   d.getElementById('r-add-tier').click();
-  const tierSels = [...d.querySelectorAll('#r-vis .pk-tier-sel')], tierInps = [...d.querySelectorAll('#r-vis .pk-tier')];
-  tierSels[0].value = 'In-Kind';
-  tierSels[1].value = '__other__';
-  tierSels[1].dispatchEvent(new w.Event('change', { bubbles: true }));
-  tierInps[1].value = 'Diamond';
+  const tierInps = [...d.querySelectorAll('#r-vis .pk-tier')];
+  tierInps[0].value = 'In-Kind'; tierInps[1].value = 'Diamond';
   const amts = [...d.querySelectorAll('#r-vis .pk-amt')];
   check('each tier has a price box, a new tier too', amts.length === 2);
   amts[0].value = '300'; amts[1].value = '1500';
@@ -242,7 +240,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('package tiers and custom benefit serialize to brand_note', db.requests.find(r => r.id === mine.id).brand_note.includes('Packages: In-Kind ($300) | Diamond ($1500)') && db.requests.find(r => r.id === mine.id).brand_note.includes('* VIP booth: Diamond'), db.requests.find(r => r.id === mine.id).brand_note);
   await go(w, '#edit/' + mine.id);
   await sleep(60);
-  check('edit restores tiers, prices and custom row', d.querySelectorAll('#r-vis .pk-tier-sel').length === 2 && [...d.querySelectorAll('#r-vis .pk-amt')].map(x => x.value).join() === '300,1500' && d.querySelectorAll('#r-vis .pk-tier-sel')[1].hidden && !d.querySelectorAll('#r-vis .pk-tier')[1].hidden && d.querySelectorAll('#r-vis .pk-tier')[1].value === 'Diamond' && d.querySelectorAll('#r-vis .pk-ben')[4].value === 'VIP booth', d.querySelectorAll('#r-vis .pk-tier-sel').length);
+  check('edit restores tiers, prices and custom row', [...d.querySelectorAll('#r-vis .pk-tier')].map(x => x.value).join() === 'In-Kind,Diamond' && [...d.querySelectorAll('#r-vis .pk-amt')].map(x => x.value).join() === '300,1500' && d.querySelectorAll('#r-vis .pk-ben')[4].value === 'VIP booth', [...d.querySelectorAll('#r-vis .pk-tier')].map(x => x.value).join());
   await go(w, '#'); await sleep(60);
   check('a removed photo is dropped on save', db.requests.find(r => r.id === mine.id).brand_images.length === 1);
   d.querySelector('[data-withdraw="' + mine.id + '"]').click(); await sleep(150);
@@ -302,6 +300,11 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   const passCols = [...dec.querySelectorAll('.pass-x h5')].map(h => h.textContent);
   check('the pass lists what Grab gives and what Grab gets', passCols.join() === 'Grab gets,Grab gives' && txt(dec, '.pass-x div:last-child li').startsWith('Ride discounts: up to $1.50 off each ride') && [...dec.querySelectorAll('.pass-x div:first-child li')].length >= 1, passCols.join());
   check('the terms are a numbered list', [...dec.querySelectorAll('.tlist li')].map(l => l.textContent).join(' | ').startsWith('Grab gives this support in kind, not as cash. | Use the support only for this event.') && dec.querySelectorAll('.tlist li').length === 5);
+  const pkOpts = [...dec.querySelectorAll('.pkpick .pk-opt')].map(l => l.textContent.replace(/\s+/g, ' ').trim());
+  check('Approve lists the organizer\'s own packages to pick from', pkOpts.length === 3 && pkOpts[0].startsWith('Gold $900') && pkOpts[0].includes('Booth on the main walking path, Stage slot or mention') && pkOpts[1].startsWith('Silver $400') && pkOpts[2] === 'None of these. I set the amount.', pkOpts.join(' | '));
+  const gold = dec.querySelector('.pkpick input[value="0"]'); gold.checked = true; gold.dispatchEvent(new w.Event('change')); await sleep(10);
+  check('picking a package sets the amount to its price and puts its benefits in the terms', df.elements.amount.value === '900' && txt(dec, '.pass-amt b') === '$900' && [...dec.querySelectorAll('.pass-x div:first-child li')].map(l => l.textContent).join() === 'Booth on the main walking path,Stage slot or mention,Grab logo on posters and tickets' && [...dec.querySelectorAll('.pass-facts div')].some(x => x.textContent === 'Sponsorship packageGold ($900)'), [...dec.querySelectorAll('.pass-x div:first-child li')].map(l => l.textContent).join());
+  const nonePk = dec.querySelector('.pkpick input[value=""]'); nonePk.checked = true; nonePk.dispatchEvent(new w.Event('change')); await sleep(10);
   df.elements.amount.value = '900'; df.elements.amount.dispatchEvent(new w.Event('input')); await sleep(10);
   check('the pass and the message follow the amount', txt(dec, '.pass-amt b') === '$900' && df.elements.note.value === 'Approved: up to $900 in support. Grab looks forward to your event.', txt(dec, '.pass-amt b'));
   df.elements.amount.value = '1025'; df.elements.amount.dispatchEvent(new w.Event('input')); await sleep(10);
@@ -313,7 +316,7 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   const concert = db.requests.find(r => r.name === 'Riverside Concert Night');
   check('the pop-up closes after a decision', !dec.open);
   check('reason is saved for staff only', db.decisions.length === 1 && db.decisions[0].action === 'approve' && db.decisions[0].reason.startsWith('Big student crowd'), JSON.stringify(db.decisions));
-  check('approve saves status, amount and the message alone (the terms are drawn from the request)', concert.status === 'approved' && concert.approved_amount === 1025 && concert.decision_note === 'Approved: up to $1,025 in support. Grab looks forward to your event.', concert.decision_note);
+  check('approve saves status, amount and the message alone (the terms are drawn from the request)', concert.status === 'approved' && concert.approved_amount === 1025 && concert.decision_note === 'Approved: up to $1,025 in support. Grab looks forward to your event.' && concert.grab_package == null, concert.decision_note);
   const apMsg = db.messages.find(m => m.request_id === concert.id && m.kind === 'approve');
   check('the approval goes into the chat and is emailed', !!apMsg && apMsg.from_staff && apMsg.body.startsWith('Approved: up to $1,025') && (db.notified || []).includes(apMsg.id), JSON.stringify(db.messages.map(m => [m.kind, m.body])));
   check('queue now has 1 card', d.querySelectorAll('.qcard').length === 1, d.querySelectorAll('.qcard').length);
