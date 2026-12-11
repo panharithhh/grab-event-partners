@@ -133,10 +133,12 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px;align-items:end}
 fieldset{border:0;padding:0;margin:0 0 18px}
 legend{padding:0;margin-bottom:8px}
-.ck{display:flex;align-items:center;gap:12px;min-height:48px;padding:10px 14px;margin-bottom:8px;border:1px solid var(--line);border-radius:12px;font-size:15px;line-height:1.35;cursor:pointer;transition:border-color .12s var(--ease),background-color .12s var(--ease)}
-.ck:hover{border-color:var(--grey)}
+.ck{display:flex;align-items:center;gap:12px;min-height:48px;padding:10px 14px;margin-bottom:8px;border:1px solid var(--line);border-radius:12px;font-size:15px;line-height:1.35;cursor:pointer}
 .ck:has(input:checked){border-color:var(--g);background:var(--g50)}
 .ck input{width:20px;height:20px;margin:0;flex:none;accent-color:var(--g)}
+/* Tick boxes and round choices keep their own small shape: no box styles, no glow, no hover change. */
+.f input[type=radio],.f input[type=checkbox],.f input[type=radio]:hover,.f input[type=checkbox]:hover,.f input[type=radio]:focus,.f input[type=checkbox]:focus{width:20px;height:20px;min-height:0;padding:0;margin:0;flex:none;border:0;border-radius:0;background:none;box-shadow:none;transition:none;accent-color:var(--g)}
+.f input[type=radio]:focus-visible,.f input[type=checkbox]:focus-visible{outline:2px solid var(--g);outline-offset:2px}
 .ckgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}
 @media (min-width:720px){.ckgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .err{color:var(--red);font-size:14px;font-weight:600;min-height:1.3em;margin:4px 0 8px}
