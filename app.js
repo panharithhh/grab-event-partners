@@ -383,7 +383,7 @@
     const edit = m.kind === 'info' && S.role === 'organizer' && r && r.status === 'info' ? '<a class="btn small" href="#edit/' + esc(r.id) + '">' + T('Edit and send again') + '</a>' : '';
     const ev = r ? '<span class="bev">' + esc(r.name) + '</span>' : '';
     // An approval carries its terms, folded.
-    const terms = m.kind === 'approve' && r && r.status === 'approved' ? '<details class="bterms"><summary>' + T('Terms and conditions') + '</summary>' + termsHtml(r, r.approved_amount) + (S.role === 'organizer' ? agreeBoxHtml(r) : '') + '</details>' : '';
+    const terms = m.kind === 'approve' && r && r.status === 'approved' ? '<details class="bterms"><summary>' + T('Terms and conditions') + '</summary>' + termsHtml(r, r.approved_amount) + agreeBoxHtml(r) + '</details>' : '';
     return '<div class="bub' + (mine ? ' me' : '') + (m.kind ? ' dec' : '') + '">' + ev + kindTag(m) + '<p>' + esc(noteOf(m.body)) + '</p>' + terms + edit + '<span class="bmeta">' + who + esc(hhmm(m.created_at)) + '</span></div>';
   }
   function bubblesHtml(ms) {
@@ -951,6 +951,7 @@
     return '<ol class="tl" aria-label="' + esc(T('Progress')) + '">' + names.map((n, i) => '<li class="' + (i < sg.step ? 'done' : i === sg.step ? 'now' : '') + '">' + n + '</li>').join('') + '</ol>';
   }
   const AGREEMENT_VERSION = '2026-04-v1';
+  const TERMS_LISTS = {};
   const AGREE_PREFIX = 'Confirmed agreement for ';
   const agreedOf = r => !!(r && r.agreement_confirmed_at && r.agreement_version);
   function agreementSnapshot(r) {
@@ -970,15 +971,44 @@
       benefits: chosen ? chosen.benefits : null
     };
   }
+  // The items the organizer ticks one by one, from the terms drawn just before (termsHtml fills TERMS_LISTS).
+  function agreeItems(r) {
+    const L = TERMS_LISTS[r.id] || { gets: [], gives: [], terms: [] };
+    return [].concat(
+      L.gives.map(x => ({ group: 'gives', text: x })),
+      L.gets.map(x => ({ group: 'gets', text: x })),
+      L.terms.map(x => ({ group: 'terms', text: x })));
+  }
+  // Proof of the agreement: when, which version, and every item the organizer ticked.
+  function agreeProofHtml(r) {
+    const snap = r.agreement_snapshot && typeof r.agreement_snapshot === 'object' ? r.agreement_snapshot : {};
+    const items = Array.isArray(snap.checked_items) ? snap.checked_items : [];
+    const when = r.agreement_confirmed_at ? new Date(r.agreement_confirmed_at).toLocaleString(LANG === 'km' ? 'km-KH' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+    return '<div class="agree-proof"><p><span class="chip ok">' + T('Agreement confirmed') + '</span></p>' +
+      '<p class="meta">' + esc(T('Confirmed on {d}. Agreement version {v}.', { d: when, v: r.agreement_version || '' })) + '</p>' +
+      (items.length ? '<details class="more"><summary>' + T('What the organizer agreed to ({n} items)', { n: items.length }) + '</summary><ul class="agree-list done">' + items.map(x => '<li>' + esc(x.text || x) + '</li>').join('') + '</ul></details>' : '') + '</div>';
+  }
   function agreeBoxHtml(r) {
     if (!r || r.status !== 'approved') return '';
-    if (agreedOf(r)) return '<p class="agree-done"><span class="chip ok">' + T('Agreement confirmed') + '</span></p>';
-    return '<div class="agree-box"><label class="ck"><input type="checkbox" data-agree-ck="' + esc(r.id) + '"> ' + T('I have read and agree to the terms and conditions.') + '</label><button class="btn main small" type="button" data-agree="' + esc(r.id) + '" disabled>' + T('Confirm agreement') + '</button></div>';
+    if (agreedOf(r)) return agreeProofHtml(r);
+    if (S.role !== 'organizer') return '<p class="meta agree-wait">' + T('Waiting for the organizer to confirm the agreement.') + '</p>';
+    const items = agreeItems(r), id = esc(r.id);
+    const HEAD = { gives: T('Grab gives'), gets: T('Grab gets'), terms: T('Terms and conditions') };
+    let group = '';
+    const rows = items.map((x, i) => {
+      const h = x.group !== group ? '<p class="agree-h">' + HEAD[x.group] + '</p>' : '';
+      group = x.group;
+      return h + '<label class="ck"><input type="checkbox" data-agree-item="' + id + '" value="' + i + '"> <span>' + esc(x.text) + '</span></label>';
+    }).join('');
+    return '<div class="agree-box" data-agree-box="' + id + '"><p class="agree-title"><b>' + T('Check each item to confirm the agreement') + '</b></p>' +
+      '<p class="meta agree-count" data-agree-count="' + id + '">' + T('{a} of {b} checked', { a: 0, b: items.length + 1 }) + '</p>' + rows +
+      '<label class="ck agree-final"><input type="checkbox" data-agree-ck="' + id + '"> <span>' + T('I have read and agree to the terms and conditions.') + '</span></label>' +
+      '<button class="btn main small" type="button" data-agree="' + id + '" disabled>' + T('Confirm agreement') + '</button></div>';
   }
   function levelHtml(r) {
     if (r.status === 'approved') {
       const ag = agreedOf(r);
-      const box = ag ? '' : agreeBoxHtml(r);
+      const box = agreeBoxHtml(r);
       return '<div class="level"><p><b>' + T('Approved: up to {m} in support.', { m: money(r.approved_amount) }) + '</b>' + (ag ? ' <span class="chip ok">' + T('Agreement confirmed') + '</span>' : '') + '</p></div>' +
         '<details class="more"' + (ag ? '' : ' open') + '><summary>' + T('Terms and conditions') + '</summary>' + termsHtml(r, r.approved_amount) + box + '</details>';
     }
@@ -2125,6 +2155,7 @@ ${recent.length ? '<h2 class="mt">' + T('Decided') + '</h2><div class="scroll"><
     const gets = chosen ? chosen.benefits.slice() : prop ? packs.map(p => p.name + ': ' + p.benefits.join('; ')) : pk.std.map((x, i) => ({ label: x.label || T(VIS[i][0]), cols: x.cols })).concat(pk.custom).filter(x => x.label && x.cols.some(Boolean))
       .map(x => x.label + (named ? ' (' + pk.tiers.filter((t, i) => x.cols[i]).map(t => t.name || T('Package tier')).join(', ') + ')' : ''));
     if (pk.note) gets.push(pk.note);
+    TERMS_LISTS[r.id] = { gets: gets.slice(), gives: gives.slice(), terms: TERMS.filter((t, i) => i !== 2 || gets.length).map(t => T(t)) };
     const list = a => '<ul>' + a.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>';
     const fact = (k, v, wide) => '<div' + (wide ? ' class="wide"' : '') + '><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>';
     // Everything the organizer told Grab in the request, so both sides agree on the same facts.
@@ -2348,7 +2379,7 @@ ${act === 'approve' ? `<section class="dterms" data-for="approve"><div><h3>${T('
       (r.status === 'approved' && agreedOf(r) ? ' <span class="chip ok">' + T('Agreement confirmed') + '</span>' : '') +
       (f ? '' : '<span class="track" aria-hidden="true"><span class="fill' + (c.score < line ? ' low' : '') + '" style="width:' + c.score + '%"></span><span class="thr" style="left:' + line + '%"></span></span>') +
       '</span><span class="sc">' + (f ? '<span class="small">' + T('No score') + '</span>' : c.score) + '</span></button>' +
-      '<div class="det" id="d-' + id + '"' + (o ? '' : ' hidden') + '>' + scoreHtml(c) + kvHtml([[T('Asks for'), esc(asks(r))], [T('Cost estimate'), money(c.cost)]].concat(noteRows(r), [r.doc_path ? [T('Document'), docBtn(r)] : null, imgsOf(r).length ? [T('Brand photos'), shotsHtml(imgsOf(r))] : null, reasonOf(r.id) ? [T('Why this decision'), esc(reasonOf(r.id))] : null, r.decision_note ? [T('Message from Grab'), esc(noteOf(r.decision_note))] : null])) + '</div></li>';
+      '<div class="det" id="d-' + id + '"' + (o ? '' : ' hidden') + '>' + scoreHtml(c) + kvHtml([[T('Asks for'), esc(asks(r))], [T('Cost estimate'), money(c.cost)]].concat(noteRows(r), [r.doc_path ? [T('Document'), docBtn(r)] : null, imgsOf(r).length ? [T('Brand photos'), shotsHtml(imgsOf(r))] : null, reasonOf(r.id) ? [T('Why this decision'), esc(reasonOf(r.id))] : null, r.decision_note ? [T('Message from Grab'), esc(noteOf(r.decision_note))] : null, r.status === 'approved' ? [T('Agreement'), agreedOf(r) ? (termsHtml(r, r.approved_amount), agreeProofHtml(r)) : esc(T('Waiting for the organizer to confirm the agreement.'))] : null])) + '</div></li>';
   }
   function tabAll(el, rk) {
     const line = num(S.rules.review_line), mark = '<li class="div" aria-hidden="true">' + T('Review line: score {l}', { l: line }) + '</li>';
@@ -2823,11 +2854,14 @@ ${tabBar(ATABS.map(t => '<a href="#admin/' + t[0] + '" class="' + (t[0] === tab 
     const ag = t.closest('[data-agree]');
     if (ag) {
       const r = S.reqs.find(x => x.id === ag.dataset.agree);
-      const ck = $('[data-agree-ck="' + ag.dataset.agree + '"]');
-      if (!r || !ck || !ck.checked) return;
-      ag.disabled = true; ck.disabled = true;
+      const box = ag.closest('[data-agree-box]');
+      const ck = box && box.querySelector('[data-agree-ck]');
+      const boxes = box ? [...box.querySelectorAll('input[type=checkbox]')] : [];
+      if (!r || !ck || !boxes.length || !boxes.every(b => b.checked)) return;
+      ag.disabled = true; boxes.forEach(b => { b.disabled = true; });
       try {
-        const snap = agreementSnapshot(r);
+        const items = agreeItems(r);
+        const snap = Object.assign(agreementSnapshot(r), { checked_items: items, checked_at: new Date().toISOString(), terms_text: TERMS_LISTS[r.id] || null });
         const updated = await q(sb.rpc('confirm_agreement', { p_request_id: r.id, p_version: AGREEMENT_VERSION, p_snapshot: snap }));
         if (updated) Object.assign(r, updated);
         const body = AGREE_PREFIX + r.name + ' (' + money(r.approved_amount) + ').';
@@ -2836,7 +2870,7 @@ ${tabBar(ATABS.map(t => '<a href="#admin/' + t[0] + '" class="' + (t[0] === tab 
         sb.functions.invoke('notify', { body: { message_id: m.id } }).catch(() => {});
         redraw();
         toast(T('Agreement confirmed.'));
-      } catch (e) { ag.disabled = false; ck.disabled = false; toast(friendly(e), true); }
+      } catch (e) { ag.disabled = false; boxes.forEach(b => { b.disabled = false; }); toast(friendly(e), true); }
       return;
     }
     const wd = t.closest('[data-withdraw]');
@@ -2902,10 +2936,14 @@ ${tabBar(ATABS.map(t => '<a href="#admin/' + t[0] + '" class="' + (t[0] === tab 
     }
   });
   app.addEventListener('change', ev => {
-    const ck = ev.target.closest('[data-agree-ck]');
+    const ck = ev.target.closest('[data-agree-ck], [data-agree-item]');
     if (!ck) return;
-    const btn = $('[data-agree="' + ck.dataset.agreeCk + '"]');
-    if (btn) btn.disabled = !ck.checked;
+    const box = ck.closest('[data-agree-box]');
+    if (!box) return;
+    const all = [...box.querySelectorAll('input[type=checkbox]')], done = all.filter(b => b.checked).length;
+    const btn = box.querySelector('[data-agree]'), cnt = box.querySelector('[data-agree-count]');
+    if (btn) btn.disabled = done !== all.length;
+    if (cnt) cnt.textContent = T('{a} of {b} checked', { a: done, b: all.length });
   });
 
   // The history shows one person's changes, or everyone's.

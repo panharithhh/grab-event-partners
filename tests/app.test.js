@@ -559,12 +559,16 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('organizer sees the terms with the approval, with their organization', txt(oThread, '.bub.dec .pass-ev span:last-child') === 'Riverside Live' && oThread.querySelectorAll('.bub.dec .tlist li').length === 5, txt(oThread, '.bub.dec .pass-ev'));
   check('an email is sent for the reply', (db.notified || []).includes(reply.id), JSON.stringify(db.notified));
   await go(w, '#');
-  const agCk = d.querySelector('[data-agree-ck]'), agBtn = d.querySelector('[data-agree]');
-  check('approved request asks organizer to agree to terms', !!agCk && !!agBtn && agBtn.disabled);
+  const agBox = d.querySelector('[data-agree-box]'), agCk = d.querySelector('[data-agree-ck]'), agBtn = d.querySelector('[data-agree]');
+  const agItems = agBox ? [...agBox.querySelectorAll('[data-agree-item]')] : [];
+  check('approved request asks organizer to agree to terms, item by item', !!agCk && !!agBtn && agBtn.disabled && agItems.length >= 5, agItems.length);
   agCk.checked = true; agCk.dispatchEvent(new w.Event('change', { bubbles: true }));
-  check('ticking agree enables Confirm agreement button', !agBtn.disabled);
+  check('the final tick alone does not enable Confirm agreement', agBtn.disabled);
+  agItems.forEach(c => { c.checked = true; c.dispatchEvent(new w.Event('change', { bubbles: true })); });
+  check('ticking every item enables Confirm agreement button', !agBtn.disabled && txt(agBox, '[data-agree-count]') === (agItems.length + 1) + ' of ' + (agItems.length + 1) + ' checked', txt(agBox, '[data-agree-count]'));
   agBtn.click(); await sleep(150);
-  check('confirming agreement saves message and shows Agreement confirmed badge', txt(d, '.level .chip.ok') === 'Agreement confirmed' && db.messages.some(m => !m.from_staff && m.body.startsWith('Confirmed agreement for ')), txt(d, '.level'));
+  const agRow = db.requests.find(x => x.agreement_confirmed_at);
+  check('confirming agreement saves proof with every ticked item and shows Agreement confirmed', txt(d, '.level .chip.ok') === 'Agreement confirmed' && !!agRow && agRow.agreement_snapshot.checked_items.length === agItems.length && !!d.querySelector('.agree-proof') && db.messages.some(m => !m.from_staff && m.body.startsWith('Confirmed agreement for ')), txt(d, '.level'));
   check('no script errors in organizer chat', errors.length === 0, errors.join(' || '));
   w.close();
 

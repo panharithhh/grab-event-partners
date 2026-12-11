@@ -147,8 +147,16 @@ legend{padding:0;margin-bottom:8px}
 input[type=radio],input[type=checkbox],.f input[type=radio],.f input[type=checkbox],.f input[type=radio]:hover,.f input[type=checkbox]:hover,.f input[type=radio]:focus,.f input[type=checkbox]:focus,.f input[type=radio]:active,.f input[type=checkbox]:active{width:20px;height:20px;min-height:0;padding:0;margin:0;flex:none;border:0;border-radius:0;background:none;box-shadow:none;transition:none;accent-color:var(--g);-webkit-tap-highlight-color:transparent;outline:none}
 input[type=radio]:focus-visible,input[type=checkbox]:focus-visible{outline:2px solid var(--g);outline-offset:2px}
 .ckgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}
-.agree-box{margin-top:14px;display:grid;gap:10px;justify-items:start}
-.agree-box .ck{width:100%;margin:0}
+.agree-box{margin-top:14px;display:grid;gap:8px;justify-items:start;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--paper)}
+.agree-box .ck{width:100%;margin:0;align-items:flex-start}
+.agree-box .ck span{min-width:0;overflow-wrap:anywhere}
+.agree-box .agree-title,.agree-box .agree-count{margin:0}
+.agree-box .agree-h{margin:8px 0 0;font-size:13px;font-weight:600;color:var(--ink2);text-transform:uppercase;letter-spacing:.02em}
+.agree-box .agree-final{border-color:var(--g);font-weight:600}
+.agree-proof{margin-top:14px;display:grid;gap:4px}
+.agree-proof p{margin:0}
+.agree-list.done{margin:8px 0 0;padding-left:20px}
+.agree-list.done li{margin:4px 0}
 @media (min-width:720px){.ckgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .err{color:var(--red);font-size:14px;font-weight:600;min-height:1.3em;margin:4px 0 8px}
 .err:empty{margin:0;min-height:0}

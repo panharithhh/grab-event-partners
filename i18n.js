@@ -873,7 +873,13 @@ window.EP_KM = {
   "Verification pending": "កំពុងរង់ចាំការផ្ទៀងផ្ទាត់",
   "Verification unavailable": "មិនអាចផ្ទៀងផ្ទាត់បានទេ",
   "Verification pending. Review the PDF manually or wait for the scan to finish.": "កំពុងរង់ចាំការផ្ទៀងផ្ទាត់។ សូមពិនិត្យ PDF ដោយផ្ទាល់ ឬរង់ចាំការស្កេនបញ្ចប់។",
-  "Verification unavailable. The PDF could not be checked automatically; please review it manually.": "មិនអាចផ្ទៀងផ្ទាត់បានទេ។ មិនអាចពិនិត្យ PDF ដោយស្វ័យប្រវត្តិបានទេ សូមពិនិត្យដោយផ្ទាល់។"
+  "Verification unavailable. The PDF could not be checked automatically; please review it manually.": "មិនអាចផ្ទៀងផ្ទាត់បានទេ។ មិនអាចពិនិត្យ PDF ដោយស្វ័យប្រវត្តិបានទេ សូមពិនិត្យដោយផ្ទាល់។",
+  "Check each item to confirm the agreement": "សូមធីកធាតុនីមួយៗ ដើម្បីបញ្ជាក់កិច្ចព្រមព្រៀង",
+  "{a} of {b} checked": "បានធីក {a} ក្នុងចំណោម {b}",
+  "Confirmed on {d}. Agreement version {v}.": "បានបញ្ជាក់នៅ {d}។ កំណែកិច្ចព្រមព្រៀង {v}។",
+  "What the organizer agreed to ({n} items)": "អ្វីដែលអ្នករៀបចំបានយល់ព្រម ({n} ធាតុ)",
+  "Waiting for the organizer to confirm the agreement.": "កំពុងរង់ចាំអ្នករៀបចំបញ្ជាក់កិច្ចព្រមព្រៀង។",
+  "Agreement": "កិច្ចព្រមព្រៀង"
 };
 
 /* Day and month names for dates, Sunday first and January first. */
