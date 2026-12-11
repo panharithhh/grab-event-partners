@@ -23,7 +23,7 @@
 // and saves the bot's name for the website.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import {
-  type Account, COMMANDS, COMMANDS_KM, DESCRIPTION, help, type Kind, type Lang, LINK_MINUTES, linkMessage, onceCode, pickMessage,
+  type Account, COMMANDS, DESCRIPTION, help, type Kind, type Lang, LINK_MINUTES, linkMessage, onceCode, pickMessage,
   readAction, readMessage, readSwitch, SHORT_DESCRIPTION, signedOut, TEXT, welcomeNew, codeIn,
 } from "./text.ts";
 
@@ -82,7 +82,6 @@ async function setup() {
   if (!me.ok) return json({ ok: false, error: "Telegram did not accept the token." }, 400);
   const hook = await tg("setWebhook", { url: SELF, secret_token: await hookSecret(), allowed_updates: ["message", "callback_query"] });
   const cmds = await tg("setMyCommands", { commands: COMMANDS });
-  await tg("setMyCommands", { commands: COMMANDS_KM, language_code: "km" });
   const menu = await tg("setChatMenuButton", { menu_button: { type: "commands" } });
   const short = await tg("setMyShortDescription", { short_description: SHORT_DESCRIPTION });
   const desc = await tg("setMyDescription", { description: DESCRIPTION });
@@ -233,8 +232,7 @@ const edit = (msg: any, body: Record<string, unknown>) => tg("editMessageText", 
 async function onButton(q: any) {
   const msg = q.message, sw = readSwitch(q.data), act = readAction(q.data);
   if (!msg || (!sw && !act)) {
-    const lang: Lang = /^km/i.test(q.from?.language_code ?? "") ? "km" : "en";
-    return await answer(q, TEXT[lang].oldButton);
+    return await answer(q, TEXT.en.oldButton);
   }
   const chat = msg.chat.id as number;
   if (act?.type === "open") {

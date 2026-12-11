@@ -405,6 +405,18 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('staff see the PDF at first glance', !!docRow && docRow.textContent.includes('Concert plan.pdf'));
   docRow.querySelector('[data-doc]').click(); await sleep(60);
   check('Open PDF opens a short-lived link in a new tab', !!w.__opened && w.__opened.location.href === 'https://files.example/org/concert-plan.pdf?token=t', w.__opened && w.__opened.location.href);
+  {
+    const prevSess = db.presetSession;
+    db.presetSession = { id: crypto.randomUUID(), user: { id: db.staff[0].user_id, email: 'reviewer@example.com' } };
+    const m = open(SITE, db, x => {
+      x.localStorage.setItem('ep-once', db.staff[0].user_id);
+      x.localStorage.setItem('ep-doc-scans', JSON.stringify({ 'org/concert-plan.pdf': { fields: { people: 500, city: 'Siem Reap' } } }));
+    });
+    await sleep(180);
+    check('staff AI suggestion flags PDF mismatch against form', txt(m.d.querySelector('.qcard'), '.ai p').includes('PDF mismatch:') && txt(m.d.querySelector('.qcard'), '.ai p').includes('500 people'), txt(m.d.querySelector('.qcard'), '.ai p'));
+    m.w.close();
+    db.presetSession = prevSess;
+  }
   check('score bars sit under More details', !!q1[0].querySelector('.more .bars4') && !q1[0].querySelector('.qbody > .bars4'));
   // The card shows the suggestion and three buttons. Each button opens the pop-up for that decision.
   const pick = c => [...c.querySelectorAll('.act')].map(x => x.dataset.act + (x.classList.contains('pick') ? '*' : '')).join(' ');
@@ -546,6 +558,13 @@ const rowsOf = d => [...d.querySelectorAll('.alog li')].map(li => li.textContent
   check('organizer sees the approval in the chat', txt(oThread, '.bub.dec .chip') === 'Approved, $1,025', txt(oThread, '.bub.dec'));
   check('organizer sees the terms with the approval, with their organization', txt(oThread, '.bub.dec .pass-ev span:last-child') === 'Riverside Live' && oThread.querySelectorAll('.bub.dec .tlist li').length === 5, txt(oThread, '.bub.dec .pass-ev'));
   check('an email is sent for the reply', (db.notified || []).includes(reply.id), JSON.stringify(db.notified));
+  await go(w, '#');
+  const agCk = d.querySelector('[data-agree-ck]'), agBtn = d.querySelector('[data-agree]');
+  check('approved request asks organizer to agree to terms', !!agCk && !!agBtn && agBtn.disabled);
+  agCk.checked = true; agCk.dispatchEvent(new w.Event('change', { bubbles: true }));
+  check('ticking agree enables Confirm agreement button', !agBtn.disabled);
+  agBtn.click(); await sleep(150);
+  check('confirming agreement saves message and shows Agreement confirmed badge', txt(d, '.level .chip.ok') === 'Agreement confirmed' && db.messages.some(m => !m.from_staff && m.body.startsWith('Confirmed agreement for ')), txt(d, '.level'));
   check('no script errors in organizer chat', errors.length === 0, errors.join(' || '));
   w.close();
 

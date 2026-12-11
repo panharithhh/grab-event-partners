@@ -971,11 +971,15 @@
     const names = [sentAt ? T('Sent {d}', { d: esc(shortDay(sentAt)) }) : T('Sent'), T('Checked'), sg.skip ? T('No review needed') : T('Grab decision'), T('Results')];
     return '<ol class="tl" aria-label="' + esc(T('Progress')) + '">' + names.map((n, i) => '<li class="' + (i < sg.step ? 'done' : i === sg.step ? 'now' : '') + '">' + n + '</li>').join('') + '</ol>';
   }
+  const AGREE_PREFIX = 'Confirmed agreement for ';
+  const agreedOf = r => S.msgs.find(m => m.request_id === r.id && !m.from_staff && String(m.body || '').startsWith(AGREE_PREFIX));
   function levelHtml(r, c) {
     const line = num(S.rules.review_line);
     if (r.status === 'approved') {
-      return '<div class="level"><p><b>' + T('Approved: up to {m} in support.', { m: money(r.approved_amount) }) + '</b></p></div>' +
-        '<details class="more"><summary>' + T('Terms and conditions') + '</summary>' + termsHtml(r, r.approved_amount) + '</details>';
+      const ag = agreedOf(r);
+      const box = ag ? '' : '<div class="agree-box"><label class="ck"><input type="checkbox" data-agree-ck="' + esc(r.id) + '"> ' + T('I have read and agree to the terms and conditions.') + '</label><button class="btn main small" type="button" data-agree="' + esc(r.id) + '" disabled>' + T('Confirm agreement') + '</button></div>';
+      return '<div class="level"><p><b>' + T('Approved: up to {m} in support.', { m: money(r.approved_amount) }) + '</b>' + (ag ? ' <span class="chip ok">' + T('Agreement confirmed') + '</span>' : '') + '</p></div>' +
+        '<details class="more"' + (ag ? '' : ' open') + '><summary>' + T('Terms and conditions') + '</summary>' + termsHtml(r, r.approved_amount) + box + '</details>';
     }
     if (r.status === 'declined') return '<p class="level">' + T("Grab can't fund this event this time. Your free kit below still works.") + '</p>';
     if (c.fi >= 0) return '<p class="level">' + T('This request did not pass one check: <b>{c}</b>. You still get the free kit: a ride link, a QR code and a poster. You can also buy ride vouchers for your guests.', { c: esc(T(SHORT[c.fi])) }) + '</p>';
@@ -1422,11 +1426,11 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '" class="' + (t[0] === tab ? 'on' 
     const noteBox = (i, label, ph) => '<div class="f"><label for="r-n' + i + '">' + label + '</label><textarea id="r-n' + i + '" class="short" maxlength="' + NOTE_MAX + '" placeholder="' + esc(ph) + '">' + esc(i === 3 ? parsedBrand.note : (d[QS[i][3]] || '')) + '</textarea></div>';
     app.innerHTML = `
 <div class="form-page"><section class="band head"><div class="wrap head-grid"><div><h1>${ex ? T('Edit your request') : T('Ask Grab to support your event')}</h1><p class="sub">${sub}</p></div><div class="head-actions"><a class="btn" href="#">${T('Cancel')}</a></div></div></section>
-${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), true).replace('</div></div>', '</div><nav class="wrap secnav" id="secnav" aria-label="' + esc(T('Sections')) + '">' + FORM_SECS.map((s, i) => '<button type="button" data-jump="sec-' + (i + 1) + '"><span>' + (i + 1) + '</span>' + esc(T(s)) + '</button>').join('') + '</nav></div>')}
+${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), true).replace('</div></div>', '</div><nav class="wrap secnav" id="secnav" aria-label="' + esc(T('Sections')) + '">' + FORM_SECS.map((s, i) => '<button type="button"' + (i === 0 ? ' class="on"' : '') + ' data-jump="sec-' + (i + 1) + '"><span>' + (i + 1) + '</span>' + esc(T(s)) + '</button>').join('') + '</nav></div>')}
 <section class="band"><div class="wrap formgrid">
   <form id="fReq" novalidate>
     <div class="pdf-prefill">
-      <div class="f"><label for="r-doc">${T('Start from a proposal PDF (optional)')}</label><input id="r-doc" type="file" accept="application/pdf,.pdf"><div class="row-gap"><button class="btn small" id="r-scan" type="button" hidden>${T('Scan PDF to fill form')}</button><span class="hint" id="r-scan-msg"></span></div><span class="hint">${d.doc_name ? T('Attached: {f}. Choose a new file to replace it.', { f: esc(d.doc_name) }) : T('Upload your proposal PDF to auto-fill this form and attach it to your request. Up to 10 MB.')}</span></div>
+      <div class="f"><label for="r-doc">${T('Attach PDF (optional)')}</label><input id="r-doc" type="file" accept="application/pdf,.pdf"><div class="row-gap"><button class="btn small" id="r-scan" type="button" hidden>${T('Scan PDF to fill form')}</button><span class="hint" id="r-scan-msg"></span></div><span class="hint">${d.doc_name ? T('Attached: {f}. Choose a new file to replace it.', { f: esc(d.doc_name) }) : T('PDF only, up to 10 MB. Uploading auto-fills this form and attaches the PDF.')}</span></div>
     </div>
     <div class="formsec" id="sec-1"><h2>${T('About the event')}</h2>
       <p class="reqnote">${T('Fields with * must be filled in.')}</p>
@@ -1661,11 +1665,26 @@ ${tabBar(OTABS.map(t => '<a href="' + t[1] + '">' + T(t[2]) + '</a>').join(''), 
     const draw = () => { const v = read(); $('#live').innerHTML = liveHtml(v, calc(v)); };
     f.addEventListener('input', draw);
     f.addEventListener('change', draw);
+    const setSecOn = id => {
+      const nav = $('#secnav');
+      if (nav) $$('button', nav).forEach(b => b.classList.toggle('on', b.dataset.jump === id));
+    };
+    const syncSecNav = () => {
+      if (!$('#secnav')) return;
+      const top = ($('.tabs') ? $('.tabs').getBoundingClientRect().height : 100) + 32;
+      let cur = 'sec-1';
+      for (let i = 1; i <= FORM_SECS.length; i++) {
+        const el = $('#sec-' + i);
+        if (el && el.getBoundingClientRect().top <= top) cur = 'sec-' + i;
+      }
+      setSecOn(cur);
+    };
     $('#secnav').addEventListener('click', ev => {
       const b = ev.target.closest('[data-jump]');
       const t = b && $('#' + b.dataset.jump);
-      if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (t) { setSecOn(b.dataset.jump); t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     });
+    window.addEventListener('scroll', syncSecNav, { passive: true });
     draw();
     // An empty select, date or time shows its hint in grey, like a placeholder.
     const grey = () => $$('select, input[type=date], input[type=time]', f).forEach(e => e.classList.toggle('unset', e.value === ''));
@@ -2181,6 +2200,7 @@ ${act === 'approve' ? `<section class="dterms" data-for="approve"><div><h3>${T('
     return '<li class="row" data-id="' + id + '"><button class="rbtn" type="button" aria-expanded="' + o + '" aria-controls="d-' + id + '">' +
       '<span class="rk">' + (f ? '' : n) + '</span><span class="mid"><span class="nm">' + esc(r.name) + '</span><span class="meta">' + T('{org}, {date} ({when}), {people} expected', { org: esc(orgOf(r.organizer_id).org_name || ''), date: esc(fdate(r.event_date)), when: when(c.dt), people: fmt(r.people) }) + '</span>' +
       '<span class="chip ' + pill[0] + '">' + esc(pill[1]) + '</span>' +
+      (r.status === 'approved' && agreedOf(r) ? ' <span class="chip ok">' + T('Agreement confirmed') + '</span>' : '') +
       (f ? '' : '<span class="track" aria-hidden="true"><span class="fill' + (c.score < line ? ' low' : '') + '" style="width:' + c.score + '%"></span><span class="thr" style="left:' + line + '%"></span></span>') +
       '</span><span class="sc">' + (f ? '<span class="small">' + T('No score') + '</span>' : c.score) + '</span></button>' +
       '<div class="det" id="d-' + id + '"' + (o ? '' : ' hidden') + '>' + scoreHtml(c) + kvHtml([[T('Asks for'), esc(asks(r))], [T('Cost estimate'), money(c.cost)]].concat(noteRows(r), [r.doc_path ? [T('Document'), docBtn(r)] : null, imgsOf(r).length ? [T('Brand photos'), shotsHtml(imgsOf(r))] : null, reasonOf(r.id) ? [T('Why this decision'), esc(reasonOf(r.id))] : null, r.decision_note ? [T('Message from Grab'), esc(noteOf(r.decision_note))] : null])) + '</div></li>';
@@ -2653,6 +2673,22 @@ ${tabBar(ATABS.map(t => '<a href="#admin/' + t[0] + '" class="' + (t[0] === tab 
       return;
     }
     if (t.closest('#ride-poster') && RD) { printPoster({ name: RD.name, event_date: RD.event_date, venue: RD.venue, code: RIDE, discount: RD.approved && RD.ask_rides }); return; }
+    const ag = t.closest('[data-agree]');
+    if (ag) {
+      const r = S.reqs.find(x => x.id === ag.dataset.agree);
+      const ck = $('[data-agree-ck="' + ag.dataset.agree + '"]');
+      if (!r || !ck || !ck.checked) return;
+      ag.disabled = true; ck.disabled = true;
+      try {
+        const body = AGREE_PREFIX + r.name + ' (' + money(r.approved_amount) + ').';
+        const m = await q(sb.from('messages').insert({ request_id: r.id, sender_id: S.user.id, from_staff: false, body }).select().single());
+        S.msgs.push(m);
+        sb.functions.invoke('notify', { body: { message_id: m.id } }).catch(() => {});
+        redraw();
+        toast(T('Agreement confirmed.'));
+      } catch (e) { ag.disabled = false; ck.disabled = false; toast(friendly(e), true); }
+      return;
+    }
     const wd = t.closest('[data-withdraw]');
     if (wd) {
       const r = S.reqs.find(x => x.id === wd.dataset.withdraw);
@@ -2714,6 +2750,12 @@ ${tabBar(ATABS.map(t => '<a href="#admin/' + t[0] + '" class="' + (t[0] === tab 
       const det = document.getElementById('d-' + id);
       if (det) det.hidden = !S.open.has(id);
     }
+  });
+  app.addEventListener('change', ev => {
+    const ck = ev.target.closest('[data-agree-ck]');
+    if (!ck) return;
+    const btn = $('[data-agree="' + ck.dataset.agreeCk + '"]');
+    if (btn) btn.disabled = !ck.checked;
   });
 
   // The history shows one person's changes, or everyone's.

@@ -139,12 +139,12 @@ async function linkTo(admin: ReturnType<typeof createClient>, userId: string, si
   return site + "/" + (error ? "" : "?once=" + code) + "#" + page;
 }
 
-// The alert on top of every message from the bot, in English and Khmer.
-const ALERT = "🔔 <b>You have a new message in Event Partner.</b>\n🔔 <b>អ្នកមានសារថ្មីក្នុង Event Partner។</b>";
+// The alert on top of every message from the bot.
+const ALERT = "🔔 <b>You have a new message in Event Partner.</b>";
 
 // One message from the bot, with a button that opens the chat (or the request form). Telegram does not let anyone forward or save it,
 // because the button signs in. Returns 1 when Telegram took it.
-async function telegram(chat: number, head: string, url: string, button = "Open the chat / បើកការជជែក") {
+async function telegram(chat: number, head: string, url: string, button = "Open the chat") {
   const token = Deno.env.get("TELEGRAM_BOT_TOKEN");
   if (!token) return 0;
   try {
