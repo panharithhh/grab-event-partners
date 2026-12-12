@@ -686,7 +686,7 @@ td .rov{font-size:16px}
 .pk-opt>span{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
 .pk-opt small{font-size:13px;line-height:1.4;color:var(--ink2);overflow-wrap:anywhere}
 /* Required fields: a star after the label. */
-.req::after{content:" *";color:var(--red)}
+label.req::after,legend.req::after{content:" *";color:var(--red)}
 .reqnote{margin:0 0 14px;font-size:13px;color:var(--ink2)}
 .flow .fl{margin-top:12px}
 .times{display:grid;gap:8px;margin-bottom:10px}
